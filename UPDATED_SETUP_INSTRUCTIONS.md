@@ -31,7 +31,7 @@ This will show you:
 **Option B: Use the updated migration**
 
 ```sql
--- Copy and paste supabase/migrations/20240125_create_h1b_statistics_functions_updated.sql
+-- Copy and paste supabase/migrations/20240125_create_h1b_statistics_functions.sql
 ```
 
 ### Step 3: Test the Functions
@@ -46,7 +46,7 @@ This will show you:
 
 1. ✅ **`create-h1b-functions-step-by-step.sql`** - Main setup script
 2. ✅ **`test-h1b-functions.sql`** - Test script
-3. ✅ **`supabase/migrations/20240125_create_h1b_statistics_functions_updated.sql`** - Migration file
+3. ✅ **`supabase/migrations/20240125_create_h1b_statistics_functions.sql`** - Migration file
 4. ✅ **`check-h1b-table-schema.sql`** - New schema checker
 5. ✅ **Documentation files** - Updated references
 

@@ -35,7 +35,7 @@ psql() { docker exec -i "$PG" psql -U postgres -v ON_ERROR_STOP=1 -q "$@"; }
 psql < supabase_shim.sql
 psql -v auth_password="$AUTH_PASSWORD" <<< "ALTER ROLE authenticator PASSWORD :'auth_password';"
 psql < base_schema.sql
-psql < "$MIGRATIONS/20260522_create_api_keys.sql"
+psql < "$MIGRATIONS/20260522_backfill_company_names_and_create_api_keys.sql"
 psql < "$MIGRATIONS/20261107_application_events_and_soft_delete.sql"
 
 docker run -d --name "$REST" --network "$NET" -p "$PORT:3000" \
