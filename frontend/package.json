@@ -46,7 +46,7 @@
     "@storybook/addon-docs": "^10.6.7",
     "@storybook/addon-onboarding": "^10.6.7",
     "@storybook/addon-vitest": "^10.6.7",
-    "@storybook/react-vite": "^10.6.7",
+    "@storybook/react-vite": "^10.6.9",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/cypress": "^10.0.3",
     "@testing-library/jest-dom": "^7.0.1",
