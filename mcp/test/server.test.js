@@ -15,6 +15,7 @@ async function fixture(t, authenticated = true) {
   });
   const server = createServer({
     auth: { getUser: async () => ({ data: { user: authenticated ? { id: 'user-a' } : null }, error: null }) },
+    rpc: async () => ({ data: false, error: null }),
     from: (...args) => { calls.push(['from', ...args]); return query; },
   });
   const client = new Client({ name: 'test', version: '1' });
@@ -27,9 +28,10 @@ async function fixture(t, authenticated = true) {
 
 test('discovers tools and enforces owner filters on reads and mutations', async t => {
   const { client, calls } = await fixture(t);
-  assert.equal((await client.listTools()).tools.length, 5);
+  assert.equal((await client.listTools()).tools.length, 9);
   for (const [name, args] of [
     ['list_applications', {}], ['get_application', { id: 1 }],
+    ['list_employer_cooldowns', {}], ['check_employer_cooldown', { company: 'Example' }], ['clear_employer_cooldown', { id: 1, confirm: true }],
     ['update_application', { id: 1, updates: { status: 'offer' } }],
     ['delete_application', { id: 1, confirm: true }],
   ]) {

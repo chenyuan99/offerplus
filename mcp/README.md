@@ -55,3 +55,16 @@ npm test
 ```
 
 Tests use the real MCP client/server protocol over an in-memory transport with a fake database client, covering discovery, ownership, validation, authentication failures, and error sanitization. They do not access or mutate live user data.
+
+### Employer cooldowns
+Before submitting an external application, call `check_employer_cooldown` with the employer name and review known aliases. A possible legal-suffix or punctuation match returns `review_required` with `blocked: true`. Do not apply when blocked, when the check is unavailable, or when employer eligibility is uncertain. An untracked result is not proof of eligibility. Use `list_employer_cooldowns`, `upsert_employer_cooldown` (set `eligible_on: null` if unknown), and `clear_employer_cooldown` (explicit confirmation required). Expiration does not automatically submit applications. Records belong only to the authenticated user.
+
+For a JavaScript agent, wrap its existing submit action with the preflight helper. Pass a connected MCP client, the employer name, and whether the employer identity and policy have been verified. The helper checks again immediately before invoking the action. A failed check stops the submission.
+
+```js
+import { submitIfEligible } from './src/submit-if-eligible.js';
+
+await submitIfEligible(client, employerName, employerVerified, () => submitPreparedApplication());
+```
+
+Recording an application already submitted elsewhere remains a separate tracker operation.

@@ -1,6 +1,7 @@
 import type { Rest } from '../_shared/agent/rest.ts'
 import { authenticate } from '../_shared/agent/auth.ts'
 import { ApiError, applicationsFor } from '../_shared/agent/applications.ts'
+import { cooldownsFor } from '../_shared/agent/cooldowns.ts'
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -31,11 +32,23 @@ export async function handle(req: Request, rest: Rest): Promise<Response> {
   const apps = applicationsFor(rest, caller)
   const url = new URL(req.url)
   const path = url.pathname.replace(/^\/(functions\/v1\/)?agent-api/, '').replace(/\/$/, '')
-  const match = path.match(/^\/applications\/(\d{1,15})(\/restore|\/events)?$/)
+  const match = /^\/applications\/(\d{1,15})(\/restore|\/events)?$/.exec(path)
   const id = match ? Number(match[1]) : null
   const sub = match?.[2]
 
+  const cooldowns = cooldownsFor(rest, caller)
   try {
+    if (path === '/cooldowns') {
+      if (req.method === 'GET') return json(await cooldowns.list())
+      if (req.method === 'POST') return json(await cooldowns.upsert(await readBody(req)), 201)
+    }
+    if (path === '/cooldowns/eligibility' && req.method === 'GET') {
+      return json(await cooldowns.eligibility(url.searchParams.get('company')))
+    }
+    const cooldownMatch = /^\/cooldowns\/(\d{1,15})\/clear$/.exec(path)
+    if (cooldownMatch && req.method === 'POST') {
+      return json(await cooldowns.clear(Number(cooldownMatch[1]), await readBody(req)))
+    }
     if (path === '/applications') {
       if (req.method === 'GET') {
         return json(await apps.list({

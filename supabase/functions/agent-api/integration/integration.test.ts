@@ -70,6 +70,37 @@ Deno.test({
     const events = async (id: number) =>
       (await pg(service, 'GET', `/application_events?application_id=eq.${id}&order=id.asc`)).data
 
+    //= openspec/changes/add-employer-cooldowns/specs/employer-cooldowns/spec.md#requirement-private-employer-records
+    //# The system SHALL store the employer, start date, optional earliest eligible date, reason or source, and notes in an owner-scoped record independent of applications.
+    await t.step('private cooldowns and ambiguous employer eligibility', async () => {
+      const historical = await Promise.all(['offer', 'rejected'].map(status =>
+        api('op_alice', 'POST', '/applications', {company_name: 'Example Labs, Inc.', job_title: 'Engineer', status})))
+      const body = { company_name: 'Example Labs, Inc.', starts_on: '2020-01-01', reason: 'Synthetic notice' }
+      const saved = await api('op_alice', 'POST', '/cooldowns', body)
+      assert.equal(saved.status, 201)
+      const retried = await api('op_alice', 'POST', '/cooldowns', { ...body, company_name: 'EXAMPLE LABS, INC.' })
+      assert.equal(retried.data.id, saved.data.id)
+      assert.deepEqual((await pg(bobWeb, 'GET', '/employer_cooldowns')).data, [])
+      assert.deepEqual((await pg(bobWeb, 'PATCH', '/employer_cooldowns?id=eq.' + saved.data.id, {reason:'other'})).data, [])
+      assert.equal((await pg(bobWeb, 'POST', '/rpc/cooldown_needs_review', {owner_id: ALICE, company: 'Example Labs'})).data, false)
+      assert.equal((await pg(aliceWeb, 'GET', '/employer_cooldowns')).data.length, 1)
+      //= openspec/changes/add-employer-cooldowns/specs/employer-cooldowns/spec.md#requirement-employer-review
+      //# The eligibility check SHALL block automation for a possible employer match until the user verifies the employer.
+      const key = '/cooldowns/eligibility?company=Example%20Labs'
+      assert.deepEqual((await api('op_alice', 'GET', key)).data, {state:'review_required', blocked:true})
+      assert.equal((await api('op_bob', 'GET', key)).data.state, 'untracked')
+      const clear = () => api('op_alice', 'POST', '/cooldowns/' + saved.data.id + '/clear', {confirm:true})
+      const cleared = await clear()
+      assert.ok(cleared.data.cleared_at)
+      assert.equal((await clear()).data.cleared_at, cleared.data.cleared_at)
+      assert.equal((await api('op_alice', 'GET', key)).data.state, 'untracked')
+      for (const record of historical) {
+        const path = '/applications/' + record.data.id
+        assert.equal((await api('op_alice', 'GET', path)).data.status, record.data.status)
+        await api('op_alice', 'DELETE', path)
+      }
+    })
+
     let stripe = 0, figma = 0, bobs = 0
 
     await t.step('create, list, search and filter through real PostgREST syntax', async () => {

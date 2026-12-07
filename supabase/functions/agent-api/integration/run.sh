@@ -38,6 +38,8 @@ psql < base_schema.sql
 psql < "$MIGRATIONS/20260522_backfill_company_names_and_create_api_keys.sql"
 psql < "$MIGRATIONS/20261107_application_events_and_soft_delete.sql"
 
+psql < "$MIGRATIONS/20261207000000_employer_cooldowns.sql"
+
 docker run -d --name "$REST" --network "$NET" -p "$PORT:3000" \
   -e PGRST_DB_URI="postgres://authenticator:$AUTH_PASSWORD@$PG:5432/postgres" \
   -e PGRST_DB_SCHEMAS=public \

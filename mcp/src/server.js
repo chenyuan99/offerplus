@@ -14,6 +14,14 @@ const fields = {
 const id = z.number().int().positive();
 const columns = 'id,user_id,job_title,company_name,job_link,company_link,status,date_applied,notes,created_at,updated_at';
 
+function cooldownState(row) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (row.cleared_at) return 'cleared';
+  if (today < row.starts_on) return 'scheduled';
+  if (!row.eligible_on) return 'unknown_end';
+  return today < row.eligible_on ? 'active' : 'expired';
+}
+
 /** The client must use a publishable key and the end user's JWT, never a service key. */
 export function createServer(client) {
   const server = new McpServer({ name: 'offersplus', version: '1.0.0' });
@@ -21,7 +29,7 @@ export function createServer(client) {
     server.registerTool(name, {
       description,
       inputSchema,
-      annotations: { readOnlyHint: readOnly, destructiveHint: name === 'delete_application', idempotentHint: readOnly, openWorldHint: false },
+      annotations: { readOnlyHint: readOnly, destructiveHint: name === 'delete_application' || name === 'clear_employer_cooldown', idempotentHint: readOnly, openWorldHint: false },
     }, async (args) => {
       try {
         const { data: { user }, error } = await client.auth.getUser();
@@ -58,6 +66,43 @@ export function createServer(client) {
     await unwrap(client.from('applications').delete().eq('user_id', userId).eq('id', id).select('id').single());
     return { deleted: true, id };
   });
+  const cooldownColumns = 'id,company_name,company_key,starts_on,eligible_on,reason,notes,cleared_at,created_at';
+  const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
+    const parsed = new Date(value + 'T00:00:00Z');
+    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0,10) === value;
+  }, 'Use a valid YYYY-MM-DD date');
+  register('list_employer_cooldowns', 'List your employer cooldowns. Unknown end dates remain blocked.', {}, true,
+    async (_, userId) => {
+      const rows = await unwrap(client.from('employer_cooldowns').select(cooldownColumns).eq('user_id',userId).order('starts_on',{ascending:false}));
+      return rows.map(row => ({ ...row, state: cooldownState(row) }));
+    });
+  //= openspec/changes/add-employer-cooldowns/specs/employer-cooldowns/spec.md#requirement-employer-review
+  //# The eligibility check SHALL block automation for a possible employer match until the user verifies the employer.
+  register('check_employer_cooldown', 'Check before applying. Active or unknown end means do not apply; untracked is not proof of eligibility. Review aliases and employer policy.', { company: z.string().trim().min(1).max(300) }, true,
+    async ({company},userId) => {
+      const rows = await unwrap(client.from('employer_cooldowns').select(cooldownColumns).eq('user_id',userId).eq('company_key',company.toLowerCase()));
+      const row = rows[0];
+      const state = row ? cooldownState(row) : 'untracked';
+      if (state === 'active' || state === 'unknown_end') return { state, blocked: true, cooldown: row };
+      const review = await unwrap(client.rpc('cooldown_needs_review', { owner_id: userId, company }));
+      if (review) return { state: 'review_required', blocked: true };
+      return row ? { state, blocked: false, cooldown: row }
+        : { state, blocked: false, reminder: 'Check employer aliases and policy before applying.' };
+    });
+  register('upsert_employer_cooldown', 'Create or edit the authenticated user’s employer cooldown. Leave earliest eligible date null when unverified.', {
+    company_name: z.string().trim().min(1).max(300), starts_on: day, eligible_on: day.nullable().default(null), reason: z.string().trim().min(1).max(2000), notes: z.string().max(10000).nullable().optional()
+  }, false, (args,userId) => {
+    if (args.eligible_on && args.eligible_on < args.starts_on) throw new Error('Invalid date range');
+    return unwrap(client.from('employer_cooldowns').upsert({...args,cleared_at:null,user_id:userId},{onConflict:'user_id,company_key'}).select(cooldownColumns).single());
+  });
+  register('clear_employer_cooldown', 'Clear only after verifying eligibility; requires confirmation.', {id,confirm:z.literal(true)}, false,
+    async ({ id }, userId) => {
+      const changed = await unwrap(client.from('employer_cooldowns').update({ cleared_at: new Date().toISOString() })
+        .eq('user_id', userId).eq('id', id).is('cleared_at', null).select(cooldownColumns));
+      if (changed.length) return changed[0];
+      return unwrap(client.from('employer_cooldowns').select(cooldownColumns)
+        .eq('user_id', userId).eq('id', id).not('cleared_at', 'is', null).single());
+    });
   return server;
 }
 

@@ -182,3 +182,22 @@ Deno.test('unknown routes and non-numeric ids return 404', async () => {
   assert.equal((await call('GET', '/profiles')).status, 404)
   assert.equal((await call('PUT', '/applications/1')).status, 404)
 })
+
+//= openspec/changes/add-employer-cooldowns/specs/employer-cooldowns/spec.md#requirement-repeatable-updates
+//# Saving the same employer for one owner SHALL update a single record across retries and case changes.
+Deno.test('cooldown ownership, idempotency, unknown expiry and explicit clearing', async () => {
+  const { call, tables } = await setup()
+  const body = { company_name: 'Example Employer', starts_on: '2020-01-01', eligible_on: null, reason: 'Recruiter notice' }
+  assert.equal((await call('POST','/cooldowns',{body:{...body,user_id:BOB}})).status,400)
+  const first = await call('POST','/cooldowns',{body})
+  assert.equal(first.status,201)
+  assert.equal((await call('POST','/cooldowns',{body:{...body, company_name:' example employer '}})).data.id,first.data.id)
+  assert.equal(tables.employer_cooldowns.length,1)
+  assert.equal((await call('GET','/cooldowns/eligibility?company=EXAMPLE%20EMPLOYER')).data.blocked,true)
+  assert.equal((await call('GET','/cooldowns',{token:'op_bob'})).data.length,0)
+  assert.equal((await call('GET','/cooldowns/eligibility?company=Example%20Employer',{token:'op_bob'})).data.state,'untracked')
+  assert.equal((await call('POST','/cooldowns/'+first.data.id+'/clear',{token:'op_bob',body:{confirm:true}})).status,404)
+  assert.equal((await call('POST','/cooldowns/'+first.data.id+'/clear',{body:{confirm:false}})).status,400)
+  assert.equal((await call('POST','/cooldowns/'+first.data.id+'/clear',{body:{confirm:true}})).status,200)
+  assert.equal((await call('GET','/cooldowns/eligibility?company=Example%20Employer')).data.state,'cleared')
+})
