@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { parse } from 'csv-parse/sync';
-import * as fs from 'node:fs';
+import { readApplicationCsv } from '../../scripts/applicationCsv';
 import * as path from 'node:path';
 import * as dotenv from 'dotenv';
 import { fileURLToPath } from 'node:url';
@@ -34,7 +34,7 @@ interface ApplicationRecord {
 async function uploadApplications(filePath: string) {
   try {
     // Read and parse the CSV file
-    const fileContent = fs.readFileSync(filePath, 'utf-8');
+    const fileContent = readApplicationCsv(filePath, path.resolve(__dirname, '../..'));
     const records = parse(fileContent, {
       columns: ['job_title', 'job_link', 'company_link', 'status', 'date_applied'],
       skip_empty_lines: true,
@@ -83,7 +83,7 @@ async function uploadApplications(filePath: string) {
       
       try {
         console.log(`Inserting batch ${Math.floor(i / batchSize) + 1}...`);
-        const { data, error } = await supabase
+        const { error } = await supabase
           .from('applications')
           .insert(batch)
           .select(); // Add .select() to get the inserted rows back
@@ -130,4 +130,4 @@ async function uploadApplications(filePath: string) {
 const filePath = process.argv[2] || path.join(__dirname, '../../applications (1).csv');
 
 // Run the upload
-uploadApplications(filePath);
+await uploadApplications(filePath);

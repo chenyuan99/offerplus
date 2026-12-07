@@ -368,9 +368,14 @@ def build_output(applications: dict[str, dict]) -> dict:
 
 def main():
     parser = argparse.ArgumentParser(description="Sync job applications from Gmail to JSON.")
-    parser.add_argument("--output", default=str(OUTPUT_PATH), help="Output JSON path")
+    parser.add_argument("--output", default=str(OUTPUT_PATH), help="Output JSON path inside the repository")
     parser.add_argument("--days", type=int, default=180, help="Look back this many days (default: 180)")
     args = parser.parse_args()
+
+    root = OUTPUT_PATH.parent.resolve()
+    out_path = Path(args.output).resolve()
+    if not out_path.is_relative_to(root) or out_path.suffix.lower() != ".json":
+        parser.error("--output must be a JSON file inside the repository")
 
     print("Authenticating with Gmail…")
     service = get_gmail_service()
@@ -393,7 +398,6 @@ def main():
 
     output = build_output(applications)
 
-    out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(output, indent=2, ensure_ascii=False))
 
