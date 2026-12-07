@@ -65,44 +65,7 @@ export function useUrlFilters(options: UseUrlFiltersOptions = {}): UseUrlFilters
     return { ...getDefaultFilters(), ...urlFilters };
   }, [searchParams]); // Remove defaultFilters from dependencies to prevent infinite loop
 
-  // Initialize filters from URL or defaults
-  const [filters, setFilters] = useState<H1BFilters>(() => {
-    // Parse initial filters without using the callback to avoid dependency issues
-    const urlFilters: Partial<H1BFilters> = {};
-    
-    const employer = searchParams.get('employer');
-    if (employer) urlFilters.employer = employer;
-
-    const status = searchParams.get('status');
-    if (status) urlFilters.status = status;
-
-    const jobTitle = searchParams.get('jobTitle') || searchParams.get('job_title');
-    if (jobTitle) urlFilters.jobTitle = jobTitle;
-
-    const searchTerm = searchParams.get('search') || searchParams.get('q');
-    if (searchTerm) urlFilters.searchTerm = searchTerm;
-
-    const minSalary = searchParams.get('minSalary') || searchParams.get('min_salary');
-    if (minSalary && !Number.isNaN(Number(minSalary))) {
-      urlFilters.minSalary = Number(minSalary);
-    }
-
-    const maxSalary = searchParams.get('maxSalary') || searchParams.get('max_salary');
-    if (maxSalary && !Number.isNaN(Number(maxSalary))) {
-      urlFilters.maxSalary = Number(maxSalary);
-    }
-
-    return {
-      employer: '',
-      status: '',
-      jobTitle: '',
-      minSalary: null,
-      maxSalary: null,
-      searchTerm: '',
-      ...defaultFilters,
-      ...urlFilters
-    };
-  });
+  const [filters, setFilters] = useState<H1BFilters>(parseFiltersFromUrl);
 
   // Update URL when filters change (with debouncing)
   const updateUrlFromFilters = useCallback((newFilters: H1BFilters) => {

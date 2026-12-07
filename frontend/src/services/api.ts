@@ -295,7 +295,7 @@ export const storageService = {
 
       const fileExt = file.name.split('.').pop()?.toLowerCase();
       const timestamp = Date.now();
-      const randomString = Math.random().toString(36).substring(2, 15);
+      const randomString = crypto.randomUUID();
       const fileName = `${timestamp}-${randomString}.${fileExt}`;
       const filePath = `${user.id}/${fileName}`;
 

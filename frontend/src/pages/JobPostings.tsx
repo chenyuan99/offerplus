@@ -108,9 +108,9 @@ export function JobPostings() {
             </div>
 
             {/* Active Filter */}
-            <div>
-              <p id="posting-status" className="block text-sm font-medium text-gray-700 mb-2">Status</p>
-              <div role="group" aria-labelledby="posting-status" className="flex gap-3">
+            <fieldset>
+              <legend className="block text-sm font-medium text-gray-700 mb-2">Status</legend>
+              <div className="flex gap-3">
                 <button
                   onClick={() => setFilterActive(null)}
                   className={`px-4 py-2 rounded-md text-sm font-medium transition-colors ${
@@ -142,7 +142,7 @@ export function JobPostings() {
                   Inactive
                 </button>
               </div>
-            </div>
+            </fieldset>
           </div>
         </div>
 

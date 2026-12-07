@@ -35,7 +35,7 @@ export interface H1BStateStats {
 
 export class H1BStatisticsService {
   // In-memory cache keyed by serialized filters; avoids persisting results in localStorage
-  private static statsCache = new Map<string, { data: H1BStatistics; timestamp: number }>();
+  private static readonly statsCache = new Map<string, { data: H1BStatistics; timestamp: number }>();
 
   /**
    * Get unique employers for dropdown population
