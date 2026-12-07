@@ -15,3 +15,6 @@ db.sqlite3
 /token.json
 /token.pickle
 set_vercel_env.py
+
+# Local database exports
+/db_backup.sql
