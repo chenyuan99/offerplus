@@ -106,9 +106,7 @@ BEGIN
   FROM (
     SELECT DISTINCT case_status
     FROM h1b_applications
-    WHERE case_status IS NOT NULL 
-      AND case_status != ''
-      AND TRIM(case_status) != ''
+    WHERE NULLIF(TRIM(case_status), '') IS NOT NULL
     ORDER BY case_status ASC
   ) status_list;
   

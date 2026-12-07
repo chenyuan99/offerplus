@@ -62,4 +62,4 @@ async function inspectTable() {
 }
 
 // Run the inspection
-inspectTable();
+void inspectTable();

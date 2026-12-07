@@ -40,6 +40,15 @@ psql < "$MIGRATIONS/20261107_application_events_and_soft_delete.sql"
 
 psql < "$MIGRATIONS/20261207000000_employer_cooldowns.sql"
 
+# Exercise the H1B status-option functions in a separate disposable database.
+psql -c "CREATE DATABASE h1b_status_test;"
+for migration in 20240123_create_h1b_applications_table.sql 20240126_create_h1b_filter_functions.sql 20240127_optimize_h1b_performance.sql; do
+  psql -d h1b_status_test < "$MIGRATIONS/$migration"
+done
+psql -d h1b_status_test < ../../../tests/h1b-status-options.sql
+psql -d h1b_status_test < ../../../../create-h1b-unique-value-functions.sql
+psql -d h1b_status_test < ../../../tests/h1b-status-options.sql
+
 docker run -d --name "$REST" --network "$NET" -p "$PORT:3000" \
   -e PGRST_DB_URI="postgres://authenticator:$AUTH_PASSWORD@$PG:5432/postgres" \
   -e PGRST_DB_SCHEMAS=public \

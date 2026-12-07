@@ -87,9 +87,7 @@ AS $$
     case_status as status,
     COUNT(*) as count
   FROM h1b_applications
-  WHERE case_status IS NOT NULL 
-    AND case_status != ''
-    AND TRIM(case_status) != ''
+  WHERE NULLIF(TRIM(case_status), '') IS NOT NULL
   GROUP BY case_status
   ORDER BY case_status ASC;
 $$;

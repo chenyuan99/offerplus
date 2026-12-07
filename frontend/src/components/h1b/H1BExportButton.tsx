@@ -125,6 +125,7 @@ export function H1BExportButton({
           <button
             type="button"
             onClick={() => setShowOptions(!showOptions)}
+            aria-expanded={showOptions}
             disabled={loading || isExporting || data.length === 0}
             className={`inline-flex items-center px-3 py-2 border border-gray-300 shadow-sm text-sm leading-4 font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
           >
@@ -191,7 +192,9 @@ export function H1BExportButton({
 
       {/* Click outside to close dropdown */}
       {showOptions && (
-        <div
+        <button
+          type="button"
+          aria-label="Close export options"
           className="fixed inset-0 z-0"
           onClick={() => setShowOptions(false)}
         />
