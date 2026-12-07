@@ -5,3 +5,8 @@ frontend/node_modules/
 frontend/dist/
 frontend/.env
 frontend/.env.*
+# Shared deterministic resume analysis module used by the frontend build.
+!supabase/
+!supabase/functions/
+!supabase/functions/_shared/
+!supabase/functions/_shared/resume-match.ts

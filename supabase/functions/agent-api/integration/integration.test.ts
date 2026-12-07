@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { handle } from '../handler.ts'
 import { hashToken } from '../../_shared/agent/auth.ts'
+import { analyzeResume } from '../../_shared/resume-match.ts'
 import { createRest } from '../../_shared/agent/rest.ts'
 
 const env = (name: string) =>
@@ -99,6 +100,21 @@ Deno.test({
         assert.equal((await api('op_alice', 'GET', path)).data.status, record.data.status)
         await api('op_alice', 'DELETE', path)
       }
+    })
+
+    //= openspec/changes/integrate-resumegpt/specs/resume-analysis/spec.md#requirement-agent-access
+    //# The system SHALL expose resume matching to authenticated Agent API and MCP clients using the same matching semantics as the web interface.
+    await t.step('resume matching with stored profile text is scoped by the authenticated caller', async () => {
+      const body = { job_description: 'Java Scala' }
+      const alice = await api('op_alice', 'POST', '/resume/analyze', body)
+      const bob = await api('op_bob', 'POST', '/resume/analyze', body)
+      const explicit = await api('op_alice', 'POST', '/resume/analyze', { ...body, resume_text: 'Python React' })
+      for (const result of [alice, bob, explicit]) assert.equal(result.status, 200)
+      assert.deepEqual(alice.data, analyzeResume('Java Scala', body.job_description))
+      assert.deepEqual(bob.data, analyzeResume('Python React', body.job_description))
+      assert.deepEqual(explicit.data, bob.data)
+      assert.equal((await api('op_alice', 'POST', '/resume/analyze', { ...body, profile_id: BOB })).status, 400)
+      assert.deepEqual((await pg(aliceWeb, 'GET', '/profiles?id=eq.' + BOB)).data, [])
     })
 
     let stripe = 0, figma = 0, bobs = 0

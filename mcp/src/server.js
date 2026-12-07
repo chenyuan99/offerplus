@@ -1,5 +1,11 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { analyzeResume, MAX_RESUME_MATCH_TEXT_LENGTH } from '../../supabase/functions/_shared/resume-match.ts';
+
+class ResumeInputError extends Error {}
+
+const resumeMatchText = z.string().max(MAX_RESUME_MATCH_TEXT_LENGTH)
+  .refine(value => value.trim().length > 0, 'Resume and job description must be nonblank');
 
 const status = z.enum(['applied', 'in_progress', 'rejected', 'offer', 'accepted', 'oa', 'vo']);
 const fields = {
@@ -35,7 +41,9 @@ export function createServer(client) {
         const { data: { user }, error } = await client.auth.getUser();
         if (error || !user) return result({ error: 'Authentication failed. Supply a valid user access token.' }, true);
         return result(await handler(args, user.id));
-      } catch {
+      } catch (error) {
+        if (error instanceof ResumeInputError) return result({ error: error.message }, true);
+        if (name === 'analyze_resume') return result({ error: 'Resume analysis failed. Check your access permissions and retry.' }, true);
         // Do not expose credentials, database internals, or raw upstream errors.
         return result({ error: 'Offers+ request failed. Check access permissions and application ID, then retry.' }, true);
       }
@@ -65,6 +73,25 @@ export function createServer(client) {
   }, false, async ({ id }, userId) => {
     await unwrap(client.from('applications').delete().eq('user_id', userId).eq('id', id).select('id').single());
     return { deleted: true, id };
+  });
+  //= openspec/changes/integrate-resumegpt/specs/resume-analysis/spec.md#requirement-agent-access
+  //# The system SHALL expose resume matching to authenticated Agent API and MCP clients using the same matching semantics as the web interface.
+  register('analyze_resume', 'Compare your resume against a pasted job description using lexical similarity and keyword coverage. Scores measure text similarity, not hiring probability. If resume_text is omitted, uses your stored profile resume. Does not submit applications or send resume text to an AI service.', {
+    job_description: resumeMatchText,
+    resume_text: resumeMatchText.optional(),
+  }, true, async ({ job_description, resume_text }, userId) => {
+    let resume = resume_text;
+    if (resume === undefined) {
+      const profile = await unwrap(client.from('profiles').select('resume_text').eq('id', userId).maybeSingle());
+      resume = profile?.resume_text;
+      if (typeof resume !== 'string' || !resume.trim()) {
+        throw new ResumeInputError('No stored resume text. Supply resume_text or upload a resume in OfferPlus.');
+      }
+      if (resume.length > MAX_RESUME_MATCH_TEXT_LENGTH) {
+        throw new ResumeInputError(`Stored resume exceeds ${MAX_RESUME_MATCH_TEXT_LENGTH} characters.`);
+      }
+    }
+    return analyzeResume(resume, job_description);
   });
   const cooldownColumns = 'id,company_name,company_key,starts_on,eligible_on,reason,notes,cleared_at,created_at';
   const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {

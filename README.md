@@ -29,6 +29,10 @@ Offer+ is an AI-powered job offer seeker that helps users find job opportunities
 - **Maintainer**: Yuan Chen
 - **Developer**: Jingyu Xiong
 
+## ResumeGPT
+
+Analyze a resume against a job description, rank multiple roles, review matched and missing keywords, save named resume versions, and link results to your application records. Optional AI tailoring and semantic comparison use authenticated server-side functions. See [ResumeGPT guide](docs/ResumeGPT.md).
+
 ## ATS Parsing
 
 [Easy ATS Checker](https://easyatschecker.streamlit.app/)

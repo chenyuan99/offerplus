@@ -39,3 +39,68 @@ pattern = "mcp/src/submit-if-eligible.js"
 [[source]]
 pattern = "mcp/test/submit-if-eligible.test.js"
 type = "test"
+
+[[source]]
+pattern = "supabase/functions/_shared/resume-match.ts"
+
+[[source]]
+pattern = "frontend/src/pages/ResumeGPT.tsx"
+
+[[source]]
+pattern = "frontend/src/services/resumeVersions.ts"
+
+[[source]]
+pattern = "frontend/src/components/ResumeVersions.tsx"
+
+[[source]]
+pattern = "frontend/src/components/ResumeSemantic.tsx"
+
+[[source]]
+pattern = "supabase/functions/resume-semantic/handler.ts"
+
+[[source]]
+pattern = "supabase/functions/resume-tailor/handler.ts"
+
+[[source]]
+pattern = "supabase/functions/agent-api/handler.ts"
+
+[[source]]
+pattern = "supabase/functions/_shared/resume-match.test.ts"
+type = "test"
+
+[[source]]
+pattern = "frontend/src/test/ResumeGPT.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "frontend/src/test/ResumeVersions.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "frontend/src/test/ResumeSemantic.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "supabase/functions/resume-semantic/handler.test.ts"
+type = "test"
+
+[[source]]
+pattern = "supabase/functions/resume-tailor/handler.test.ts"
+type = "test"
+
+[[source]]
+pattern = "mcp/test/server.test.js"
+type = "test"
+
+[[source]]
+pattern = "supabase/migrations/20261207190000_resume_versions.sql"
+comment-style = { meta = "--=", content = "--#" }
+
+[[source]]
+pattern = "supabase/functions/agent-api/integration/resume_versions_rls.sql"
+type = "test"
+comment-style = { meta = "--=", content = "--#" }
+
+[[specification]]
+source = "openspec/changes/integrate-resumegpt/specs/resume-analysis/spec.md"
+format = "markdown"

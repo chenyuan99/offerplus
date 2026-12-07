@@ -248,3 +248,17 @@ This is fast (~50ms) and safe - it only overwrites the generated file.
 
 ### Employer cooldowns (Agent API)
 Authenticated bearer requests: `GET /cooldowns`, `GET /cooldowns/eligibility?company=Example%20Employer`, `POST /cooldowns` (upsert by normalized company; fields company_name, starts_on, eligible_on nullable, reason, notes optional), and `POST /cooldowns/:id/clear` with `{"confirm":true}`. Dates use YYYY-MM-DD and UTC boundaries. States: active, unknown_end, scheduled, expired, cleared, review_required, untracked. Active, unknown_end and review_required block applying. A punctuation or legal-suffix variant with a possible restriction yields review_required. On errors or uncertain aliases, stop and verify; untracked does not guarantee eligibility. Historical application recording is unaffected.
+
+### Resume analysis (Agent API)
+
+`POST /functions/v1/agent-api/resume/analyze` accepts the existing authenticated Agent API bearer token (`Authorization: Bearer op_…`) and a JSON body:
+
+```json
+{"job_description":"Java Scala","resume_text":"Java Python"}
+```
+
+`job_description` is required; omit `resume_text` to use the authenticated caller's stored profile resume. Each text must be nonblank and at most 20,000 characters; unknown request fields such as an owner ID are rejected.
+
+Response (200): `similarityScore`, `keywordCoverage`, `matchedKeywords`, `missingKeywords`, and `resumeOnlyKeywords` from the shared web/API lexical matcher. Scores are percentages (0–100) describing text similarity and coverage, not hiring probability. The endpoint neither stores the pasted text nor creates or changes applications, and does not send input to an AI provider.
+
+Errors: 400 for invalid JSON/input, 401 for missing or invalid bearer token, 413 for oversized JSON body, 422 when stored resume text is unavailable, 502 for profile database errors. Errors contain actionable messages without raw upstream details or resume text.

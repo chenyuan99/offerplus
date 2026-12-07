@@ -3,20 +3,27 @@ import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../src/server.js';
+import { analyzeResume, MAX_RESUME_MATCH_TEXT_LENGTH } from '../../supabase/functions/_shared/resume-match.ts';
 
-async function fixture(t, authenticated = true) {
+async function fixture(t, authenticated = true, profile = { resume_text: 'Java Scala' }) {
   const calls = [];
   let fail = false;
-  const query = new Proxy({}, {
-    get(_, method) {
-      if (method === 'then') return (resolve) => resolve({ data: [{ id: 1 }], error: fail ? new Error('secret upstream details') : null });
-      return (...args) => { calls.push([method, ...args]); return query; };
-    },
-  });
+  const queryFor = (table) => {
+    const query = new Proxy({}, {
+      get(_, method) {
+        if (method === 'then') return (resolve) => resolve({
+          data: table === 'profiles' ? profile : [{ id: 1 }],
+          error: fail ? new Error('secret upstream details') : null,
+        });
+        return (...args) => { calls.push([method, ...args]); return query; };
+      },
+    });
+    return query;
+  };
   const server = createServer({
     auth: { getUser: async () => ({ data: { user: authenticated ? { id: 'user-a' } : null }, error: null }) },
     rpc: async () => ({ data: false, error: null }),
-    from: (...args) => { calls.push(['from', ...args]); return query; },
+    from: (...args) => { calls.push(['from', ...args]); return queryFor(args[0]); },
   });
   const client = new Client({ name: 'test', version: '1' });
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -28,7 +35,7 @@ async function fixture(t, authenticated = true) {
 
 test('discovers tools and enforces owner filters on reads and mutations', async t => {
   const { client, calls } = await fixture(t);
-  assert.equal((await client.listTools()).tools.length, 9);
+  assert.equal((await client.listTools()).tools.length, 10);
   for (const [name, args] of [
     ['list_applications', {}], ['get_application', { id: 1 }],
     ['list_employer_cooldowns', {}], ['check_employer_cooldown', { company: 'Example' }], ['clear_employer_cooldown', { id: 1, confirm: true }],
@@ -69,4 +76,57 @@ test('upstream errors are reported without leaking details', async t => {
   const response = await client.callTool({ name: 'get_application', arguments: { id: 1 } });
   assert.equal(response.isError, true);
   assert.doesNotMatch(JSON.stringify(response), /secret upstream/);
+});
+
+//= openspec/changes/integrate-resumegpt/specs/resume-analysis/spec.md#requirement-agent-access
+//# The system SHALL expose resume matching to authenticated Agent API and MCP clients using the same matching semantics as the web interface.
+test('resume matching uses the shared engine and reads only the authenticated profile when omitted', async t => {
+  const { client, calls } = await fixture(t);
+  const explicit = await client.callTool({ name: 'analyze_resume', arguments: {
+    job_description: 'Java Scala', resume_text: 'Java Python',
+  } });
+  assert.equal(explicit.isError, false);
+  assert.deepEqual(JSON.parse(explicit.content[0].text), analyzeResume('Java Python', 'Java Scala'));
+  assert.deepEqual(calls, []);
+
+  const stored = await client.callTool({ name: 'analyze_resume', arguments: { job_description: 'Java Scala' } });
+  assert.equal(stored.isError, false);
+  assert.deepEqual(JSON.parse(stored.content[0].text), analyzeResume('Java Scala', 'Java Scala'));
+  assert.deepEqual(calls, [
+    ['from', 'profiles'], ['select', 'resume_text'], ['eq', 'id', 'user-a'], ['maybeSingle'],
+  ]);
+});
+
+test('resume matching validates size and blank input before profile access', async t => {
+  const { client, calls } = await fixture(t);
+  for (const args of [
+    {},
+    { job_description: '   ' },
+    { job_description: 'x'.repeat(MAX_RESUME_MATCH_TEXT_LENGTH + 1) },
+    { job_description: 'Java', resume_text: '  ' },
+    { job_description: 'Java', resume_text: 'x'.repeat(MAX_RESUME_MATCH_TEXT_LENGTH + 1) },
+  ]) {
+    const response = await client.callTool({ name: 'analyze_resume', arguments: args });
+    assert.equal(response.isError, true);
+  }
+  assert.deepEqual(calls, []);
+});
+
+test('resume matching requires authentication even with pasted text', async t => {
+  const { client, calls } = await fixture(t, false);
+  const response = await client.callTool({ name: 'analyze_resume', arguments: { job_description: 'Java', resume_text: 'Java' } });
+  assert.equal(response.isError, true);
+  assert.deepEqual(calls, []);
+});
+
+test('resume matching reports a missing stored resume without revealing upstream details', async t => {
+  const { client, fail } = await fixture(t, true, null);
+  const args = { job_description: 'Java' };
+  const missing = await client.callTool({ name: 'analyze_resume', arguments: args });
+  assert.equal(missing.isError, true);
+  assert.match(missing.content[0].text, /No stored resume text/);
+  fail();
+  const failed = await client.callTool({ name: 'analyze_resume', arguments: args });
+  assert.equal(failed.isError, true);
+  assert.doesNotMatch(failed.content[0].text, /secret upstream/);
 });

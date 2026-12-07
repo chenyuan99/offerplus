@@ -10,6 +10,7 @@ import { Profile } from './pages/Profile';
 import { Companies } from './pages/Companies';
 import { CompanyDetail } from './pages/CompanyDetail';
 import { JobGPT } from './pages/JobGPT';
+import { ResumeGPT } from './pages/ResumeGPT';
 import { JobPostings } from './pages/JobPostings';
 import { AddApplication } from './pages/AddApplication';
 import EditApplication from './pages/EditApplication';
@@ -149,6 +150,14 @@ function AppContent() {
               element={
                 <ProtectedRoute>
                   <JobGPT />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/resumegpt"
+              element={
+                <ProtectedRoute>
+                  <ResumeGPT />
                 </ProtectedRoute>
               }
             />

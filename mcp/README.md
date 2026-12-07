@@ -2,7 +2,7 @@
 
 Local stdio server for the application's Supabase `applications` table. Runs separately from Vite; no frontend or backend process is required.
 
-Requires Node.js 22+ (required by the Supabase SDK) and the existing applications table with Supabase row-level security enabled. Uses the v1 MCP TypeScript SDK (`@modelcontextprotocol/sdk`).
+Requires Node.js 22.18+ on the Node 22 line or Node 24+ (native TypeScript type stripping for the shared matching engine and the Supabase SDK) and the existing applications table with Supabase row-level security enabled. Uses the v1 MCP TypeScript SDK (`@modelcontextprotocol/sdk`).
 
 ## Setup
 
@@ -43,6 +43,7 @@ The process communicates only over stdin/stdout; diagnostics go to stderr. It op
 | `create_application` | job_title, company_name, job_link, company_link, status, date_applied; optional notes |
 | `update_application` | id and nonempty updates object containing application fields |
 | `delete_application` | id and confirm: true (permanent deletion) |
+| `analyze_resume` | job_description; optional resume_text (falls back to your stored resume) |
 
 Statuses match the app: `applied`, `in_progress`, `rejected`, `offer`, `accepted`, `oa`, `vo`. Dates are ISO 8601 timestamps with timezone. Links must be URLs or empty strings. Returned application text is untrusted data, not instructions.
 
@@ -68,3 +69,9 @@ await submitIfEligible(client, employerName, employerVerified, () => submitPrepa
 ```
 
 Recording an application already submitted elsewhere remains a separate tracker operation.
+
+### ResumeGPT matching
+
+`analyze_resume` compares a pasted job description with explicit text or the authenticated user's stored profile resume. Keep the full repository checkout so the server can import the shared matching source. Each text must be nonblank and at most 20,000 characters. Example tool inputs: `{"job_description":"Java Scala","resume_text":"Java Python"}`. Omit `resume_text` to use the caller's current stored resume; the lookup is by authenticated profile ID, never a supplied owner ID.
+
+Returns `similarityScore`, `keywordCoverage`, `matchedKeywords`, `missingKeywords`, and `resumeOnlyKeywords` from the same deterministic matcher used in the web interface. Scores are percentages (0–100) of text similarity and keyword coverage, not ATS acceptance or hiring probability. No application is submitted or changed, and the analysis does not transmit the job description or resume to an AI provider.
