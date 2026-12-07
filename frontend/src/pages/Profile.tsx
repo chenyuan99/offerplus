@@ -91,7 +91,7 @@ export function Profile() {
       }
     };
 
-    checkSession();
+    void checkSession();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session) {
@@ -121,7 +121,7 @@ export function Profile() {
     const k = 1024;
     const sizes = ['Bytes', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    return Number.parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
 
   const handleResumeUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -255,13 +255,13 @@ export function Profile() {
           <h2 className="text-xl font-semibold text-gray-900 mb-6">Account Information</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="block text-sm font-medium text-gray-700">Username</label>
+              <p className="block text-sm font-medium text-gray-700">Username</p>
               <div className="mt-2 p-3 bg-gray-50 rounded-md border border-gray-200">
                 <p className="text-gray-900 font-medium">@{userUsername}</p>
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700">Email Address</label>
+              <p className="block text-sm font-medium text-gray-700">Email Address</p>
               <div className="mt-2 p-3 bg-gray-50 rounded-md border border-gray-200">
                 <p className="text-gray-900">{user?.email}</p>
               </div>
@@ -430,12 +430,13 @@ export function Profile() {
           <h2 className="text-xl font-semibold text-gray-900 mb-6">Resume</h2>
 
           <div className="mb-6">
-            <label className="block text-sm font-medium text-gray-700 mb-3">
+            <label htmlFor="profile-resume" className="block text-sm font-medium text-gray-700 mb-3">
               Upload Resume <span className="text-gray-500">(PDF or Word, max 5MB)</span>
             </label>
             <div className="relative">
               <input
                 type="file"
+                id="profile-resume"
                 accept=".pdf,.doc,.docx"
                 onChange={handleResumeUpload}
                 disabled={isUploading}

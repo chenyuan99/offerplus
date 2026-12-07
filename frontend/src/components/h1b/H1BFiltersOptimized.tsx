@@ -159,7 +159,7 @@ export const H1BFiltersOptimized = React.memo(function H1BFiltersOptimized({
         {/* Employer Filter */}
         <div>
           <label htmlFor="employer" className="block text-sm font-medium text-gray-700 mb-2">
-            Employer
+            <span>Employer</span>
             <span className="ml-1 text-xs text-gray-500">({employerOptions.length})</span>
           </label>
           <select
@@ -181,7 +181,7 @@ export const H1BFiltersOptimized = React.memo(function H1BFiltersOptimized({
         {/* Status Filter */}
         <div>
           <label htmlFor="status" className="block text-sm font-medium text-gray-700 mb-2">
-            Case Status
+            <span>Case Status</span>
             <span className="ml-1 text-xs text-gray-500">({statusOptions.length})</span>
           </label>
           <select
@@ -203,7 +203,7 @@ export const H1BFiltersOptimized = React.memo(function H1BFiltersOptimized({
         {/* Job Title Filter */}
         <div>
           <label htmlFor="jobTitle" className="block text-sm font-medium text-gray-700 mb-2">
-            Job Title
+            <span>Job Title</span>
             <span className="ml-1 text-xs text-gray-500">({jobTitleOptions.length})</span>
           </label>
           <select
@@ -268,7 +268,7 @@ export const H1BFiltersOptimized = React.memo(function H1BFiltersOptimized({
           >
             Clear Filters
             {hasActiveFilters && (
-              <span className="ml-1 text-xs">({Object.values(filters).filter(v => v).length})</span>
+              <span className="ml-1 text-xs">({Object.values(filters).filter(Boolean).length})</span>
             )}
           </button>
         </div>
@@ -279,7 +279,7 @@ export const H1BFiltersOptimized = React.memo(function H1BFiltersOptimized({
         <div className="mt-4 p-3 bg-blue-50 rounded-md">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2">
-              <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <svg aria-hidden="true" className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.414A1 1 0 013 6.707V4z" />
               </svg>
               <span className="text-sm font-medium text-blue-800">Active Filters:</span>

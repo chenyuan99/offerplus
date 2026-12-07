@@ -3,7 +3,6 @@ import { H1BRecord } from '../../types/h1b';
 // Mock the DOM methods for testing
 const mockCreateElement = vi.fn();
 const mockAppendChild = vi.fn();
-const mockRemoveChild = vi.fn();
 const mockCreateObjectURL = vi.fn();
 const mockRevokeObjectURL = vi.fn();
 
@@ -14,10 +13,6 @@ Object.defineProperty(document, 'createElement', {
 
 Object.defineProperty(document.body, 'appendChild', {
   value: mockAppendChild
-});
-
-Object.defineProperty(document.body, 'removeChild', {
-  value: mockRemoveChild
 });
 
 Object.defineProperty(URL, 'createObjectURL', {
@@ -32,6 +27,7 @@ Object.defineProperty(URL, 'revokeObjectURL', {
 const mockLink = {
   setAttribute: vi.fn(),
   click: vi.fn(),
+  remove: vi.fn(),
   style: {},
   download: 'test'
 };
@@ -87,7 +83,7 @@ describe('CSV Export Utility', () => {
     expect(mockLink.setAttribute).toHaveBeenCalledWith('href', 'blob:test-url');
     expect(mockLink.setAttribute).toHaveBeenCalledWith('download', 'test-export.csv');
     expect(mockLink.click).toHaveBeenCalled();
-    expect(mockRemoveChild).toHaveBeenCalledWith(mockLink);
+    expect(mockLink.remove).toHaveBeenCalledOnce();
     expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:test-url');
   });
 

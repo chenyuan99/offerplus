@@ -11,7 +11,7 @@ interface NavbarProps {
 export function Navbar({ 
   isMenuOpen, 
   setIsMenuOpen
-}: NavbarProps) {
+}: Readonly<NavbarProps>) {
   const location = useLocation();
   const navigate = useNavigate();
   const [user, setUser] = useState<SupabaseUser | null>(null);

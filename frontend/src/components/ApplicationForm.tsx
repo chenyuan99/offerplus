@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { applicationsApi } from '../services/api';
+import { applicationsService } from '../services/api';
 import type { ApplicationInsert, ApplicationStatus } from '../types/supabase';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
@@ -19,7 +19,7 @@ interface ApplicationFormProps {
   onSuccess?: () => void;
 }
 
-export function ApplicationForm({ onSuccess }: ApplicationFormProps) {
+export function ApplicationForm({ onSuccess }: Readonly<ApplicationFormProps>) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +44,7 @@ export function ApplicationForm({ onSuccess }: ApplicationFormProps) {
     setError(null);
 
     try {
-      await applicationsApi.create({
+      await applicationsService.create({
         ...formData,
         job_link: '',
         company_link: '',

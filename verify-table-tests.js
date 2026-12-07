@@ -53,7 +53,7 @@ function testTableHeaderGeneration() {
     columns.forEach(column => {
         const th = new MockElement('th');
         th.textContent = column.label;
-        th.setAttribute('data-column', column.key);
+        th.dataset.column = column.key;
         
         if (column.sortable) {
             th.classList.add('sortable');
@@ -68,7 +68,7 @@ function testTableHeaderGeneration() {
     // Verify results
     console.assert(headerRow.children.length === 3, 'Should have 3 headers');
     console.assert(headerRow.children[0].textContent === 'Case Number', 'First header should be Case Number');
-    console.assert(headerRow.children[0].getAttribute('data-column') === 'CASE_NUMBER', 'First header should have correct data-column');
+    console.assert(headerRow.children[0].dataset.column === 'CASE_NUMBER', 'First header should have correct data-column');
     console.assert(headerRow.children[0].classList.has('sortable'), 'First header should be sortable');
     
     console.log('✓ Table header generation tests passed');
@@ -79,18 +79,18 @@ function testSortIndicators() {
     
     const th1 = new MockElement('th');
     th1.classList.add('sortable');
-    th1.setAttribute('data-column', 'CASE_NUMBER');
+    th1.dataset.column = 'CASE_NUMBER';
     
     const th2 = new MockElement('th');
     th2.classList.add('sortable');
-    th2.setAttribute('data-column', 'EMPLOYER_NAME');
+    th2.dataset.column = 'EMPLOYER_NAME';
     
     const headers = [th1, th2];
     const currentSort = { column: 'CASE_NUMBER', direction: 'asc' };
     
     // Simulate sort indicator update
     headers.forEach(header => {
-        const column = header.getAttribute('data-column');
+        const column = header.dataset.column;
         
         // Remove existing sort classes
         header.classList.delete('sort-asc');
@@ -145,7 +145,7 @@ function testCurrencyFormatting() {
     function formatCurrency(amount) {
         if (!amount || isNaN(amount)) return 'N/A';
         
-        const numAmount = parseFloat(amount);
+        const numAmount = Number.parseFloat(amount);
         if (numAmount === 0) return 'N/A';
         
         return new Intl.NumberFormat('en-US', {

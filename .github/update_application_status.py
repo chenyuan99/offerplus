@@ -133,15 +133,15 @@ def classify_email(subject: str, snippet: str) -> str | None:
 
 COMPANY_PATTERNS = [
     # "your application to <Company>"
-    re.compile(r"application to (.+?)(?:\s*[!\|,\.]|$)", re.IGNORECASE),
+    re.compile(r"application to ([^!|,.\r\n]+)", re.IGNORECASE),
     # "Thank you for applying to <Company>"
-    re.compile(r"applying to (.+?)(?:\s*[!\|,\.]|$)", re.IGNORECASE),
+    re.compile(r"applying to ([^!|,.\r\n]+)", re.IGNORECASE),
     # "<Company> Interview"
     re.compile(r"^(.+?)\s+(?:interview|coderpad)", re.IGNORECASE),
     # "Interview with <Company>"
-    re.compile(r"interview with (.+?)(?:\s*[!\|,\|]|$)", re.IGNORECASE),
+    re.compile(r"interview with ([^!|,\r\n]+)", re.IGNORECASE),
     # "Interview - <Company>"
-    re.compile(r"interview\s*[-–]\s*(.+?)(?:\s*[!\|,\.]|$)", re.IGNORECASE),
+    re.compile(r"interview\s*[-–]\s*([^!|,.\r\n]+)", re.IGNORECASE),
     # "<Company> Careers:"
     re.compile(r"^(.+?) careers:", re.IGNORECASE),
     # "Thank you for your application! <Company>" (sender domain)
@@ -151,9 +151,9 @@ ROLE_PATTERNS = [
     # "for the <Role> position"
     re.compile(r"for (?:the )?(.+?) (?:position|role|job|opening)\b", re.IGNORECASE),
     # "application for <Role>"
-    re.compile(r"application for (.+?)(?:\s*[!\|,\.]|$)", re.IGNORECASE),
+    re.compile(r"application for ([^!|,.\r\n]+)", re.IGNORECASE),
     # Subject line: "Thank you for your application for <Role>"
-    re.compile(r"your application for (.+?)(?:\s*[!\|,\.]|$)", re.IGNORECASE),
+    re.compile(r"your application for ([^!|,.\r\n]+)", re.IGNORECASE),
 ]
 
 KNOWN_COMPANIES = {

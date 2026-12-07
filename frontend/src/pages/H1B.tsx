@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import SEO from '../components/SEO';
+import Seo from '../components/SEO';
 import { H1BViewerNative } from '../components/h1b/H1BViewerNative';
 import '../styles/animations.css';
 
@@ -30,7 +30,7 @@ export function H1B() {
         <title>H1B Visa Data Explorer | Offers+</title>
         <meta name="description" content="Explore comprehensive H1B visa application data with advanced filtering, search, and analytics capabilities." />
       </Helmet>
-      <SEO
+      <Seo
         title="H1B Data Explorer | Offers+"
         description="Interactive H1B visa data explorer with advanced filtering, search, and analytics. Find H1B sponsorship trends, salary data, and employer statistics."
         keywords="H1B data, H1B sponsorship, H1B salary, H1B statistics, visa data, immigration data, H1B employers"
@@ -91,7 +91,7 @@ function TableauView() {
 
     return () => {
       if (document.body.contains(script)) {
-        document.body.removeChild(script);
+        script.remove();
       }
     };
   }, []);

@@ -30,7 +30,7 @@ export function ApiKeyManager() {
   const [showForm, setShowForm] = useState(false)
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => { fetchKeys() }, [])
+  useEffect(() => { void fetchKeys() }, [])
 
   async function fetchKeys() {
     const { data } = await supabase.from('api_keys').select('id, name, created_at, last_used_at').order('created_at', { ascending: false })
@@ -51,7 +51,7 @@ export function ApiKeyManager() {
       setGeneratedToken(token)
       setNewKeyName('')
       setShowForm(false)
-      fetchKeys()
+      await fetchKeys()
     }
     setIsCreating(false)
   }
@@ -113,7 +113,6 @@ export function ApiKeyManager() {
             onChange={e => setNewKeyName(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && createKey()}
             className="flex-1 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-[#861F41]"
-            autoFocus
           />
           <button onClick={createKey} disabled={isCreating || !newKeyName.trim()}
             className="px-3 py-2 text-sm font-medium text-white bg-[#861F41] rounded-lg hover:bg-[#621531] disabled:opacity-50 transition-colors">

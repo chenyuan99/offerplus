@@ -342,7 +342,7 @@ export class AIModelManager {
   static async fetchOpenAIModels(): Promise<string[]> {
     const adapter = this.getAdapter('gpt-3.5-turbo');
     if (!(adapter instanceof OpenAIAdapter)) {
-      throw new Error('OpenAI adapter not available');
+      throw new TypeError('OpenAI adapter not available');
     }
 
     try {

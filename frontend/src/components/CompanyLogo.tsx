@@ -8,7 +8,7 @@ interface CompanyLogoProps {
   className?: string;
 }
 
-export function CompanyLogo({ companyName, companyLink, size = 40, className = '' }: CompanyLogoProps) {
+export function CompanyLogo({ companyName, companyLink, size = 40, className = '' }: Readonly<CompanyLogoProps>) {
   const [hasError, setHasError] = useState(false);
 
   let domain = companyName.toLowerCase();

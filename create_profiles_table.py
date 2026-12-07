@@ -2,11 +2,11 @@
 import psycopg2
 import sys
 
+# libpq reads the password from PGPASSWORD or .pgpass.
 DB_CONFIG = {
     'host': 'aws-1-us-east-1.pooler.supabase.com',
     'port': 5432,
     'user': 'postgres.lwexhbimtxpndhsidogl',
-    'password': 'elvpfW5zDRe76XwS',
     'database': 'postgres',
 }
 

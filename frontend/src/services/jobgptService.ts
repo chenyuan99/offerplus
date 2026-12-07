@@ -26,8 +26,8 @@ export const jobgptService = {
       let extractedAdditionalContext: any = additionalContext || {};
 
       if (mode === 'why_company' && input.includes('Company:') && input.includes('About me:')) {
-        const companyMatch = input.match(/Company:\s*(.+?)(?:\n|$)/);
-        const backgroundMatch = input.match(/About me:\s*(.+?)$/s);
+        const companyMatch = /Company:\s*(.+?)(?:\n|$)/.exec(input);
+        const backgroundMatch = /About me:\s*(.+?)$/s.exec(input);
 
         if (companyMatch && backgroundMatch) {
           extractedAdditionalContext.companyName = companyMatch[1].trim();

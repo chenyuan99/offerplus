@@ -69,7 +69,7 @@ export function Companies() {
       }
     };
 
-    loadCompanies();
+    void loadCompanies();
   }, []);
 
   const filteredCompanies = companies.filter(company =>

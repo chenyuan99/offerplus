@@ -50,7 +50,7 @@ export function JobGPT() {
       }
     };
 
-    loadAvailableModels();
+    void loadAvailableModels();
   }, []);
 
   const handleModeChange = (mode: JobGPTMode) => {

@@ -33,7 +33,7 @@ export const uploadResume = async (file: File) => {
       throw new Error('Invalid file extension.');
     }
 
-    const timestamp = new Date().getTime();
+    const timestamp = Date.now();
     const randomString = Math.random().toString(36).substring(2, 15);
     const fileName = `${timestamp}-${randomString}.${fileExt}`;
     // Include user ID in the path for proper access control

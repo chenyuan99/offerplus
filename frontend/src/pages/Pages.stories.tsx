@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react';
+import type { StoryObj } from '@storybook/react';
 import { BrowserRouter } from 'react-router-dom';
 
 const meta = {
@@ -29,7 +29,7 @@ export const LoginLayout: Story = {
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">
           Or{' '}
-          <a href="#" className="font-medium text-[#861F41] hover:text-[#621531]">
+          <a href="/register" className="font-medium text-[#861F41] hover:text-[#621531]">
             create a new account
           </a>
         </p>
@@ -39,16 +39,16 @@ export const LoginLayout: Story = {
         <div className="bg-white py-8 px-4 shadow-sm sm:rounded-lg sm:px-10">
           <div className="space-y-6">
             <div>
-              <label className="block text-sm font-medium text-gray-700">Email address</label>
-              <input
+              <label htmlFor="loginlayout-email-address" className="block text-sm font-medium text-gray-700">Email address</label>
+              <input id="loginlayout-email-address"
                 type="email"
                 className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:outline-hidden focus:ring-[#861F41] focus:border-[#861F41]"
                 placeholder="you@example.com"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700">Password</label>
-              <input
+              <label htmlFor="loginlayout-password" className="block text-sm font-medium text-gray-700">Password</label>
+              <input id="loginlayout-password"
                 type="password"
                 className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:outline-hidden focus:ring-[#861F41] focus:border-[#861F41]"
                 placeholder="••••••••"
@@ -74,7 +74,7 @@ export const RegisterLayout: Story = {
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">
           Or{' '}
-          <a href="#" className="font-medium text-[#861F41] hover:text-[#621531]">
+          <a href="/login" className="font-medium text-[#861F41] hover:text-[#621531]">
             sign in to your existing account
           </a>
         </p>
@@ -84,24 +84,24 @@ export const RegisterLayout: Story = {
         <div className="bg-white py-8 px-4 shadow-sm sm:rounded-lg sm:px-10">
           <div className="space-y-6">
             <div>
-              <label className="block text-sm font-medium text-gray-700">Email address</label>
-              <input
+              <label htmlFor="registerlayout-email-address" className="block text-sm font-medium text-gray-700">Email address</label>
+              <input id="registerlayout-email-address"
                 type="email"
                 className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:outline-hidden focus:ring-[#861F41] focus:border-[#861F41]"
                 placeholder="you@example.com"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700">Password</label>
-              <input
+              <label htmlFor="registerlayout-password" className="block text-sm font-medium text-gray-700">Password</label>
+              <input id="registerlayout-password"
                 type="password"
                 className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:outline-hidden focus:ring-[#861F41] focus:border-[#861F41]"
                 placeholder="••••••••"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700">Confirm Password</label>
-              <input
+              <label htmlFor="registerlayout-confirm-password" className="block text-sm font-medium text-gray-700">Confirm Password</label>
+              <input id="registerlayout-confirm-password"
                 type="password"
                 className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs focus:outline-hidden focus:ring-[#861F41] focus:border-[#861F41]"
                 placeholder="••••••••"
@@ -127,10 +127,10 @@ export const DashboardLayout: Story = {
               <span className="text-2xl font-bold text-[#861F41]">OfferPlus</span>
             </div>
             <div className="flex items-center space-x-4">
-              <a href="#" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+              <a href="/dashboard" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
                 Dashboard
               </a>
-              <a href="#" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+              <a href="/add-application" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
                 Add Application
               </a>
               <button className="px-3 py-2 text-sm font-medium text-white bg-[#861F41] rounded-md hover:bg-[#621531]">
@@ -168,8 +168,8 @@ export const DashboardLayout: Story = {
               { company: 'Amazon', position: 'Data Engineer', date: '2024-01-13', status: 'Rejected' },
               { company: 'Apple', position: 'iOS Developer', date: '2024-01-12', status: 'Applied' },
               { company: 'Meta', position: 'ML Engineer', date: '2024-01-11', status: 'Interview' },
-            ].map((app, idx) => (
-              <div key={idx} className="px-6 py-4 flex justify-between items-center">
+            ].map((app) => (
+              <div key={app.company} className="px-6 py-4 flex justify-between items-center">
                 <div>
                   <p className="font-medium text-gray-900">{app.company}</p>
                   <p className="text-sm text-gray-600">{app.position}</p>
@@ -207,10 +207,10 @@ export const EmptyDashboard: Story = {
               <span className="text-2xl font-bold text-[#861F41]">OfferPlus</span>
             </div>
             <div className="flex items-center space-x-4">
-              <a href="#" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+              <a href="/dashboard" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
                 Dashboard
               </a>
-              <a href="#" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+              <a href="/add-application" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
                 Add Application
               </a>
               <button className="px-3 py-2 text-sm font-medium text-white bg-[#861F41] rounded-md hover:bg-[#621531]">

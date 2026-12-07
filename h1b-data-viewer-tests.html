@@ -64,17 +64,17 @@
         
         .test-pass {
             background: #dcfce7;
-            color: #16a34a;
+            color: #166534;
         }
         
         .test-fail {
             background: #fee2e2;
-            color: #dc2626;
+            color: #991b1b;
         }
         
         .test-error {
             background: #fef3c7;
-            color: #d97706;
+            color: #92400e;
         }
         
         .summary {
@@ -127,7 +127,7 @@
             background: #fef2f2;
             border-radius: 4px;
             font-size: 0.875rem;
-            color: #dc2626;
+            color: #991b1b;
             font-family: monospace;
         }
     </style>
@@ -201,7 +201,7 @@
                     const date = new Date(dateString);
                     
                     // Check if date is valid
-                    if (isNaN(date.getTime())) {
+                    if (Number.isNaN(date.getTime())) {
                         return null;
                     }
                     
@@ -217,11 +217,11 @@
              * Converts hourly, monthly, etc. to yearly amounts
              */
             normalizeSalary(wageAmount, wageUnit) {
-                if (!wageAmount || isNaN(parseFloat(wageAmount))) {
+                if (!wageAmount || Number.isNaN(Number.parseFloat(wageAmount))) {
                     return 0;
                 }
                 
-                const amount = parseFloat(wageAmount);
+                const amount = Number.parseFloat(wageAmount);
                 const unit = (wageUnit || '').toLowerCase().trim();
                 
                 // Conversion factors to annual salary
@@ -351,7 +351,7 @@
                     },
                     toBeInstanceOf: (expectedClass) => {
                         if (!(actual instanceof expectedClass)) {
-                            throw new Error(`Expected instance of ${expectedClass.name}, but got ${typeof actual}`);
+                            throw new TypeError(`Expected instance of ${expectedClass.name}, but got ${typeof actual}`);
                         }
                     },
                     toBeGreaterThan: (expected) => {
@@ -725,7 +725,7 @@
                 columns.forEach(column => {
                     const th = document.createElement('th');
                     th.textContent = column.label;
-                    th.setAttribute('data-column', column.key);
+                    th.dataset.column = column.key;
                     
                     if (column.sortable) {
                         th.classList.add('sortable');
@@ -743,21 +743,21 @@
                 
                 // Test first header
                 testFramework.expect(headers[0].textContent).toBe('Case Number');
-                testFramework.expect(headers[0].getAttribute('data-column')).toBe('CASE_NUMBER');
+                testFramework.expect(headers[0].dataset.column).toBe('CASE_NUMBER');
                 testFramework.expect(headers[0].classList.contains('sortable')).toBe(true);
                 testFramework.expect(headers[0].getAttribute('role')).toBe('columnheader');
                 testFramework.expect(headers[0].getAttribute('aria-sort')).toBe('none');
                 
                 // Test second header
                 testFramework.expect(headers[1].textContent).toBe('Employer');
-                testFramework.expect(headers[1].getAttribute('data-column')).toBe('EMPLOYER_NAME');
+                testFramework.expect(headers[1].dataset.column).toBe('EMPLOYER_NAME');
                 
                 // Test third header
                 testFramework.expect(headers[2].textContent).toBe('Status');
-                testFramework.expect(headers[2].getAttribute('data-column')).toBe('CASE_STATUS');
+                testFramework.expect(headers[2].dataset.column).toBe('CASE_STATUS');
                 
                 // Cleanup
-                document.body.removeChild(mockTable);
+                mockTable.remove();
             });
 
             this.it('should update sort indicators correctly', function() {
@@ -772,13 +772,13 @@
                 // Create sortable headers
                 const th1 = document.createElement('th');
                 th1.classList.add('sortable');
-                th1.setAttribute('data-column', 'CASE_NUMBER');
+                th1.dataset.column = 'CASE_NUMBER';
                 th1.textContent = 'Case Number';
                 headerRow.appendChild(th1);
                 
                 const th2 = document.createElement('th');
                 th2.classList.add('sortable');
-                th2.setAttribute('data-column', 'EMPLOYER_NAME');
+                th2.dataset.column = 'EMPLOYER_NAME';
                 th2.textContent = 'Employer';
                 headerRow.appendChild(th2);
                 
@@ -788,7 +788,7 @@
                 // Update sort indicators (mimicking TableRenderer.updateSortIndicators)
                 const headers = mockTable.querySelectorAll('th.sortable');
                 headers.forEach(header => {
-                    const column = header.getAttribute('data-column');
+                    const column = header.dataset.column;
                     
                     // Remove existing sort classes
                     header.classList.remove('sort-asc', 'sort-desc');
@@ -808,7 +808,7 @@
                 // Test descending sort
                 currentSort.direction = 'desc';
                 headers.forEach(header => {
-                    const column = header.getAttribute('data-column');
+                    const column = header.dataset.column;
                     header.classList.remove('sort-asc', 'sort-desc');
                     if (column === currentSort.column) {
                         header.classList.add(`sort-${currentSort.direction}`);
@@ -819,7 +819,7 @@
                 testFramework.expect(th1.classList.contains('sort-asc')).toBe(false);
                 
                 // Cleanup
-                document.body.removeChild(mockTable);
+                mockTable.remove();
             });
 
             this.it('should handle sort direction toggle correctly', function() {
@@ -1236,7 +1236,7 @@
                 testFramework.expect(mockTable.getAttribute('aria-label')).toBe('H1B Applications Table with 1 records');
                 
                 // Cleanup
-                document.body.removeChild(mockTable);
+                mockTable.remove();
             });
 
             this.it('should format currency values correctly in table cells', function() {
@@ -1244,7 +1244,7 @@
                 function formatCurrency(amount) {
                     if (!amount || isNaN(amount)) return 'N/A';
                     
-                    const numAmount = parseFloat(amount);
+                    const numAmount = Number.parseFloat(amount);
                     if (numAmount === 0) return 'N/A';
                     
                     return new Intl.NumberFormat('en-US', {
@@ -1328,12 +1328,12 @@
                 
                 // Create mock row
                 const row = document.createElement('tr');
-                row.setAttribute('data-case-number', sampleRecord.CASE_NUMBER);
+                row.dataset.caseNumber = sampleRecord.CASE_NUMBER;
                 row.setAttribute('role', 'row');
                 row.setAttribute('tabindex', '0');
                 
                 // Test row attributes
-                testFramework.expect(row.getAttribute('data-case-number')).toBe('I-200-12345-123456');
+                testFramework.expect(row.dataset.caseNumber).toBe('I-200-12345-123456');
                 testFramework.expect(row.getAttribute('role')).toBe('row');
                 testFramework.expect(row.getAttribute('tabindex')).toBe('0');
                 

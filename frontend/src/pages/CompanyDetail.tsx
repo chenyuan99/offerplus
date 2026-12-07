@@ -43,7 +43,7 @@ export function CompanyDetail() {
       }
     };
 
-    loadApplications();
+    void loadApplications();
   }, [companyName]);
 
   if (isLoading) {

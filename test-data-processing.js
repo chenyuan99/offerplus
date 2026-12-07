@@ -22,7 +22,7 @@ class DataManager {
         
         try {
             const date = new Date(dateString);
-            if (isNaN(date.getTime())) {
+            if (Number.isNaN(date.getTime())) {
                 return null;
             }
             return date;
@@ -33,11 +33,11 @@ class DataManager {
     }
 
     normalizeSalary(wageAmount, wageUnit) {
-        if (!wageAmount || isNaN(parseFloat(wageAmount))) {
+        if (!wageAmount || Number.isNaN(Number.parseFloat(wageAmount))) {
             return 0;
         }
         
-        const amount = parseFloat(wageAmount);
+        const amount = Number.parseFloat(wageAmount);
         const unit = (wageUnit || '').toLowerCase().trim();
         
         const conversionFactors = {
@@ -140,7 +140,7 @@ function runTests() {
             },
             toBeInstanceOf: (expectedClass) => {
                 if (!(actual instanceof expectedClass)) {
-                    throw new Error(`Expected instance of ${expectedClass.name}, but got ${typeof actual}`);
+                    throw new TypeError(`Expected instance of ${expectedClass.name}, but got ${typeof actual}`);
                 }
             },
             toHaveLength: (expected) => {
