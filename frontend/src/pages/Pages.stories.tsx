@@ -19,6 +19,31 @@ const meta = {
 export default meta;
 type Story = StoryObj;
 
+function DashboardNavigation() {
+  return (
+    <nav className="bg-white shadow-xs">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex justify-between h-16">
+          <div className="flex items-center">
+            <span className="text-2xl font-bold text-[#861F41]">OfferPlus</span>
+          </div>
+          <div className="flex items-center space-x-4">
+            <a href="/dashboard" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+              Dashboard
+            </a>
+            <a href="/add-application" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+              Add Application
+            </a>
+            <a href="/profile" className="px-3 py-2 text-sm font-medium text-white bg-[#861F41] rounded-md hover:bg-[#621531]">
+              Profile
+            </a>
+          </div>
+        </div>
+      </div>
+    </nav>
+  );
+}
+
 export const LoginLayout: Story = {
   render: () => (
     <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
@@ -120,26 +145,7 @@ export const RegisterLayout: Story = {
 export const DashboardLayout: Story = {
   render: () => (
     <div className="min-h-screen bg-gray-50">
-      <nav className="bg-white shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
-            <div className="flex items-center">
-              <span className="text-2xl font-bold text-[#861F41]">OfferPlus</span>
-            </div>
-            <div className="flex items-center space-x-4">
-              <a href="/dashboard" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
-                Dashboard
-              </a>
-              <a href="/add-application" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
-                Add Application
-              </a>
-              <button className="px-3 py-2 text-sm font-medium text-white bg-[#861F41] rounded-md hover:bg-[#621531]">
-                Profile
-              </button>
-            </div>
-          </div>
-        </div>
-      </nav>
+      <DashboardNavigation />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
@@ -200,26 +206,7 @@ export const DashboardLayout: Story = {
 export const EmptyDashboard: Story = {
   render: () => (
     <div className="min-h-screen bg-gray-50">
-      <nav className="bg-white shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
-            <div className="flex items-center">
-              <span className="text-2xl font-bold text-[#861F41]">OfferPlus</span>
-            </div>
-            <div className="flex items-center space-x-4">
-              <a href="/dashboard" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
-                Dashboard
-              </a>
-              <a href="/add-application" className="px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
-                Add Application
-              </a>
-              <button className="px-3 py-2 text-sm font-medium text-white bg-[#861F41] rounded-md hover:bg-[#621531]">
-                Profile
-              </button>
-            </div>
-          </div>
-        </div>
-      </nav>
+      <DashboardNavigation />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="text-center">

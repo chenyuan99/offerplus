@@ -33,7 +33,7 @@ export interface ValidationResult {
 }
 
 export class PromptManager {
-  private static templateCache: Map<string, PromptTemplate> = new Map();
+  private static readonly templateCache: Map<string, PromptTemplate> = new Map();
   private static initialized = false;
 
   /**

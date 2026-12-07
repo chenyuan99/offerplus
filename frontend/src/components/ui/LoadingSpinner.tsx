@@ -29,8 +29,8 @@ export function LoadingSpinner({
   };
 
   return (
-    <div role="status" aria-label={text || "Loading"} className={`flex items-center justify-center ${className}`}>
-      <div className="flex items-center space-x-2">
+    <output aria-label={text || "Loading"} className={`flex items-center justify-center ${className}`}>
+      <span className="flex items-center space-x-2">
         <svg aria-hidden="true"
           className={`animate-spin ${sizeClasses[size]} ${colorClasses[color]}`}
           xmlns="http://www.w3.org/2000/svg"
@@ -56,8 +56,8 @@ export function LoadingSpinner({
             {text}
           </span>
         )}
-      </div>
-    </div>
+      </span>
+    </output>
   );
 }
 
