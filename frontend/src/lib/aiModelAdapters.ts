@@ -226,7 +226,7 @@ export class AIModelError extends Error {
 }
 
 export class AIModelManager {
-  private static adapters: Map<string, AIModelAdapter> = new Map();
+  private static readonly adapters: Map<string, AIModelAdapter> = new Map();
   private static initialized = false;
 
   static async initialize(): Promise<void> {

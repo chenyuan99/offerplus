@@ -74,6 +74,10 @@ The project uses Supabase for backend services. Utility scripts are located in `
 - **test_supabase_storage.py**: Test Supabase Storage connection and operations
 - **upload_to_supabase.py**: Upload H1B data to Supabase database
 
+### Importing applications from CSV
+
+From the repository root, run `npm run upload-applications -- path/to/applications.csv` for a CSV stored inside the checkout. To import a private file from Downloads, pass it through standard input with `npm run upload-applications -- - < "$HOME/Downloads/applications.csv"`. The frontend uploader accepts the same inputs.
+
 ### Running Supabase Scripts
 
 ```bash
