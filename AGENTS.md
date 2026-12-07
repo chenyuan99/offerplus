@@ -37,6 +37,10 @@ duvet report --ci --require-citations --require-tests
 
 Open `.duvet/reports/report.html` to inspect coverage. Run the behavioral tests separately. The report checks that annotations match the specification.
 
+### SonarQube quality gate
+
+Before merging a pull request, open its **Checks** tab and verify that **SonarCloud Code Analysis** passes on the latest commit. If the quality gate fails, open **Details**, fix the reported findings, and verify the result after pushing the changes.
+
 ### Setup
 
 1. Clone the repository
