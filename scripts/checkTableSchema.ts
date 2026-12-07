@@ -33,4 +33,4 @@ async function checkTableSchema() {
   }
 }
 
-checkTableSchema();
+void checkTableSchema();

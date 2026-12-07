@@ -6,7 +6,7 @@ CREATE OR REPLACE FUNCTION get_h1b_unique_employers(limit_count INTEGER DEFAULT 
 RETURNS JSON
 LANGUAGE plpgsql
 SECURITY DEFINER
-AS $
+AS $$
 DECLARE
   result JSON;
 BEGIN
@@ -48,14 +48,14 @@ EXCEPTION
       'code', 'UNIQUE_EMPLOYERS_ERROR'
     );
 END;
-$;
+$$;
 
 -- Function 2: Get unique case statuses
 CREATE OR REPLACE FUNCTION get_h1b_unique_statuses()
 RETURNS JSON
 LANGUAGE plpgsql
 SECURITY DEFINER
-AS $
+AS $$
 DECLARE
   result JSON;
 BEGIN
@@ -65,9 +65,7 @@ BEGIN
   FROM (
     SELECT DISTINCT case_status
     FROM h1b_applications
-    WHERE case_status IS NOT NULL 
-      AND case_status != ''
-      AND TRIM(case_status) != ''
+    WHERE NULLIF(TRIM(case_status), '') IS NOT NULL
     ORDER BY case_status ASC
   ) status_list;
   
@@ -83,14 +81,14 @@ EXCEPTION
       'code', 'UNIQUE_STATUSES_ERROR'
     );
 END;
-$;
+$$;
 
 -- Function 3: Get unique job titles with frequency-based ordering
 CREATE OR REPLACE FUNCTION get_h1b_unique_job_titles(limit_count INTEGER DEFAULT 30)
 RETURNS JSON
 LANGUAGE plpgsql
 SECURITY DEFINER
-AS $
+AS $$
 DECLARE
   result JSON;
 BEGIN
@@ -132,7 +130,7 @@ EXCEPTION
       'code', 'UNIQUE_JOB_TITLES_ERROR'
     );
 END;
-$;
+$$;
 
 -- Grant permissions to authenticated users
 GRANT EXECUTE ON FUNCTION get_h1b_unique_employers TO authenticated;

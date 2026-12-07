@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { createH1BFilterUrl } from '../../hooks/useUrlFilters';
 
 interface ExampleFilter {
@@ -52,13 +52,7 @@ const exampleFilters: ExampleFilter[] = [
 export function H1BUrlExamples() {
   const [isExpanded, setIsExpanded] = useState(false);
 
-  const handleExampleClick = (filters: any) => {
-    const url = createH1BFilterUrl(filters);
-    window.location.href = url;
-  };
-
-  const copyExampleUrl = (filters: any, event: React.MouseEvent) => {
-    event.stopPropagation();
+  const copyExampleUrl = (filters: any) => {
     const url = createH1BFilterUrl(filters);
     navigator.clipboard.writeText(url).then(() => {
       console.log('Example URL copied:', url);
@@ -94,20 +88,20 @@ export function H1BUrlExamples() {
           {exampleFilters.map((example) => (
             <div
               key={example.name}
-              className="bg-white rounded-md p-3 border border-blue-200 cursor-pointer hover:bg-blue-50 transition-colors"
-              onClick={() => handleExampleClick(example.filters)}
+              className="bg-white rounded-md p-3 border border-blue-200 hover:bg-blue-50 transition-colors"
             >
               <div className="flex items-center justify-between">
-                <div className="flex-1">
+                <a href={createH1BFilterUrl(example.filters)} className="flex-1 rounded-sm focus-visible:ring-2 focus-visible:ring-blue-500">
                   <div className="font-medium text-gray-900 text-sm">{example.name}</div>
                   <div className="text-xs text-gray-600 mt-1">{example.description}</div>
                   <div className="text-xs text-blue-600 mt-1 font-mono">
                     {createH1BFilterUrl(example.filters).replace(window.location.origin, '')}
                   </div>
-                </div>
+                </a>
                 <button
                   type="button"
-                  onClick={(e) => copyExampleUrl(example.filters, e)}
+                  onClick={() => copyExampleUrl(example.filters)}
+                  aria-label={`Copy URL for ${example.name}`}
                   className="ml-2 px-2 py-1 text-xs bg-blue-600 text-white rounded-sm hover:bg-blue-700 focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
                 >
                   Copy

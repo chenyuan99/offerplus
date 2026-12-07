@@ -44,4 +44,4 @@ async function checkTable() {
   }
 }
 
-checkTable();
+void checkTable();
