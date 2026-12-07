@@ -1,0 +1,4 @@
+## Design
+One current restriction per user and normalized employer name; case-insensitive exact matching. Store date-only starts_on and earliest eligible_on (nullable) and reason/source; clearing preserves a record. Use UTC date boundaries and authenticated owner isolation, not employer-wide public data. An untracked name means no matching record, not an employer-policy guarantee. Agents review employer aliases and stop on unknown dates, ambiguity or unavailable lookups before submitting. Historical submissions may still be recorded; the tracker is not itself an external ATS.
+
+Check the exact owner-scoped name first. A possible match after removing punctuation or a common legal suffix triggers review while the other restriction is uncleared and has no known expiry or a future eligible date. This check also applies when the exact record is already expired. The authenticated client and Agent API both use a security-invoker database function for this decision.

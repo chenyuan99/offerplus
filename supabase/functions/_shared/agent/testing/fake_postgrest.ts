@@ -45,10 +45,13 @@ export function fakePostgrest(seed: Record<string, Row[]>) {
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
     requests.push({ method, table, params: url.searchParams, body, headers: init.headers as Record<string, string> })
 
+    // SQL matching and RLS are exercised by the PostgREST integration test.
+    if (table === 'rpc/cooldown_needs_review') return Promise.resolve(Response.json(false))
+
     const rows = (tables[table] ??= [])
     const filters: ((r: Row) => boolean)[] = []
     for (const [key, value] of url.searchParams) {
-      if (key === 'select' || key === 'order' || key === 'limit') continue
+      if (key === 'select' || key === 'order' || key === 'limit' || key === 'on_conflict') continue
       filters.push(key === 'or' ? orFilter(value) : colFilter(key, value))
     }
     const matches = (r: Row) => filters.every(f => f(r))
@@ -64,6 +67,17 @@ export function fakePostgrest(seed: Record<string, Row[]>) {
       return respond(rows.filter(matches).slice(0, limit))
     }
     if (method === 'POST') {
+      if (table === 'employer_cooldowns') {
+        const company_key = body.company_name.trim().toLowerCase()
+        const existing = rows.find(r => r.user_id === body.user_id && r.company_key === company_key)
+        if (existing && url.searchParams.get('on_conflict')) {
+          Object.assign(existing, body, { company_key })
+          return respond([existing], 201)
+        }
+        const row = { id: nextId++, ...body, company_key }
+        rows.push(row)
+        return respond([row], 201)
+      }
       const row = { id: nextId++, deleted_at: null, ...body }
       rows.push(row)
       return respond([row], 201)

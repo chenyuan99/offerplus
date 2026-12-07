@@ -245,3 +245,6 @@ This is fast (~50ms) and safe - it only overwrites the generated file.
 4. **Add to CI/CD** (optional):
    - Run `npm run generate:api-types` before build
    - Fail if types changed (ensuring spec is kept in sync)
+
+### Employer cooldowns (Agent API)
+Authenticated bearer requests: `GET /cooldowns`, `GET /cooldowns/eligibility?company=Example%20Employer`, `POST /cooldowns` (upsert by normalized company; fields company_name, starts_on, eligible_on nullable, reason, notes optional), and `POST /cooldowns/:id/clear` with `{"confirm":true}`. Dates use YYYY-MM-DD and UTC boundaries. States: active, unknown_end, scheduled, expired, cleared, review_required, untracked. Active, unknown_end and review_required block applying. A punctuation or legal-suffix variant with a possible restriction yields review_required. On errors or uncertain aliases, stop and verify; untracked does not guarantee eligibility. Historical application recording is unaffected.

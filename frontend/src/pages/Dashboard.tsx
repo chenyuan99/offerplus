@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
 import { ApplicationRecord, ApplicationStatus } from '../types';
 import { supabase } from '../lib/supabase';
+import { CooldownTracker } from '../components/CooldownTracker';
 import { getCompanyLogo, getCompanyDomain, extractCompanyNameFromUrl } from '../utils/companyLogo';
 
 const ITEMS_PER_PAGE = 10;
@@ -140,6 +141,8 @@ export function Dashboard() {
             <p className="text-red-800">{error}</p>
           </div>
         )}
+
+        <CooldownTracker />
 
         {/* Stats Section */}
         {showStats && applications.length > 0 && (
