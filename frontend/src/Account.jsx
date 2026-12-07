@@ -5,7 +5,6 @@ export default function Account({ session }) {
   const [loading, setLoading] = useState(true)
   const [username, setUsername] = useState(null)
   const [website, setWebsite] = useState(null)
-  const [avatar_url, setAvatarUrl] = useState(null)
 
   useEffect(() => {
     let ignore = false
@@ -15,7 +14,7 @@ export default function Account({ session }) {
 
       const { data, error } = await supabase
         .from('profiles')
-        .select(`username, website, avatar_url`)
+        .select(`username, website`)
         .eq('id', user.id)
         .single()
 
@@ -25,21 +24,20 @@ export default function Account({ session }) {
         } else if (data) {
           setUsername(data.username)
           setWebsite(data.website)
-          setAvatarUrl(data.avatar_url)
         }
       }
 
       setLoading(false)
     }
 
-    getProfile()
+    void getProfile()
 
     return () => {
       ignore = true
     }
   }, [session])
 
-  async function updateProfile(event, avatarUrl) {
+  async function updateProfile(event) {
     event.preventDefault()
 
     setLoading(true)
@@ -49,7 +47,6 @@ export default function Account({ session }) {
       id: user.id,
       username,
       website,
-      avatar_url: avatarUrl,
       updated_at: new Date(),
     }
 
@@ -57,8 +54,6 @@ export default function Account({ session }) {
 
     if (error) {
       alert(error.message)
-    } else {
-      setAvatarUrl(avatarUrl)
     }
     setLoading(false)
   }

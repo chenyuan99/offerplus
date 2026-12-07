@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
-import SEO from '../components/SEO';
+import type { HTMLAttributes } from 'react';
+import Seo from '../components/SEO';
 import '../styles/animations.css';
 
 // Tableau viz component type declaration
-interface TableauVizProps extends React.HTMLAttributes<HTMLElement> {
+interface TableauVizProps extends HTMLAttributes<HTMLElement> {
   src?: string;
   'hide-tabs'?: boolean;
   toolbar?: string;
@@ -23,7 +23,7 @@ export function Rice() {
 
   return (
     <div className="w-full h-screen flex flex-col">
-      <SEO 
+      <Seo
         title="Rice University Salary Data | OffersPlus" 
         description="View and analyze salary data for Rice University graduates and employees"
       />

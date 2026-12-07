@@ -4,14 +4,14 @@ interface H1BDemoMessageProps {
   onRetry?: () => void;
 }
 
-export function H1BDemoMessage({ onRetry }: H1BDemoMessageProps) {
+export function H1BDemoMessage({ onRetry }: Readonly<H1BDemoMessageProps>) {
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center">
       <div className="max-w-2xl w-full bg-white rounded-lg shadow-xs border border-gray-200 p-8">
         <div className="text-center">
           {/* Icon */}
           <div className="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-blue-100 mb-6">
-            <svg className="h-8 w-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" className="h-8 w-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2M4 13h2m13-8l-4 4m0 0l-4-4m4 4V3" />
             </svg>
           </div>
@@ -84,7 +84,7 @@ export function H1BDemoMessage({ onRetry }: H1BDemoMessageProps) {
             )}
             <button
               type="button"
-              onClick={() => window.open('https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub', '_blank')}
+              onClick={() => window.open('https://www.uscis.gov/tools/reports-and-studies/h-1b-employer-data-hub', '_blank', 'noopener,noreferrer')}
               className="px-6 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700 focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-colors"
             >
               View USCIS Data Hub

@@ -18,7 +18,7 @@ def make_icon(size: int) -> Image.Image:
     src = Image.open(SRC).convert("RGBA")
 
     # Invert: black logo → white logo, preserve alpha
-    r, g, b, a = src.split()
+    r, g, b, _ = src.split()
     rgb_inv = ImageOps.invert(Image.merge("RGB", (r, g, b)))
 
     # Use original darkness as alpha mask (dark pixels → opaque white)

@@ -3,7 +3,6 @@ Configuration script to set up the H1B Data Viewer with Supabase credentials.
 This script updates the HTML file with your Supabase configuration.
 """
 import os
-import re
 from dotenv import load_dotenv
 
 # Load environment variables
@@ -31,17 +30,9 @@ def update_html_config(html_file_path, supabase_url, supabase_anon_key):
             content = file.read()
         
         # Replace the configuration placeholders
-        content = re.sub(
-            r"url: 'YOUR_SUPABASE_URL'",
-            f"url: '{supabase_url}'",
-            content
-        )
+        content = content.replace("url: 'YOUR_SUPABASE_URL'", f"url: '{supabase_url}'")
         
-        content = re.sub(
-            r"anonKey: 'YOUR_SUPABASE_ANON_KEY'",
-            f"anonKey: '{supabase_anon_key}'",
-            content
-        )
+        content = content.replace("anonKey: 'YOUR_SUPABASE_ANON_KEY'", f"anonKey: '{supabase_anon_key}'")
         
         # Write the updated content back
         with open(html_file_path, 'w', encoding='utf-8') as file:

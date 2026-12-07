@@ -24,7 +24,7 @@ function colFilter(col: string, expr: string): (r: Row) => boolean {
 function orFilter(expr: string): (r: Row) => boolean {
   if (!expr.startsWith('(') || !expr.endsWith(')')) throw new Error(`fake_postgrest: bad or=${expr}`)
   const clauses = expr.slice(1, -1).split(',').map(clause => {
-    const m = clause.match(/^(\w+)\.ilike\.(.*)$/)
+    const m = /^(\w+)\.ilike\.(.*)$/.exec(clause)
     if (!m) throw new Error(`fake_postgrest: unsupported or clause ${clause}`)
     const [, col, pattern] = m
     const re = new RegExp('^' + pattern.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i')

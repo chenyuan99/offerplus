@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import SEO from '../components/SEO';
+import Seo from '../components/SEO';
 
 interface InternshipItem {
   title: string;
@@ -39,7 +39,7 @@ export const Internship: React.FC = () => {
       }
     };
 
-    fetchInternships();
+    void fetchInternships();
   }, [currentPage]);
 
   const handlePageChange = (pageNumber: number) => {
@@ -95,7 +95,7 @@ export const Internship: React.FC = () => {
 
   return (
     <>
-      <SEO
+      <Seo
         title="Tech Internships 2024 | Offers+"
         description="Find and track the latest tech internships for 2024. Browse through hundreds of internship opportunities at top tech companies and startups."
         keywords="tech internships, software internships, 2024 internships, summer internships, tech companies"
@@ -149,8 +149,8 @@ export const Internship: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="bg-white divide-y divide-gray-200">
-                  {items.map((item, index) => (
-                    <tr key={index} className="hover:bg-gray-50">
+                  {items.map((item) => (
+                    <tr key={item.url} className="hover:bg-gray-50">
                       <td className="px-6 py-4 whitespace-nowrap">{item.title}</td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <Link

@@ -25,19 +25,19 @@ export const extractCompanyNameFromUrl = (companyLink: string): string => {
 
     // LinkedIn company pages: /company/<slug>
     if (isHostOrSubdomain(hostname, 'linkedin.com')) {
-      const match = pathname.match(/\/company\/([^/]+)/);
+      const match = /\/company\/([^/]+)/.exec(pathname);
       if (match) return toTitleCase(match[1]);
     }
 
     // Greenhouse: job-boards.greenhouse.io/<company> or boards.greenhouse.io/<company>
     if (hostname === 'job-boards.greenhouse.io' || hostname === 'boards.greenhouse.io') {
-      const slug = pathname.split('/').filter(Boolean)[0];
+      const slug = pathname.split('/').find(Boolean);
       if (slug) return toTitleCase(slug);
     }
 
     // Lever: jobs.lever.co/<company>
     if (hostname === 'jobs.lever.co') {
-      const slug = pathname.split('/').filter(Boolean)[0];
+      const slug = pathname.split('/').find(Boolean);
       if (slug) return toTitleCase(slug);
     }
 

@@ -15,7 +15,7 @@ export function H1BLoadingOverlay({
   cacheHitRate = 0,
   showCacheInfo = false,
   overlay = true 
-}: H1BLoadingOverlayProps) {
+}: Readonly<H1BLoadingOverlayProps>) {
   if (!isLoading) return null;
 
   const getCacheStatusText = (hitRate: number): string => {
@@ -179,11 +179,11 @@ export function H1BSmartLoadingIndicator({
   isLoading, 
   cacheHitRate = 0, 
   queryTime = 0 
-}: { 
+}: Readonly<{
   isLoading: boolean; 
   cacheHitRate?: number; 
   queryTime?: number; 
-}) {
+}>) {
   if (!isLoading) return null;
 
   const getLoadingMessage = (): string => {

@@ -37,7 +37,7 @@ def create_h1b_table(supabase: Client):
     try:
         # First, check if table already exists
         try:
-            result = supabase.table('h1b_applications').select(
+            supabase.table('h1b_applications').select(
                 'id').limit(1).execute()
             print("✅ Table 'h1b_applications' already exists!")
             return True
@@ -153,16 +153,12 @@ def convert_record_for_db(record):
             db_record[db_key] = None
         # Handle date fields
         elif json_key.endswith('_DATE') and value:
-            try:
-                # Keep ISO date string format
-                db_record[db_key] = value if isinstance(value, str) else None
-            except:
-                db_record[db_key] = None
+            db_record[db_key] = value if isinstance(value, str) else None
         # Handle numeric fields
         elif json_key in ['WAGE_RATE_OF_PAY_FROM', 'WAGE_RATE_OF_PAY_TO', 'PREVAILING_WAGE']:
             try:
                 db_record[db_key] = float(value) if value is not None else None
-            except:
+            except (TypeError, ValueError, OverflowError):
                 db_record[db_key] = None
         # Handle postal codes as text
         elif json_key in ['EMPLOYER_POSTAL_CODE', 'WORKSITE_POSTAL_CODE']:
@@ -242,10 +238,8 @@ def upload_h1b_data(supabase: Client, json_file_path: str, batch_size: int = 100
                             if 'duplicate key' not in str(individual_error).lower():
                                 print(
                                     f"Error inserting individual record {j}: {str(individual_error)}")
-                            # Skip duplicates silently
-                            pass
 
-        print(f"\n📊 Upload Summary:")
+        print("\n📊 Upload Summary:")
         print(f"Total records processed: {len(db_records)}")
         print(f"Successfully uploaded: {total_uploaded}")
         print(f"Errors/Duplicates: {total_errors}")
@@ -274,7 +268,7 @@ def verify_upload(supabase: Client):
         sample_result = supabase.table(
             'h1b_applications').select('*').limit(5).execute()
         if sample_result.data:
-            print(f"\nSample records:")
+            print("\nSample records:")
             for i, record in enumerate(sample_result.data[:3]):
                 print(
                     f"  {i+1}. Case: [REDACTED], Employer: [REDACTED], Status: {record.get('case_status')}")
@@ -288,7 +282,7 @@ def verify_upload(supabase: Client):
                 status = record.get('case_status', 'Unknown')
                 status_counts[status] = status_counts.get(status, 0) + 1
 
-            print(f"\nStatus breakdown:")
+            print("\nStatus breakdown:")
             for status, count in sorted(status_counts.items()):
                 print(f"  {status}: {count}")
 

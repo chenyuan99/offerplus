@@ -294,7 +294,7 @@ export const storageService = {
       if (authError || !user) throw new Error('User not authenticated');
 
       const fileExt = file.name.split('.').pop()?.toLowerCase();
-      const timestamp = new Date().getTime();
+      const timestamp = Date.now();
       const randomString = Math.random().toString(36).substring(2, 15);
       const fileName = `${timestamp}-${randomString}.${fileExt}`;
       const filePath = `${user.id}/${fileName}`;

@@ -10,7 +10,7 @@ export const Resume: React.FC = () => {
 
   useEffect(() => {
     if (user) {
-      loadProfile();
+      void loadProfile();
     }
   }, [user]);
 

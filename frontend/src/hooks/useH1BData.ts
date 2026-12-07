@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { supabase } from '../lib/supabaseClient';
 import { H1BRecord, H1BFilters, H1BStatistics, PaginatedData, SortConfig } from '../types/h1b';
 import { H1BStatisticsService } from '../services/h1bStatisticsService';
 
@@ -180,7 +179,7 @@ export function useH1BData(options: UseH1BDataOptions = {}) {
       }
     };
 
-    loadUniqueValues();
+    void loadUniqueValues();
   }, []);
 
   // Load data when filters, page, or pageSize change

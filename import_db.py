@@ -5,11 +5,11 @@ import psycopg2
 import sys
 
 # Supabase credentials (using Session pooler)
+# libpq reads the password from PGPASSWORD or .pgpass.
 DB_CONFIG = {
     'host': 'aws-1-us-east-1.pooler.supabase.com',
     'port': 5432,
     'user': 'postgres.lwexhbimtxpndhsidogl',
-    'password': 'elvpfW5zDRe76XwS',
     'database': 'postgres',
 }
 
@@ -41,7 +41,7 @@ def import_sql_dump(sql_file):
         print(f"📊 Cleaned size: {len(sql_content) / 1024 / 1024:.2f} MB")
 
         # Connect to database
-        print(f"🔌 Connecting to Supabase...")
+        print("🔌 Connecting to Supabase...")
         conn = psycopg2.connect(**DB_CONFIG)
         conn.autocommit = True
         cursor = conn.cursor()
@@ -77,7 +77,7 @@ def import_sql_dump(sql_file):
                 else:
                     print(f"  ⚠️  Error at statement {i + 1}: {e}")
 
-        print(f"\n✅ Import completed!")
+        print("\n✅ Import completed!")
         print(f"   ✓ Successful: {success_count}")
         print(f"   ⚠️  Skipped/Failed: {error_count}")
 

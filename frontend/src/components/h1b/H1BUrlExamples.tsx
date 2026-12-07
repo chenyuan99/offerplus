@@ -71,7 +71,7 @@ export function H1BUrlExamples() {
     <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-2">
-          <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg aria-hidden="true" className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.102m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
           </svg>
           <span className="text-sm font-medium text-blue-800">URL Filter Examples</span>
@@ -91,9 +91,9 @@ export function H1BUrlExamples() {
             Click any example to apply those filters, or copy the URL to share specific filter combinations:
           </p>
           
-          {exampleFilters.map((example, index) => (
+          {exampleFilters.map((example) => (
             <div
-              key={index}
+              key={example.name}
               className="bg-white rounded-md p-3 border border-blue-200 cursor-pointer hover:bg-blue-50 transition-colors"
               onClick={() => handleExampleClick(example.filters)}
             >

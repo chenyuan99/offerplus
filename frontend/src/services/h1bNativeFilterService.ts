@@ -102,17 +102,17 @@ export class H1BNativeFilterService {
    */
   private static applyFilters(query: any, filters: Partial<H1BFilters>) {
     // Employer filter (case-insensitive partial match)
-    if (filters.employer && filters.employer.trim()) {
+    if (filters.employer?.trim()) {
       query = query.ilike('employer_name', `%${filters.employer.trim()}%`);
     }
 
     // Status filter (exact match)
-    if (filters.status && filters.status.trim()) {
+    if (filters.status?.trim()) {
       query = query.eq('case_status', filters.status.trim());
     }
 
     // Job title filter (case-insensitive partial match)
-    if (filters.jobTitle && filters.jobTitle.trim()) {
+    if (filters.jobTitle?.trim()) {
       query = query.ilike('job_title', `%${filters.jobTitle.trim()}%`);
     }
 
@@ -128,7 +128,7 @@ export class H1BNativeFilterService {
     }
 
     // Text search across multiple fields
-    if (filters.searchTerm && filters.searchTerm.trim()) {
+    if (filters.searchTerm?.trim()) {
       const searchTerm = filters.searchTerm.trim();
       query = query.or(`employer_name.ilike.%${searchTerm}%,job_title.ilike.%${searchTerm}%,case_number.ilike.%${searchTerm}%`);
     }

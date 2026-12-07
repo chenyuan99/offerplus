@@ -53,12 +53,12 @@ export function useUrlFilters(options: UseUrlFiltersOptions = {}): UseUrlFilters
 
     // Parse numeric filters
     const minSalary = searchParams.get('minSalary') || searchParams.get('min_salary');
-    if (minSalary && !isNaN(Number(minSalary))) {
+    if (minSalary && !Number.isNaN(Number(minSalary))) {
       urlFilters.minSalary = Number(minSalary);
     }
 
     const maxSalary = searchParams.get('maxSalary') || searchParams.get('max_salary');
-    if (maxSalary && !isNaN(Number(maxSalary))) {
+    if (maxSalary && !Number.isNaN(Number(maxSalary))) {
       urlFilters.maxSalary = Number(maxSalary);
     }
 
@@ -83,12 +83,12 @@ export function useUrlFilters(options: UseUrlFiltersOptions = {}): UseUrlFilters
     if (searchTerm) urlFilters.searchTerm = searchTerm;
 
     const minSalary = searchParams.get('minSalary') || searchParams.get('min_salary');
-    if (minSalary && !isNaN(Number(minSalary))) {
+    if (minSalary && !Number.isNaN(Number(minSalary))) {
       urlFilters.minSalary = Number(minSalary);
     }
 
     const maxSalary = searchParams.get('maxSalary') || searchParams.get('max_salary');
-    if (maxSalary && !isNaN(Number(maxSalary))) {
+    if (maxSalary && !Number.isNaN(Number(maxSalary))) {
       urlFilters.maxSalary = Number(maxSalary);
     }
 
@@ -248,12 +248,12 @@ export function parseH1BFiltersFromUrl(url: string): Partial<H1BFilters> {
     if (searchTerm) filters.searchTerm = searchTerm;
 
     const minSalary = params.get('minSalary') || params.get('min_salary');
-    if (minSalary && !isNaN(Number(minSalary))) {
+    if (minSalary && !Number.isNaN(Number(minSalary))) {
       filters.minSalary = Number(minSalary);
     }
 
     const maxSalary = params.get('maxSalary') || params.get('max_salary');
-    if (maxSalary && !isNaN(Number(maxSalary))) {
+    if (maxSalary && !Number.isNaN(Number(maxSalary))) {
       filters.maxSalary = Number(maxSalary);
     }
 

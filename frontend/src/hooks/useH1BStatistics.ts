@@ -137,7 +137,7 @@ export function useQuickH1BStats() {
       }
     };
 
-    fetchQuickStats();
+    void fetchQuickStats();
   }, []);
 
   return { stats, loading };
@@ -310,7 +310,7 @@ export function useH1BStateStatistics() {
       }
     };
 
-    fetchStateStats();
+    void fetchStateStats();
   }, []);
 
   return {

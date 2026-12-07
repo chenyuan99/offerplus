@@ -333,7 +333,7 @@ export function useH1BUniqueValues() {
       }
     };
 
-    loadValues();
+    void loadValues();
   }, []);
 
   return {

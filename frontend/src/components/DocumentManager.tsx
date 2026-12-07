@@ -14,7 +14,7 @@ function formatFileSize(bytes: number) {
   const k = 1024;
   const sizes = ['Bytes', 'KB', 'MB', 'GB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  return Number.parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
 }
 
 export function DocumentManager() {
@@ -27,7 +27,7 @@ export function DocumentManager() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
-    loadDocuments();
+    void loadDocuments();
   }, []);
 
   const loadDocuments = async () => {

@@ -7,7 +7,7 @@ interface FeatureCardProps {
   description: string;
 }
 
-export default function FeatureCard({ icon: Icon, title, description }: FeatureCardProps) {
+export default function FeatureCard({ icon: Icon, title, description }: Readonly<FeatureCardProps>) {
   return (
     <div className="relative p-6 bg-white rounded-lg border border-gray-200 hover:shadow-lg transition-shadow duration-300">
       <div>

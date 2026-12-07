@@ -8,7 +8,7 @@ interface AuthProps {
   view?: 'sign_in' | 'sign_up' | 'forgotten_password' | 'update_password';
 }
 
-export default function Auth({ view = 'sign_in' }: AuthProps) {
+export default function Auth({ view = 'sign_in' }: Readonly<AuthProps>) {
   const [session, setSession] = useState<Session | null>(null);
   const navigate = useNavigate();
 

@@ -204,12 +204,11 @@ def main():
                                 total_uploaded += 1
                         except Exception:
                             total_errors += 1
-                            pass  # Skip duplicates silently
                 else:
                     total_errors += len(converted_batch)
     
     # Step 6: Summary
-    print(f"\n📊 Upload Summary:")
+    print("\n📊 Upload Summary:")
     print(f"Total records processed: {len(data)}")
     print(f"Successfully uploaded: {total_uploaded}")
     print(f"Errors/Duplicates: {total_errors}")

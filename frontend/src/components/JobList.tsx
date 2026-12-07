@@ -7,7 +7,7 @@ interface JobListProps {
   onSelectJob: (job: JobApplication) => void;
 }
 
-export function JobList({ jobs, onSelectJob }: JobListProps) {
+export function JobList({ jobs, onSelectJob }: Readonly<JobListProps>) {
   return (
     <div className="overflow-auto h-[calc(100vh-12rem)]">
       {jobs.map((job) => (

@@ -1,35 +1,35 @@
-import { ApplicationRecord } from '../types';
-import { applicationsApi } from '../services/api';
+import type { Application, ApplicationInsert, ApplicationUpdate } from '../types/supabase';
+import { applicationsService } from '../services/api';
 
 export const jobsDb = {
-  async init() {
+  init() {
     // No initialization needed for API
-    return true;
+    return Promise.resolve(true);
   },
 
-  async list(): Promise<ApplicationRecord[]> {
+  async list(): Promise<Application[]> {
     try {
-      const response = await applicationsApi.list();
-      return response.data;
+      return await applicationsService.list();
     } catch (error) {
       console.error('Error fetching applications:', error);
       return [];
     }
   },
 
-  async add(application: Omit<ApplicationRecord, 'id' | 'created' | 'updated' | 'applicant'>): Promise<number> {
+  async add(application: ApplicationInsert): Promise<number> {
     try {
-      const response = await applicationsApi.create(application);
-      return response.data.id;
+      const response = await applicationsService.create(application);
+      return response.id;
     } catch (error) {
       console.error('Error creating application:', error);
       throw error;
     }
   },
 
-  async update(application: Partial<ApplicationRecord> & { id: number }): Promise<boolean> {
+  async update(application: ApplicationUpdate & { id: number }): Promise<boolean> {
     try {
-      await applicationsApi.update(application.id, application);
+      const { id, ...updates } = application;
+      await applicationsService.update(id, updates);
       return true;
     } catch (error) {
       console.error('Error updating application:', error);
@@ -39,7 +39,7 @@ export const jobsDb = {
 
   async delete(id: number): Promise<boolean> {
     try {
-      await applicationsApi.delete(id);
+      await applicationsService.delete(id);
       return true;
     } catch (error) {
       console.error('Error deleting application:', error);

@@ -5,8 +5,8 @@
  * This script fixes the UUID that got inserted into the regex escape sequence
  */
 
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const filePath = path.join(__dirname, 'frontend/src/lib/promptManager.ts');
 

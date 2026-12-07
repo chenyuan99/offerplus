@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy, KeyRound, ShieldAlert } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import SEO from '../components/SEO';
+import Seo from '../components/SEO';
 
 const REPO_URL = 'https://github.com/chenyuan99/offerplus';
 const SUPABASE_URL = import.meta.env.NEXT_PUBLIC_SUPABASE_URL ?? 'https://your-project.supabase.co';
@@ -18,7 +18,7 @@ const TOOLS = [
 
 const STATUSES = ['applied', 'in_progress', 'rejected', 'offer', 'accepted', 'oa', 'vo'];
 
-function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
+function CopyButton({ text, label = 'Copy' }: Readonly<{ text: string; label?: string }>) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -40,7 +40,7 @@ function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) 
   );
 }
 
-function CodeBlock({ code, label }: { code: string; label: string }) {
+function CodeBlock({ code, label }: Readonly<{ code: string; label: string }>) {
   return (
     <div className="mt-3 mb-4 bg-gray-900 rounded-lg overflow-hidden">
       <div className="flex items-center justify-between px-4 py-1.5 border-b border-gray-700">
@@ -126,7 +126,7 @@ export function McpDocs() {
 
   return (
     <div className="min-h-screen bg-gray-50 py-8 sm:py-16">
-      <SEO
+      <Seo
         title="MCP Server | Offers+"
         description="Connect Claude and other AI assistants to your Offers+ job applications with the Offers+ MCP server."
         keywords="MCP, Model Context Protocol, Claude, AI assistant, job application tracker"

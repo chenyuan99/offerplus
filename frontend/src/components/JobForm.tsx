@@ -18,7 +18,7 @@ const OUTCOMES: ApplicationOutcome[] = [
   'OA'
 ];
 
-export function JobForm({ application, onSubmit, onCancel }: JobFormProps) {
+export function JobForm({ application, onSubmit, onCancel }: Readonly<JobFormProps>) {
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
@@ -41,8 +41,8 @@ export function JobForm({ application, onSubmit, onCancel }: JobFormProps) {
         </h2>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700">Job Title</label>
-            <input
+            <label htmlFor="jobform-job-title" className="block text-sm font-medium text-gray-700">Job Title</label>
+            <input id="jobform-job-title"
               type="text"
               name="job_title"
               defaultValue={application?.job_title}
@@ -52,8 +52,8 @@ export function JobForm({ application, onSubmit, onCancel }: JobFormProps) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700">Company</label>
-            <input
+            <label htmlFor="jobform-company" className="block text-sm font-medium text-gray-700">Company</label>
+            <input id="jobform-company"
               type="text"
               name="company_name"
               defaultValue={application?.company_name}
@@ -63,8 +63,8 @@ export function JobForm({ application, onSubmit, onCancel }: JobFormProps) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700">Status</label>
-            <select
+            <label htmlFor="jobform-status" className="block text-sm font-medium text-gray-700">Status</label>
+            <select id="jobform-status"
               name="outcome"
               defaultValue={application?.outcome || 'TO DO'}
               required
@@ -79,8 +79,8 @@ export function JobForm({ application, onSubmit, onCancel }: JobFormProps) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700">Application Link</label>
-            <input
+            <label htmlFor="jobform-application-link" className="block text-sm font-medium text-gray-700">Application Link</label>
+            <input id="jobform-application-link"
               type="url"
               name="application_link"
               defaultValue={application?.application_link}
@@ -89,8 +89,8 @@ export function JobForm({ application, onSubmit, onCancel }: JobFormProps) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700">OA Date</label>
-            <input
+            <label htmlFor="jobform-oa-date" className="block text-sm font-medium text-gray-700">OA Date</label>
+            <input id="jobform-oa-date"
               type="date"
               name="OA_date"
               defaultValue={application?.OA_date?.split('T')[0]}
@@ -99,8 +99,8 @@ export function JobForm({ application, onSubmit, onCancel }: JobFormProps) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700">VO Date</label>
-            <input
+            <label htmlFor="jobform-vo-date" className="block text-sm font-medium text-gray-700">VO Date</label>
+            <input id="jobform-vo-date"
               type="date"
               name="VO_date"
               defaultValue={application?.VO_date?.split('T')[0]}

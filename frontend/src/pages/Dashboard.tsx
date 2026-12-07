@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
-import { ApplicationRecord, ApplicationStatus } from '../types';
+import type { Application, ApplicationStatus } from '../types/supabase';
 import { supabase } from '../lib/supabase';
 import { CooldownTracker } from '../components/CooldownTracker';
 import { getCompanyLogo, getCompanyDomain, extractCompanyNameFromUrl } from '../utils/companyLogo';
@@ -9,7 +9,7 @@ import { getCompanyLogo, getCompanyDomain, extractCompanyNameFromUrl } from '../
 const ITEMS_PER_PAGE = 10;
 
 export function Dashboard() {
-  const [applications, setApplications] = useState<ApplicationRecord[]>([]);
+  const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -22,7 +22,7 @@ export function Dashboard() {
   const statusFilter = new URLSearchParams(location.search).get('status') as ApplicationStatus | null;
 
   useEffect(() => {
-    fetchApplications();
+    void fetchApplications();
   }, []);
 
   const fetchApplications = async () => {
@@ -338,7 +338,7 @@ interface CompanyLogoProps {
   companyLink: string;
 }
 
-function CompanyLogo({ companyLink }: CompanyLogoProps) {
+function CompanyLogo({ companyLink }: Readonly<CompanyLogoProps>) {
   const [imageError, setImageError] = useState(false);
 
   if (!companyLink) {
@@ -379,7 +379,7 @@ interface StatCardProps {
   color: 'gray' | 'blue' | 'purple' | 'indigo' | 'yellow' | 'green' | 'red';
 }
 
-function StatCard({ label, value, color }: StatCardProps) {
+function StatCard({ label, value, color }: Readonly<StatCardProps>) {
   const colorClasses = {
     gray: 'bg-gray-50 border-gray-200',
     blue: 'bg-blue-50 border-blue-200',

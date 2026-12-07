@@ -12,7 +12,7 @@ export function LoadingSpinner({
   color = 'blue', 
   text, 
   className = '' 
-}: LoadingSpinnerProps) {
+}: Readonly<LoadingSpinnerProps>) {
   const sizeClasses = {
     sm: 'w-4 h-4',
     md: 'w-6 h-6',
@@ -29,9 +29,9 @@ export function LoadingSpinner({
   };
 
   return (
-    <div className={`flex items-center justify-center ${className}`}>
+    <div role="status" aria-label={text || "Loading"} className={`flex items-center justify-center ${className}`}>
       <div className="flex items-center space-x-2">
-        <svg
+        <svg aria-hidden="true"
           className={`animate-spin ${sizeClasses[size]} ${colorClasses[color]}`}
           xmlns="http://www.w3.org/2000/svg"
           fill="none"
@@ -61,7 +61,7 @@ export function LoadingSpinner({
   );
 }
 
-export function PulseLoader({ className = '' }: { className?: string }) {
+export function PulseLoader({ className = '' }: Readonly<{ className?: string }>) {
   return (
     <div className={`flex space-x-1 ${className}`}>
       <div className="w-2 h-2 bg-blue-600 rounded-full animate-pulse"></div>
@@ -71,7 +71,7 @@ export function PulseLoader({ className = '' }: { className?: string }) {
   );
 }
 
-export function BouncingDots({ className = '' }: { className?: string }) {
+export function BouncingDots({ className = '' }: Readonly<{ className?: string }>) {
   return (
     <div className={`flex space-x-1 ${className}`}>
       <div className="w-2 h-2 bg-blue-600 rounded-full animate-bounce"></div>
@@ -81,7 +81,7 @@ export function BouncingDots({ className = '' }: { className?: string }) {
   );
 }
 
-export function SkeletonLoader({ className = '' }: { className?: string }) {
+export function SkeletonLoader({ className = '' }: Readonly<{ className?: string }>) {
   return (
     <div className={`animate-pulse ${className}`}>
       <div className="h-4 bg-gray-200 rounded-sm w-3/4 mb-2"></div>
