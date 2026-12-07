@@ -14,6 +14,14 @@ const fields = {
 const id = z.number().int().positive();
 const columns = 'id,user_id,job_title,company_name,job_link,company_link,status,date_applied,notes,created_at,updated_at';
 
+function cooldownState(row) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (row.cleared_at) return 'cleared';
+  if (today < row.starts_on) return 'scheduled';
+  if (!row.eligible_on) return 'unknown_end';
+  return today < row.eligible_on ? 'active' : 'expired';
+}
+
 /** The client must use a publishable key and the end user's JWT, never a service key. */
 export function createServer(client) {
   const server = new McpServer({ name: 'offersplus', version: '1.0.0' });
@@ -63,13 +71,6 @@ export function createServer(client) {
     const parsed = new Date(value + 'T00:00:00Z');
     return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0,10) === value;
   }, 'Use a valid YYYY-MM-DD date');
-  function cooldownState(row) {
-    const today = new Date().toISOString().slice(0,10);
-    if (row.cleared_at) return 'cleared';
-    if (today < row.starts_on) return 'scheduled';
-    if (!row.eligible_on) return 'unknown_end';
-    return today < row.eligible_on ? 'active' : 'expired';
-  }
   register('list_employer_cooldowns', 'List your employer cooldowns. Unknown end dates remain blocked.', {}, true,
     async (_, userId) => {
       const rows = await unwrap(client.from('employer_cooldowns').select(cooldownColumns).eq('user_id',userId).order('starts_on',{ascending:false}));

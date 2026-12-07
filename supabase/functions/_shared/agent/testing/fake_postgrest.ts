@@ -33,6 +33,15 @@ function orFilter(expr: string): (r: Row) => boolean {
   return r => clauses.some(c => c(r))
 }
 
+function rowMatcher(params: URLSearchParams) {
+  const filters: ((r: Row) => boolean)[] = []
+  for (const [key, value] of params) {
+    if (key === 'select' || key === 'order' || key === 'limit' || key === 'on_conflict') continue
+    filters.push(key === 'or' ? orFilter(value) : colFilter(key, value))
+  }
+  return (r: Row) => filters.every(f => f(r))
+}
+
 export function fakePostgrest(seed: Record<string, Row[]>) {
   const tables: Record<string, Row[]> = structuredClone(seed)
   const requests: RecordedRequest[] = []
@@ -49,12 +58,7 @@ export function fakePostgrest(seed: Record<string, Row[]>) {
     if (table === 'rpc/cooldown_needs_review') return Promise.resolve(Response.json(false))
 
     const rows = (tables[table] ??= [])
-    const filters: ((r: Row) => boolean)[] = []
-    for (const [key, value] of url.searchParams) {
-      if (key === 'select' || key === 'order' || key === 'limit' || key === 'on_conflict') continue
-      filters.push(key === 'or' ? orFilter(value) : colFilter(key, value))
-    }
-    const matches = (r: Row) => filters.every(f => f(r))
+    const matches = rowMatcher(url.searchParams)
 
     const select = url.searchParams.get('select')
     const project = (r: Row) =>

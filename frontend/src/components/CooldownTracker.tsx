@@ -170,7 +170,7 @@ export function CooldownTracker() {
       </ul>
       <form onSubmit={save} className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="text-sm">
-          Employer
+          <span>Employer</span>
           <input
             required
             maxLength={300}
@@ -181,7 +181,7 @@ export function CooldownTracker() {
           />
         </label>
         <label className="text-sm">
-          Start date
+          <span>Start date</span>
           <input
             type="date"
             required
@@ -191,7 +191,7 @@ export function CooldownTracker() {
           />
         </label>
         <label className="text-sm">
-          Earliest eligible date (blank if unknown)
+          <span>Earliest eligible date (blank if unknown)</span>
           <input
             type="date"
             min={start}
@@ -201,7 +201,7 @@ export function CooldownTracker() {
           />
         </label>
         <label className="text-sm">
-          Reason or source
+          <span>Reason or source</span>
           <input
             required
             maxLength={2000}
@@ -211,7 +211,7 @@ export function CooldownTracker() {
           />
         </label>
         <label className="sm:col-span-2 text-sm">
-          Notes
+          <span>Notes</span>
           <textarea
             maxLength={10000}
             value={notes}
@@ -220,6 +220,7 @@ export function CooldownTracker() {
           />
         </label>
         <button
+          type="submit"
           disabled={busy}
           className="rounded bg-[#861F41] px-3 py-2 text-white"
         >

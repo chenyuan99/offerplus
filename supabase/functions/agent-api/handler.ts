@@ -32,7 +32,7 @@ export async function handle(req: Request, rest: Rest): Promise<Response> {
   const apps = applicationsFor(rest, caller)
   const url = new URL(req.url)
   const path = url.pathname.replace(/^\/(functions\/v1\/)?agent-api/, '').replace(/\/$/, '')
-  const match = path.match(/^\/applications\/(\d{1,15})(\/restore|\/events)?$/)
+  const match = /^\/applications\/(\d{1,15})(\/restore|\/events)?$/.exec(path)
   const id = match ? Number(match[1]) : null
   const sub = match?.[2]
 
@@ -45,7 +45,7 @@ export async function handle(req: Request, rest: Rest): Promise<Response> {
     if (path === '/cooldowns/eligibility' && req.method === 'GET') {
       return json(await cooldowns.eligibility(url.searchParams.get('company')))
     }
-    const cooldownMatch = path.match(/^\/cooldowns\/(\d{1,15})\/clear$/)
+    const cooldownMatch = /^\/cooldowns\/(\d{1,15})\/clear$/.exec(path)
     if (cooldownMatch && req.method === 'POST') {
       return json(await cooldowns.clear(Number(cooldownMatch[1]), await readBody(req)))
     }
