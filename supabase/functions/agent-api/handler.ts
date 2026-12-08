@@ -29,17 +29,14 @@ const MAX_RESUME_BODY_BYTES = MAX_RESUME_MATCH_TEXT_LENGTH * 12 + 1024
 
 async function readResumeBody(req: Request): Promise<unknown> {
   if (!req.body) throw new ApiError(400, 'Request body must be a JSON object')
-  const reader = req.body.getReader()
   const decoder = new TextDecoder()
   let bytes = 0
   let text = ''
   try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
+    // Async iteration reads sequentially and cancels/releases the stream on early exit.
+    for await (const value of req.body) {
       bytes += value.byteLength
       if (bytes > MAX_RESUME_BODY_BYTES) {
-        await reader.cancel().catch(() => {})
         throw new ApiError(413, 'Resume analysis request is too large')
       }
       text += decoder.decode(value, { stream: true })
@@ -48,8 +45,6 @@ async function readResumeBody(req: Request): Promise<unknown> {
   } catch (error) {
     if (error instanceof ApiError) throw error
     throw new ApiError(400, 'Request body must be valid JSON')
-  } finally {
-    reader.releaseLock()
   }
 }
 

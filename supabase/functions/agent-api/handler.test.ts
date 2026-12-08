@@ -253,6 +253,29 @@ Deno.test('resume analysis rejects invalid or oversized payloads before reading 
   assert.equal(requests.filter(r => r.table === 'profiles').length, 0)
 })
 
+Deno.test('resume analysis accepts chunked JSON and releases the request stream', async () => {
+  const { rest } = await setup()
+  const input = { resume_text: 'Résumé Java', job_description: 'Résumé Java' }
+  const bytes = new TextEncoder().encode(JSON.stringify(input))
+  const split = bytes.indexOf(0xc3) + 1
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, split))
+      controller.enqueue(bytes.slice(split))
+      controller.close()
+    },
+  })
+  const req = new Request('http://localhost/agent-api/resume/analyze', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer op_alice' },
+    body,
+  })
+  const res = await handle(req, rest)
+  assert.equal(res.status, 200)
+  assert.deepEqual(await res.json(), analyzeResume(input.resume_text, input.job_description))
+  assert.equal(req.body?.locked, false)
+})
+
 Deno.test('resume analysis returns a useful error when stored resume text is absent', async () => {
   const { call, tables } = await setup()
   tables.profiles = []

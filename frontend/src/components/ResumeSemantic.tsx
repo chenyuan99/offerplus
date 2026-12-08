@@ -4,7 +4,6 @@ import { supabase } from '../lib/supabase';
 interface ResumeSemanticProps {
   resumeText: string;
   jobDescription: string;
-  selectedVersionId?: string | null;
 }
 
 interface SemanticResult {
@@ -42,7 +41,7 @@ function describeFailure(error: unknown): string {
 
 //= openspec/changes/integrate-resumegpt/specs/resume-analysis/spec.md#requirement-semantic-similarity
 //# The system SHALL support optional embedding-based similarity separately from lexical similarity and SHALL reject incompatible or invalid vectors.
-export function ResumeSemantic({ resumeText, jobDescription }: ResumeSemanticProps) {
+export function ResumeSemantic({ resumeText, jobDescription }: Readonly<ResumeSemanticProps>) {
   const [state, setState] = useState<AnalysisState | null>(null);
   const [loading, setLoading] = useState(false);
   const inputsReady = Boolean(resumeText.trim() && jobDescription.trim());
@@ -89,17 +88,17 @@ export function ResumeSemantic({ resumeText, jobDescription }: ResumeSemanticPro
       >
         {loading ? 'Comparing meaning…' : 'Send texts and compare meaning'}
       </button>
-      {loading && <p role="status" className="text-sm text-gray-600">Calculating semantic similarity.</p>}
+      {loading && <output className="block text-sm text-gray-600">Calculating semantic similarity.</output>}
       {current?.error && <p role="alert" className="text-sm text-red-700">{current.error}</p>}
       {current?.result && (
-        <div role="status" className="rounded-md bg-gray-50 p-4">
-          <p className="text-sm text-gray-600">Embedding cosine similarity</p>
-          <p className="text-2xl font-semibold text-gray-900">{current.result.score.toFixed(3)}</p>
-          <p className="text-xs text-gray-600">
+        <output className="block rounded-md bg-gray-50 p-4">
+          <span className="block text-sm text-gray-600">Embedding cosine similarity</span>
+          <span className="block text-2xl font-semibold text-gray-900">{current.result.score.toFixed(3)}</span>
+          <span className="block text-xs text-gray-600">
             Range: −1 to 1. Higher values indicate more similar meanings. This is separate from lexical similarity
             and is not a hiring probability or ATS acceptance estimate. Model: {current.result.model}.
-          </p>
-        </div>
+          </span>
+        </output>
       )}
     </section>
   );

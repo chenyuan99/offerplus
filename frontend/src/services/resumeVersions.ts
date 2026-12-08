@@ -41,7 +41,7 @@ const LINK_COLUMNS = 'application_id,resume_version_id,similarity_score,keyword_
 
 async function assertOwner(expectedUserId: string): Promise<void> {
   const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user || user.id !== expectedUserId) {
+  if (error || user?.id !== expectedUserId) {
     throw new Error('Your session has changed. Sign in again to manage resume versions.');
   }
 }
@@ -114,7 +114,7 @@ export async function linkResumeVersion(
   await assertOwner(userId);
   const { data: version, error: versionError } = await supabase.from('resume_versions')
     .select('id,resume_text').eq('user_id', userId).eq('id', versionId).single();
-  if (versionError || !version || version.resume_text !== resumeText) {
+  if (versionError || version?.resume_text !== resumeText) {
     throw new Error('Select the saved resume version again before linking.');
   }
   await assertOwner(userId);

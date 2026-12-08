@@ -6,7 +6,7 @@ import { ResumeSemantic } from '../components/ResumeSemantic';
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('../lib/supabase', () => ({ supabase: { functions: { invoke } } }));
 
-const props = { resumeText: 'Synthetic TypeScript engineer', jobDescription: 'Example engineer', selectedVersionId: null };
+const props = { resumeText: 'Synthetic TypeScript engineer', jobDescription: 'Example engineer' };
 const submit = () => fireEvent.click(screen.getByRole('button', { name: 'Send texts and compare meaning' }));
 
 beforeEach(() => { invoke.mockReset(); });

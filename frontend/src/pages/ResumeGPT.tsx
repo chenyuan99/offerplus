@@ -137,15 +137,15 @@ function TailoringGuidance({
       </button>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       {suggestions !== null && (
-        <div role="status" className="space-y-3">
+        <output className="block space-y-3">
           {suggestions.length ? suggestions.map(item => (
-            <article className="border-l-2 border-[#861F41] pl-3 text-sm space-y-1" key={JSON.stringify(item)}>
-              <p className="font-medium text-gray-900">{guidanceActions[item.action]}</p>
-              <p><span className="font-medium">Resume evidence:</span> “{item.evidence}”</p>
-              <p><span className="font-medium">Job requirement:</span> “{item.requirement}”</p>
-            </article>
-          )) : <p>No verified source-based suggestions were returned.</p>}
-        </div>
+            <span className="block border-l-2 border-[#861F41] pl-3 text-sm space-y-1" key={JSON.stringify(item)}>
+              <span className="block font-medium text-gray-900">{guidanceActions[item.action]}</span>
+              <span className="block"><span className="font-medium">Resume evidence:</span> “{item.evidence}”</span>
+              <span className="block"><span className="font-medium">Job requirement:</span> “{item.requirement}”</span>
+            </span>
+          )) : <span className="block">No verified source-based suggestions were returned.</span>}
+        </output>
       )}
     </section>
   );
@@ -280,7 +280,7 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
             <button type="button" className={secondary} onClick={() => updateResume(profileText)}>Use profile resume</button>
           )}
         </div>
-        {profileError && <p role="status" className="text-sm text-gray-600">{profileError}</p>}
+        {profileError && <output className="block text-sm text-gray-600">{profileError}</output>}
         <label className="block text-sm font-medium text-gray-700 space-y-1">
           <span>Resume text</span>
           <textarea className={field} rows={8} value={resumeText} maxLength={MAX_RESUME_MATCH_TEXT_LENGTH}
@@ -301,7 +301,7 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
         <AnalysisResults analysis={analysis} />
         <TailoringGuidance resumeText={resumeText} jobDescription={jobDescription} />
       </>}
-      <ResumeSemantic resumeText={resumeText} jobDescription={jobDescription} selectedVersionId={selectedVersionId} />
+      <ResumeSemantic resumeText={resumeText} jobDescription={jobDescription} />
       <JobRanking resumeText={resumeText} />
     </div>
   );
@@ -309,7 +309,7 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
 
 export function ResumeGPT() {
   const { user, loading } = useAuth();
-  if (loading) return <p role="status">Loading resume workspace…</p>;
+  if (loading) return <output className="block">Loading resume workspace…</output>;
   if (!user) return <p>Sign in to use ResumeGPT.</p>;
   return <ResumeWorkspace key={user.id} userId={user.id} />;
 }

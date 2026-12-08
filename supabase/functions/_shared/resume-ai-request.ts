@@ -27,18 +27,15 @@ export async function readBody(req: Request): Promise<unknown> {
   if (Number(req.headers.get('content-length')) > MAX_BODY_BYTES) {
     throw new ResumeAIError(413, 'Request body is too large.');
   }
-  const reader = req.body?.getReader();
-  if (!reader) throw new ResumeAIError(400, 'Request body must be valid JSON.');
+  if (!req.body) throw new ResumeAIError(400, 'Request body must be valid JSON.');
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let length = 0;
   let text = '';
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
+    // Async iteration reads sequentially and cancels/releases the stream on early exit.
+    for await (const value of req.body) {
       length += value.byteLength;
       if (length > MAX_BODY_BYTES) {
-        await reader.cancel().catch(() => undefined);
         throw new ResumeAIError(413, 'Request body is too large.');
       }
       text += decoder.decode(value, { stream: true });
@@ -47,8 +44,6 @@ export async function readBody(req: Request): Promise<unknown> {
   } catch (error) {
     if (error instanceof ResumeAIError) throw error;
     throw new ResumeAIError(400, 'Request body must be valid JSON.');
-  } finally {
-    reader.releaseLock();
   }
 }
 

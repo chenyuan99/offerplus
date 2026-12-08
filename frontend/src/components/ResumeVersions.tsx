@@ -57,7 +57,7 @@ function ResumeVersionsPanel({
   }, [userId]);
 
   const current = data.versions.find(version => version.id === selectedVersionId);
-  const currentSnapshot = current && current.resume_text === resumeText;
+  const currentSnapshot = current?.resume_text === resumeText;
   const existingLink = data.links.find(link => String(link.application_id) === applicationId);
   const linkedVersion = data.versions.find(version => version.id === existingLink?.resume_version_id);
 
@@ -113,14 +113,17 @@ function ResumeVersionsPanel({
   }
 
   const locked = loading || busy;
+  const scoreNotice = match
+    ? 'Saves this version with the current comparison scores.'
+    : 'Saves this version without comparison scores.';
   return (
     <section aria-label="Resume versions" className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
       <div>
         <h2 className="text-lg font-semibold text-gray-900">Resume versions</h2>
         <p className="mt-1 text-sm text-gray-600">Save a named snapshot of your resume text, then use it for future job comparisons.</p>
       </div>
-      {loading && <p role="status" className="text-sm text-gray-600">Loading resume versions…</p>}
-      {notice && <p role="status" className="text-sm text-green-700">{notice}</p>}
+      {loading && <output className="block text-sm text-gray-600">Loading resume versions…</output>}
+      {notice && <output className="block text-sm text-green-700">{notice}</output>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="space-y-2">
         <label htmlFor="saved-resume-version" className="block text-sm font-medium text-gray-700">Load a saved resume</label>
@@ -169,9 +172,7 @@ function ResumeVersionsPanel({
           </p>
         )}
         <p className="text-sm text-gray-600">
-          {currentSnapshot ? (
-            match ? 'Saves this version with the current comparison scores.' : 'Saves this version without comparison scores.'
-          ) : 'Select or save a resume version before linking it.'}
+          {currentSnapshot ? scoreNotice : 'Select or save a resume version before linking it.'}
         </p>
         <button type="button" className={buttonClass}
           disabled={locked || !currentSnapshot || !applicationId}

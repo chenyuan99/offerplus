@@ -78,6 +78,31 @@ Deno.test('rejects blank text, oversized text and invalid JSON', async () => {
   assert.deepEqual(providerCalls, 0);
 });
 
+Deno.test('accepts chunked JSON and releases the request stream', async () => {
+  const text = 'Résumé engineer';
+  const bytes = new TextEncoder().encode(JSON.stringify({ ...requestBody, resumeText: text }));
+  const split = bytes.indexOf(0xc3) + 1;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, split));
+      controller.enqueue(bytes.slice(split));
+      controller.close();
+    },
+  });
+  const req = new Request('https://example.invalid/resume-semantic', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer fake' },
+    body,
+  });
+  const deps = dependencies();
+  deps.embed = (texts) => {
+    assert.equal(texts[0], text);
+    return Promise.resolve([[1, 0], [1, 0]]);
+  };
+  assert.equal((await handleSemanticRequest(req, deps)).status, 200);
+  assert.equal(req.body?.locked, false);
+});
+
 Deno.test('rejects empty, zero, mismatched or nonfinite vectors', async () => {
   for (const vectors of [[[], [1]], [[0], [1]], [[1, 2], [1]], [[NaN], [1]], [[Infinity], [1]]]) {
     const deps = dependencies();
