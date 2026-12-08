@@ -5,6 +5,12 @@ import { loadProfileResume } from '../services/profileResume';
 import { useAuth } from '../hooks/useAuth';
 import type { JobGPTMode, JobGPTState } from '../types/jobgpt';
 
+const modeLabels: Record<JobGPTMode, string> = {
+  why_company: 'Why Company',
+  behavioral: 'Behavioral',
+  general: 'General',
+};
+
 const initialState: JobGPTState = {
   mode: 'why_company',
   model: JOBGPT_MODEL,
@@ -273,8 +279,7 @@ function JobGPTWorkspace({ userId }: Readonly<{ userId: string }>) {
                   GPT-4o mini
                 </span>
                 <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gray-100 text-gray-700">
-                  {state.lastResponse?.mode === 'why_company' ? 'Why Company' :
-                    state.lastResponse?.mode === 'behavioral' ? 'Behavioral' : 'General'}
+                  {modeLabels[state.lastResponse?.mode ?? state.mode]}
                 </span>
                 {state.lastResponse?.templateUsed && (
                   <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-700">
