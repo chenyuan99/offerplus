@@ -34,3 +34,16 @@ CREATE POLICY "Users can delete their own applications"
 INSERT INTO auth.users (id, email) VALUES
   ('11111111-1111-1111-1111-111111111111', 'alice@example.com'),
   ('22222222-2222-2222-2222-222222222222', 'bob@example.com');
+
+-- Minimal pre-existing profile table shape needed by resume analysis.
+CREATE TABLE public.profiles (
+  id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  resume_text text
+);
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Users can view their own profiles"
+  ON public.profiles FOR SELECT TO authenticated USING (auth.uid() = id);
+
+INSERT INTO public.profiles(id, resume_text) VALUES
+  ('11111111-1111-1111-1111-111111111111', 'Java Scala'),
+  ('22222222-2222-2222-2222-222222222222', 'Python React');

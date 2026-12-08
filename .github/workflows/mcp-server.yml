@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - 'mcp/**'
+      - 'supabase/functions/_shared/resume-match.ts'
       - '.github/workflows/mcp-server.yml'
   push:
     branches: [develop, master]
     paths:
       - 'mcp/**'
+      - 'supabase/functions/_shared/resume-match.ts'
       - '.github/workflows/mcp-server.yml'
 
 permissions:

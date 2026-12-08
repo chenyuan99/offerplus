@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { handle } from './handler.ts'
 import { hashToken } from '../_shared/agent/auth.ts'
+import { analyzeResume, MAX_RESUME_MATCH_TEXT_LENGTH } from '../_shared/resume-match.ts'
 import { fakePostgrest } from '../_shared/agent/testing/fake_postgrest.ts'
 
 const ALICE = '11111111-1111-1111-1111-111111111111'
@@ -16,6 +17,10 @@ async function setup() {
       { id: 1, user_id: ALICE, company_name: 'Stripe', job_title: 'Backend Engineer', status: 'applied', date_applied: '2026-10-01', deleted_at: null },
       { id: 2, user_id: ALICE, company_name: 'Figma', job_title: 'Frontend Engineer', status: 'oa', date_applied: '2026-10-02', deleted_at: '2026-10-05T00:00:00Z' },
       { id: 3, user_id: BOB, company_name: 'Stripe', job_title: 'Software Engineer', status: 'interview', date_applied: '2026-10-03', deleted_at: null },
+    ],
+    profiles: [
+      { id: ALICE, resume_text: 'Java Scala' },
+      { id: BOB, resume_text: 'Python React' },
     ],
     application_events: [
       { id: 1, application_id: 3, user_id: BOB, action: 'create', source: 'app', created_at: '2026-10-03' },
@@ -200,4 +205,99 @@ Deno.test('cooldown ownership, idempotency, unknown expiry and explicit clearing
   assert.equal((await call('POST','/cooldowns/'+first.data.id+'/clear',{body:{confirm:false}})).status,400)
   assert.equal((await call('POST','/cooldowns/'+first.data.id+'/clear',{body:{confirm:true}})).status,200)
   assert.equal((await call('GET','/cooldowns/eligibility?company=Example%20Employer')).data.state,'cleared')
+})
+
+//= openspec/changes/integrate-resumegpt/specs/resume-analysis/spec.md#requirement-agent-access
+//# The system SHALL expose resume matching to authenticated Agent API and MCP clients using the same matching semantics as the web interface.
+Deno.test('resume analysis matches the shared engine and scopes profile lookup to the authenticated user', async () => {
+  const { call, requests } = await setup()
+  const body = { job_description: 'Java Scala' }
+  const explicit = await call('POST', '/resume/analyze', { body: { ...body, resume_text: 'Java Python' } })
+  assert.equal(explicit.status, 200)
+  assert.deepEqual(explicit.data, analyzeResume('Java Python', body.job_description))
+  assert.equal(requests.filter(r => r.table === 'profiles').length, 0)
+
+  const alice = await call('POST', '/resume/analyze', { body })
+  assert.equal(alice.status, 200)
+  assert.deepEqual(alice.data, analyzeResume('Java Scala', body.job_description))
+
+  const bob = await call('POST', '/resume/analyze', { token: 'op_bob', body })
+  assert.equal(bob.status, 200)
+  assert.deepEqual(bob.data, analyzeResume('Python React', body.job_description))
+  const profileReads = requests.filter(r => r.table === 'profiles')
+  assert.deepEqual(profileReads.map(r => r.params.get('id')), [`eq.${ALICE}`, `eq.${BOB}`])
+  assert.ok(profileReads.every(r => r.method === 'GET' && r.params.get('select') === 'resume_text'))
+  assert.ok(!('resume_text' in alice.data))
+})
+
+Deno.test('resume analysis rejects invalid or oversized payloads before reading profiles', async () => {
+  const { call, requests } = await setup()
+  const cases = [
+    {},
+    { job_description: '   ' },
+    { job_description: 123 },
+    { job_description: 'x'.repeat(MAX_RESUME_MATCH_TEXT_LENGTH + 1) },
+    { job_description: 'Java', resume_text: null },
+    { job_description: 'Java', resume_text: '   ' },
+    { job_description: 'Java', resume_text: 'x'.repeat(MAX_RESUME_MATCH_TEXT_LENGTH + 1) },
+    { job_description: 'Java', user_id: BOB },
+    { job_description: 'Java', profile_id: BOB },
+    'invalid JSON',
+    ['Java'],
+  ]
+  for (const body of cases) {
+    assert.equal((await call('POST', '/resume/analyze', { body })).status, 400)
+  }
+  assert.equal((await call('POST', '/resume/analyze', { token: null, body: { job_description: 'Java' } })).status, 401)
+  assert.equal((await call('POST', '/resume/analyze', { body: { job_description: 'x'.repeat(300000) } })).status, 413)
+  assert.equal(requests.filter(r => r.table === 'profiles').length, 0)
+})
+
+Deno.test('resume analysis accepts chunked JSON and releases the request stream', async () => {
+  const { rest } = await setup()
+  const input = { resume_text: 'Résumé Java', job_description: 'Résumé Java' }
+  const bytes = new TextEncoder().encode(JSON.stringify(input))
+  const split = bytes.indexOf(0xc3) + 1
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, split))
+      controller.enqueue(bytes.slice(split))
+      controller.close()
+    },
+  })
+  const req = new Request('http://localhost/agent-api/resume/analyze', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer op_alice' },
+    body,
+  })
+  const res = await handle(req, rest)
+  assert.equal(res.status, 200)
+  assert.deepEqual(await res.json(), analyzeResume(input.resume_text, input.job_description))
+  assert.equal(req.body?.locked, false)
+})
+
+Deno.test('resume analysis returns a useful error when stored resume text is absent', async () => {
+  const { call, tables } = await setup()
+  tables.profiles = []
+  const response = await call('POST', '/resume/analyze', { body: { job_description: 'Java' } })
+  assert.equal(response.status, 422)
+  assert.match(response.data.error, /No stored resume text/)
+})
+
+Deno.test('resume analysis sanitizes stored resume lookup failures', async () => {
+  const { rest } = await setup()
+  for (const profileFailure of [
+    () => Response.json({ error: 'private upstream details' }, { status: 500 }),
+    () => { throw new Error('private upstream details') },
+  ]) {
+    const response = await handle(new Request('http://localhost/agent-api/resume/analyze', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer op_alice', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ job_description: 'Java' }),
+    }), {
+      request: async (path, init) => path.startsWith('/profiles?') ? profileFailure() : rest.request(path, init),
+    })
+    assert.equal(response.status, 502)
+    assert.deepEqual(await response.json(), { error: 'Could not read your stored resume' })
+  }
 })

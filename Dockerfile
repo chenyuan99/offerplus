@@ -4,7 +4,7 @@
 FROM node:26-slim AS builder
 
 # Set working directory
-WORKDIR /app
+WORKDIR /app/frontend
 
 # Copy package files
 COPY frontend/package*.json ./
@@ -14,6 +14,7 @@ RUN npm ci --include=dev --ignore-scripts
 
 # Copy frontend source code
 COPY frontend/ ./
+COPY supabase/functions/_shared/resume-match.ts /app/supabase/functions/_shared/resume-match.ts
 
 # Build frontend
 RUN npm run build
@@ -22,7 +23,7 @@ RUN npm run build
 FROM nginx:alpine
 
 # Copy built assets from builder stage
-COPY --from=builder /app/dist /usr/share/nginx/html
+COPY --from=builder /app/frontend/dist /usr/share/nginx/html
 
 # Serve client-side routes through the React entry point.
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf

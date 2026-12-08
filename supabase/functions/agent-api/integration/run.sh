@@ -39,6 +39,8 @@ psql < "$MIGRATIONS/20260522_backfill_company_names_and_create_api_keys.sql"
 psql < "$MIGRATIONS/20261107_application_events_and_soft_delete.sql"
 
 psql < "$MIGRATIONS/20261207000000_employer_cooldowns.sql"
+psql < "$MIGRATIONS/20261207190000_resume_versions.sql"
+psql < resume_versions_rls.sql
 
 # Exercise the H1B status-option functions in a separate disposable database.
 psql -c "CREATE DATABASE h1b_status_test;"

@@ -64,7 +64,7 @@ export function Navbar({
               </Link>
             </div>
             
-            <div className="hidden sm:flex sm:items-center sm:space-x-4">
+            <div className="hidden lg:flex lg:items-center lg:space-x-2">
               {user ? (
                 <>
                   <Link 
@@ -104,6 +104,17 @@ export function Navbar({
                     JobGPT
                   </Link>
                   <Link
+                    to="/resumegpt"
+                    aria-current={location.pathname === '/resumegpt' ? 'page' : undefined}
+                    className={`px-3 py-2 rounded-md text-sm font-medium ${
+                      location.pathname === '/resumegpt'
+                        ? 'bg-gray-100 text-gray-900'
+                        : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
+                    }`}
+                  >
+                    ResumeGPT
+                  </Link>
+                  <Link
                     to="/job-postings"
                     className={`px-3 py-2 rounded-md text-sm font-medium ${
                       location.pathname === '/job-postings'
@@ -131,7 +142,7 @@ export function Navbar({
                           <UserIcon className="h-5 w-5 text-gray-500" />
                         )}
                       </div>
-                      <span className="hidden md:block">{user.email}</span>
+                      <span className="hidden xl:block">{user.email}</span>
                       <ChevronDown className="h-4 w-4" />
                     </button>
 
@@ -178,7 +189,7 @@ export function Navbar({
             </div>
 
             {/* Mobile menu button */}
-            <div className="flex items-center sm:hidden">
+            <div className="flex items-center lg:hidden">
               <button
                 onClick={() => setIsMenuOpen(!isMenuOpen)}
                 className="inline-flex items-center justify-center p-2 rounded-md text-gray-700 hover:text-gray-900 hover:bg-gray-100 focus:outline-hidden focus:ring-2 focus:ring-inset focus:ring-indigo-500"
@@ -197,7 +208,7 @@ export function Navbar({
 
       {/* Mobile menu */}
       {isMenuOpen && (
-        <div className="sm:hidden fixed inset-0 z-40 bg-white">
+        <div className="lg:hidden fixed inset-0 z-40 bg-white">
           <div className="pt-16 pb-3 space-y-1">
             {user ? (
               <>
@@ -239,6 +250,18 @@ export function Navbar({
                   onClick={() => setIsMenuOpen(false)}
                 >
                   JobGPT
+                </Link>
+                <Link
+                  to="/resumegpt"
+                  aria-current={location.pathname === '/resumegpt' ? 'page' : undefined}
+                  className={`block px-3 py-2 text-base font-medium ${
+                    location.pathname === '/resumegpt'
+                      ? 'bg-gray-100 text-gray-900'
+                      : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100'
+                  }`}
+                  onClick={() => setIsMenuOpen(false)}
+                >
+                  ResumeGPT
                 </Link>
                 <Link
                   to="/job-postings"

@@ -1,0 +1,185 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  deleteResumeVersion,
+  linkResumeVersion,
+  loadSavedResumes,
+  MAX_RESUME_VERSION_LENGTH,
+  MAX_RESUME_VERSION_NAME_LENGTH,
+  saveResumeVersion,
+  type MatchSummary,
+  type SavedResumeData,
+} from '../services/resumeVersions';
+
+interface ResumeVersionsProps {
+  userId: string;
+  resumeText: string;
+  selectedVersionId: string | null;
+  onSelect: (text: string, id: string | null) => void;
+  match?: MatchSummary | null;
+}
+
+const EMPTY_DATA: SavedResumeData = { versions: [], applications: [], links: [] };
+const fieldClass = 'w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-amber-600 focus:outline-hidden focus:ring-2 focus:ring-amber-200';
+const buttonClass = 'rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50';
+
+//= openspec/changes/integrate-resumegpt/specs/resume-analysis/spec.md#requirement-user-owned-resume-versions
+//# The system SHALL let authenticated users create and select named resume text versions and associate a version and similarity result with their own application without exposing another user's data.
+export function ResumeVersions(props: Readonly<ResumeVersionsProps>) {
+  return <ResumeVersionsPanel key={props.userId} {...props} />;
+}
+
+function ResumeVersionsPanel({
+  userId, resumeText, selectedVersionId, onSelect, match,
+}: Readonly<ResumeVersionsProps>) {
+  const [data, setData] = useState(EMPTY_DATA);
+  const [name, setName] = useState('');
+  const [applicationId, setApplicationId] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const draft = useRef({ text: resumeText, versionId: selectedVersionId });
+
+  useLayoutEffect(() => {
+    draft.current = { text: resumeText, versionId: selectedVersionId };
+  }, [resumeText, selectedVersionId]);
+
+  useEffect(() => {
+    let active = true;
+    void loadSavedResumes(userId).then(result => {
+      if (active) setData(result);
+    }).catch(() => {
+      if (active) setError('Could not load saved resume versions. Please reload to try again.');
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [userId]);
+
+  const current = data.versions.find(version => version.id === selectedVersionId);
+  const currentSnapshot = current?.resume_text === resumeText;
+  const existingLink = data.links.find(link => String(link.application_id) === applicationId);
+  const linkedVersion = data.versions.find(version => version.id === existingLink?.resume_version_id);
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await action();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update resume versions.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save() {
+    await run(async () => {
+      const version = await saveResumeVersion(userId, name, resumeText);
+      setData(previous => ({ ...previous, versions: [version, ...previous.versions] }));
+      setName('');
+      if (draft.current.text === resumeText && draft.current.versionId === selectedVersionId) {
+        onSelect(version.resume_text, version.id);
+      }
+      setNotice('Resume version saved.');
+    });
+  }
+
+  async function remove(versionId: string) {
+    if (!window.confirm('Delete this saved version? Its application links will be removed; applications will remain.')) return;
+    await run(async () => {
+      await deleteResumeVersion(userId, versionId);
+      setData(previous => ({
+        ...previous,
+        versions: previous.versions.filter(version => version.id !== versionId),
+        links: previous.links.filter(link => link.resume_version_id !== versionId),
+      }));
+      if (draft.current.versionId === versionId) onSelect(draft.current.text, null);
+      setNotice('Resume version deleted.');
+    });
+  }
+
+  async function linkApplication() {
+    if (!currentSnapshot || !applicationId) return;
+    await run(async () => {
+      const link = await linkResumeVersion(userId, Number(applicationId), current.id, resumeText, match);
+      setData(previous => ({
+        ...previous,
+        links: [...previous.links.filter(item => item.application_id !== link.application_id), link],
+      }));
+      setNotice('Resume version linked to application.');
+    });
+  }
+
+  const locked = loading || busy;
+  const scoreNotice = match
+    ? 'Saves this version with the current comparison scores.'
+    : 'Saves this version without comparison scores.';
+  return (
+    <section aria-label="Resume versions" className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
+      <div>
+        <h2 className="text-lg font-semibold text-gray-900">Resume versions</h2>
+        <p className="mt-1 text-sm text-gray-600">Save a named snapshot of your resume text, then use it for future job comparisons.</p>
+      </div>
+      {loading && <output className="block text-sm text-gray-600">Loading resume versions…</output>}
+      {notice && <output className="block text-sm text-green-700">{notice}</output>}
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <div className="space-y-2">
+        <label htmlFor="saved-resume-version" className="block text-sm font-medium text-gray-700">Load a saved resume</label>
+        <select id="saved-resume-version" className={fieldClass} disabled={locked || data.versions.length === 0}
+          value={selectedVersionId ?? ''} onChange={event => {
+            const version = data.versions.find(item => item.id === event.target.value);
+            if (version) onSelect(version.resume_text, version.id);
+            else onSelect(resumeText, null);
+          }}>
+          <option value="">Current editable resume text</option>
+          {data.versions.map(version => <option key={version.id} value={version.id}>{version.name}</option>)}
+        </select>
+        {current && (
+          <button type="button" className={buttonClass} disabled={locked}
+            onClick={() => { void remove(current.id); }}>Delete selected version</button>
+        )}
+      </div>
+      <div className="space-y-2">
+        <label htmlFor="resume-version-name" className="block text-sm font-medium text-gray-700">New version name</label>
+        <div className="flex flex-wrap gap-2 sm:flex-nowrap">
+          <input id="resume-version-name" className={fieldClass} disabled={locked}
+            placeholder="e.g. Backend engineer"
+            value={name} maxLength={MAX_RESUME_VERSION_NAME_LENGTH} onChange={event => setName(event.target.value)} />
+          <button type="button" className={buttonClass}
+            disabled={locked || !name.trim() || !resumeText.trim() || resumeText.length > MAX_RESUME_VERSION_LENGTH}
+            onClick={() => { void save(); }}>Save current text</button>
+        </div>
+        {resumeText.length > MAX_RESUME_VERSION_LENGTH && (
+          <p className="text-sm text-gray-600">Saved versions can contain at most 20,000 characters.</p>
+        )}
+      </div>
+      <div className="space-y-2 border-t border-gray-200 pt-4">
+        <label htmlFor="resume-version-application" className="block text-sm font-medium text-gray-700">Link to an application</label>
+        <select id="resume-version-application" className={fieldClass} disabled={locked || data.applications.length === 0}
+          value={applicationId} onChange={event => setApplicationId(event.target.value)}>
+          <option value="">Select an existing application</option>
+          {data.applications.map(application => (
+            <option key={application.id} value={application.id}>{application.company_name} — {application.job_title}</option>
+          ))}
+        </select>
+        {existingLink && (
+          <p className="text-sm text-gray-600">
+            Currently linked to {linkedVersion?.name ?? 'a saved resume'}.
+            {existingLink.similarity_score !== null && existingLink.keyword_coverage !== null &&
+              <> Similarity: {existingLink.similarity_score}%. Keyword coverage: {existingLink.keyword_coverage}%.</>}
+          </p>
+        )}
+        <p className="text-sm text-gray-600">
+          {currentSnapshot ? scoreNotice : 'Select or save a resume version before linking it.'}
+        </p>
+        <button type="button" className={buttonClass}
+          disabled={locked || !currentSnapshot || !applicationId}
+          onClick={() => { void linkApplication(); }}>
+          {existingLink ? 'Update application link' : 'Link selected version'}
+        </button>
+      </div>
+    </section>
+  );
+}
