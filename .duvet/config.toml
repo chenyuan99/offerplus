@@ -160,3 +160,22 @@ type = "test"
 [[source]]
 pattern = "supabase/functions/jobgpt-prompt/handler.test.ts"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/publish-agent-skills/specs/public-agent-skills/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "skills/offerplus-resume/SKILL.md"
+
+[[source]]
+pattern = "skills/offerplus-application-tracker/SKILL.md"
+
+[[source]]
+pattern = "skills/offerplus-gmail-sync/SKILL.md"
+
+[[source]]
+pattern = "skills/test_public_skills.py"
+type = "test"
+comment-style = { meta = "#=", content = "##" }
+
