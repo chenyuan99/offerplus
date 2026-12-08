@@ -142,16 +142,23 @@ function compareTerms(
 
   const denominator = Math.sqrt(sumSquares(resume)) *
     Math.sqrt(sumSquares(job));
+  // An explicit locale keeps keyword ordering consistent across environments.
+  const compareKeywords = (left: string, right: string): number =>
+    left.localeCompare(right, "en");
+  matchedKeywords.sort(compareKeywords);
+  missingKeywords.sort(compareKeywords);
+  const resumeOnlyKeywords = Array.from(resume.keys()).filter((term) =>
+    !job.has(term)
+  );
+  resumeOnlyKeywords.sort(compareKeywords);
   return {
     similarityScore: denominator === 0 ? 0 : percent(dot / denominator),
     keywordCoverage: job.size === 0
       ? 0
       : percent(matchedKeywords.length / job.size),
-    matchedKeywords: matchedKeywords.sort(),
-    missingKeywords: missingKeywords.sort(),
-    resumeOnlyKeywords: Array.from(resume.keys()).filter((term) =>
-      !job.has(term)
-    ).sort(),
+    matchedKeywords,
+    missingKeywords,
+    resumeOnlyKeywords,
   };
 }
 

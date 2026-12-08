@@ -282,14 +282,14 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
         </div>
         {profileError && <p role="status" className="text-sm text-gray-600">{profileError}</p>}
         <label className="block text-sm font-medium text-gray-700 space-y-1">
-          Resume text
+          <span>Resume text</span>
           <textarea className={field} rows={8} value={resumeText} maxLength={MAX_RESUME_MATCH_TEXT_LENGTH}
             onChange={event => updateResume(event.target.value)} placeholder="Paste your resume text" />
         </label>
         <ResumeVersions userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
           onSelect={updateResume} match={analysis} />
         <label className="block text-sm font-medium text-gray-700 space-y-1">
-          Job description
+          <span>Job description</span>
           <textarea className={field} rows={8} value={jobDescription} maxLength={MAX_RESUME_MATCH_TEXT_LENGTH}
             onChange={event => updateJob(event.target.value)} placeholder="Paste the job description" />
         </label>

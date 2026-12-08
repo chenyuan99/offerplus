@@ -31,6 +31,16 @@ Deno.test("technical punctuation and case remain meaningful", () => {
   assert.equal(result.keywordCoverage, 57.14);
 });
 
+Deno.test("keyword lists use consistent alphabetical ordering for accented words", () => {
+  const result = analyzeResume(
+    "zebra éclair zulu äther",
+    "zebra éclair mango ábaco",
+  );
+  assert.deepEqual(result.matchedKeywords, ["éclair", "zebra"]);
+  assert.deepEqual(result.missingKeywords, ["ábaco", "mango"]);
+  assert.deepEqual(result.resumeOnlyKeywords, ["äther", "zulu"]);
+});
+
 Deno.test("identical terms have full similarity; no overlap has zero similarity", () => {
   assert.equal(
     analyzeResume("Java Python Python", "PYTHON Java Python").similarityScore,
