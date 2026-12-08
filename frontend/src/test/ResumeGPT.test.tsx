@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   profile: vi.fn(),
   from: vi.fn(),
   select: vi.fn(),
+  update: vi.fn(),
+  single: vi.fn(),
   eq: vi.fn(),
   invoke: vi.fn(),
   loadSavedResumes: vi.fn(),
@@ -47,9 +49,11 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.user = { id: 'owner-a' };
   mocks.profile.mockResolvedValue({ data: null, error: null });
-  mocks.from.mockReturnValue({ select: mocks.select });
+  mocks.from.mockReturnValue({ select: mocks.select, update: mocks.update });
+  mocks.update.mockReturnValue({ eq: mocks.eq });
+  mocks.single.mockResolvedValue({ data: { id: 'owner-a' }, error: null });
   mocks.select.mockReturnValue({ eq: mocks.eq });
-  mocks.eq.mockReturnValue({ maybeSingle: mocks.profile });
+  mocks.eq.mockReturnValue({ maybeSingle: mocks.profile, select: () => ({ single: mocks.single }) });
   mocks.loadSavedResumes.mockResolvedValue({
     versions: [{ id: 'version-a', name: 'Backend', resume_text: 'Java Spark', created_at: '2026-12-07' }],
     applications: [],
@@ -152,6 +156,22 @@ describe('ResumeGPT workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Generate AI guidance' }));
     expect(await screen.findByText(/AI guidance is unavailable/)).toBeInTheDocument();
     expect(screen.getByText('Match analysis')).toBeInTheDocument();
+  });
+
+  //= openspec/changes/connect-profile-resume/specs/profile-resume/spec.md#requirement-resume-workspace-connection
+  //# The system SHALL link ResumeGPT to profile resume settings and allow an explicit save of the workspace draft as the canonical profile resume without modifying saved resume versions.
+  it('links profile settings and explicitly promotes a draft without writing saved versions', async () => {
+    mocks.profile.mockResolvedValue({ data: { resume_text: 'Base resume' }, error: null });
+    render(<ResumeGPT />);
+    expect(screen.getByRole('link', { name: 'Manage profile resume' })).toHaveAttribute('href', '/profile#resume-settings');
+    await screen.findByDisplayValue('Base resume');
+    typeText('Resume text', 'New source resume');
+    expect(mocks.update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Save as profile resume' }));
+    expect(await screen.findByText('Profile resume saved.')).toBeInTheDocument();
+    expect(mocks.update).toHaveBeenCalledWith({ resume_text: 'New source resume', resume_text_updated_at: expect.any(String) });
+    expect(mocks.eq).toHaveBeenLastCalledWith('id', 'owner-a');
+    expect(mocks.from.mock.calls.every(([table]) => table === 'profiles')).toBe(true);
   });
 
   it('does not replace manual input when a delayed profile read finishes', async () => {
