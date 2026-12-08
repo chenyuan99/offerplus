@@ -16,6 +16,7 @@ describe('Navbar', () => {
   it('renders the logo', () => {
     renderNavbar();
     expect(screen.getByText('OfferPlus')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Color theme' })).toBeInTheDocument();
   });
 
   it('renders navigation links for a signed-out user', () => {

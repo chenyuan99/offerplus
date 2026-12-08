@@ -115,3 +115,27 @@ pattern = "frontend/src/services/profileResume.ts"
 [[source]]
 pattern = "frontend/src/test/ProfileResumeSettings.test.tsx"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/add-dark-mode/specs/theme-preferences/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/hooks/useThemePreference.ts"
+
+[[source]]
+pattern = "frontend/src/components/ThemeSelector.tsx"
+
+[[source]]
+pattern = "frontend/index.html"
+
+[[source]]
+pattern = "frontend/src/styles/theme.css"
+
+[[source]]
+pattern = "frontend/src/test/ThemeSelector.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "frontend/scripts/tailwind.test.mjs"
+type = "test"
