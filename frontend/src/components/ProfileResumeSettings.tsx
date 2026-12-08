@@ -60,7 +60,7 @@ export function ProfileResumeSettings({ userId }: Readonly<{ userId: string }>) 
       <h3 className="text-lg font-semibold text-gray-900">ResumeGPT resume settings</h3>
       <p className="text-sm text-gray-600">Your base resume is shared with ResumeGPT. Edit or import text here, then save. This does not change your uploaded document or job-specific versions.</p>
       <label className="block text-sm font-medium text-gray-700">
-        Import text, Markdown or DOCX
+        <span>Import text, Markdown or DOCX</span>
         <input type="file" accept=".txt,.md,.markdown,.docx" disabled={!loaded || busy}
           className="block mt-2 w-full text-sm text-gray-600"
           onChange={event => {
@@ -70,7 +70,7 @@ export function ProfileResumeSettings({ userId }: Readonly<{ userId: string }>) 
           }} />
       </label>
       <label className="block text-sm font-medium text-gray-700">
-        Profile resume text
+        <span>Profile resume text</span>
         <textarea rows={10} value={draft} maxLength={MAX_RESUME_MATCH_TEXT_LENGTH}
           disabled={!loaded || busy} placeholder="Paste the text from your resume"
           className="mt-1 block w-full rounded-md border border-gray-300 p-3 text-sm"

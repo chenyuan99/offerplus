@@ -11,4 +11,4 @@ cargo build --locked --release --target wasm32-unknown-unknown --manifest-path r
 cp resume-core/target/wasm32-unknown-unknown/release/offerplus_resume_core.wasm frontend/src/assets/resume_core.wasm
 ```
 
-The Vite application loads the static asset on demand in a Web Worker. Word headers, footers, embedded images and scanned PDFs are outside the current extraction scope.
+Vite embeds the checked-in binary in a lazy-loaded Web Worker; no separate remote binary request is needed. Alternate content uses a single representation to avoid duplicate Word text boxes. Word headers, footers, embedded images and scanned PDFs are outside the current extraction scope.

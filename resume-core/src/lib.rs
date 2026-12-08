@@ -1,11 +1,17 @@
 //! Local DOCX text extraction; no network, filesystem or AI access.
-use quick_xml::{Reader, escape::unescape, events::Event};
+use quick_xml::{
+    NsReader,
+    escape::unescape,
+    events::Event,
+    name::{Namespace, ResolveResult},
+};
 use std::io::{Cursor, Read};
 use zip::ZipArchive;
 
 const MAX_FILE: usize = 5 * 1024 * 1024;
 const MAX_XML: u64 = 8 * 1024 * 1024;
 const MAX_TEXT: usize = 20_000;
+const MC_NAMESPACE: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 
 /// Extract editable text in document order from a Word document.
 pub fn extract_docx(bytes: &[u8]) -> Result<String, &'static str> {
@@ -30,11 +36,18 @@ pub fn extract_docx(bytes: &[u8]) -> Result<String, &'static str> {
 }
 
 fn parse_document(xml: &[u8]) -> Result<String, &'static str> {
-    let mut reader = Reader::from_reader(xml);
+    let mut reader = NsReader::from_reader(xml);
+    let mut alternate_branches = Vec::new();
     let mut text = String::new();
     let mut units = 0;
     loop {
-        let event = reader.read_event().map_err(|_| "Invalid document XML")?;
+        let (namespace, event) = reader
+            .read_resolved_event()
+            .map_err(|_| "Invalid document XML")?;
+        if matches!(namespace, ResolveResult::Bound(Namespace(MC_NAMESPACE))) {
+            handle_alternate_content(&mut reader, &event, &mut alternate_branches)?;
+            continue;
+        }
         let fragment = match event {
             Event::Start(element) if element.local_name().as_ref() == "t" => {
                 let raw = reader
@@ -66,6 +79,37 @@ fn parse_document(xml: &[u8]) -> Result<String, &'static str> {
         return Err("No extractable text");
     }
     Ok(text)
+}
+
+// A Word text box can have modern and legacy representations. Visit only
+// the first representation at each AlternateContent level, including nested
+// blocks. Resolve the namespace rather than relying on the author's prefix.
+fn handle_alternate_content(
+    reader: &mut NsReader<&[u8]>,
+    event: &Event<'_>,
+    branches: &mut Vec<bool>,
+) -> Result<(), &'static str> {
+    match event {
+        Event::Start(element) if element.local_name().as_ref() == "AlternateContent" => {
+            branches.push(false);
+        }
+        Event::End(element) if element.local_name().as_ref() == "AlternateContent" => {
+            branches.pop();
+        }
+        Event::Start(element) if matches!(element.local_name().as_ref(), "Choice" | "Fallback") => {
+            if let Some(selected) = branches.last_mut() {
+                if *selected {
+                    reader
+                        .read_to_end(element.name())
+                        .map_err(|_| "Invalid alternate content")?;
+                } else {
+                    *selected = true;
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 // Each browser worker owns a separate WASM instance. JS writes into the input
@@ -137,6 +181,17 @@ mod tests {
             r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Java &amp; Rust</w:t></w:r><w:r><w:tab/><w:t>2026</w:t></w:r></w:p><w:p><w:r><w:t>工程</w:t></w:r></w:p></w:body></w:document>"#,
         );
         assert_eq!(extract_docx(&bytes), Ok("Java & Rust\t2026\n工程".into()));
+    }
+
+    #[test]
+    fn selects_one_alternate_representation_and_preserves_nested_text() {
+        let bytes = docx(
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:compat="http://schemas.openxmlformats.org/markup-compatibility/2006"><w:body><compat:AlternateContent><compat:Choice Requires="w"><w:p><w:r><w:t>Rust engineer</w:t></w:r></w:p><compat:AlternateContent><compat:Choice Requires="w"><w:p><w:r><w:t>Java</w:t></w:r></w:p></compat:Choice><compat:Fallback><w:p><w:r><w:t>Duplicate Java</w:t></w:r></w:p></compat:Fallback></compat:AlternateContent></compat:Choice><compat:Fallback><w:p><w:r><w:t>Duplicate Rust engineer</w:t></w:r></w:p></compat:Fallback></compat:AlternateContent><w:p><w:r><w:t>Python</w:t></w:r></w:p></w:body></w:document>"#,
+        );
+        assert_eq!(
+            extract_docx(&bytes),
+            Ok("Rust engineer\nJava\nPython".into())
+        );
     }
 
     #[test]
