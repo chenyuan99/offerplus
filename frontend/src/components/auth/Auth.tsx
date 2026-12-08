@@ -3,6 +3,7 @@ import { Auth as SupabaseAuth } from '@supabase/auth-ui-react';
 import { ThemeSupa } from '@supabase/auth-ui-shared';
 import { useNavigate } from 'react-router-dom';
 import { supabase, type Session } from '../../lib/supabase';
+import { useResolvedTheme } from '../../hooks/useThemePreference';
 
 interface AuthProps {
   view?: 'sign_in' | 'sign_up' | 'forgotten_password' | 'update_password';
@@ -11,6 +12,7 @@ interface AuthProps {
 export default function Auth({ view = 'sign_in' }: Readonly<AuthProps>) {
   const [session, setSession] = useState<Session | null>(null);
   const navigate = useNavigate();
+  const theme = useResolvedTheme();
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -35,6 +37,7 @@ export default function Auth({ view = 'sign_in' }: Readonly<AuthProps>) {
         <SupabaseAuth
           supabaseClient={supabase}
           view={view}
+          theme={theme === 'dark' ? 'dark' : 'default'}
           appearance={{
             theme: ThemeSupa,
             variables: {
