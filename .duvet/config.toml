@@ -104,3 +104,14 @@ comment-style = { meta = "--=", content = "--#" }
 [[specification]]
 source = "openspec/changes/integrate-resumegpt/specs/resume-analysis/spec.md"
 format = "markdown"
+
+[[specification]]
+source = "openspec/changes/connect-profile-resume/specs/profile-resume/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/services/profileResume.ts"
+
+[[source]]
+pattern = "frontend/src/test/ProfileResumeSettings.test.tsx"
+type = "test"

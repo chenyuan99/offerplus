@@ -8,6 +8,7 @@ import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
 import { ResumeVersions } from '../components/ResumeVersions';
 import { ResumeSemantic } from '../components/ResumeSemantic';
+import { loadProfileResume, saveProfileResume } from '../services/profileResume';
 
 type Analysis = ReturnType<typeof analyzeResume>;
 
@@ -214,6 +215,9 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
   const [jobDescription, setJobDescription] = useState('');
   const [profileText, setProfileText] = useState('');
   const [profileError, setProfileError] = useState('');
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMessage, setProfileMessage] = useState('');
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [error, setError] = useState('');
@@ -223,12 +227,11 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
     let active = true;
     async function loadProfile() {
       try {
-        const { data, error: readError } = await supabase.from('profiles')
-          .select('resume_text').eq('id', userId).maybeSingle();
-        if (readError) throw readError;
-        if (!active || typeof data?.resume_text !== 'string') return;
-        const text = data.resume_text.slice(0, MAX_RESUME_MATCH_TEXT_LENGTH);
-        setProfileText(text);
+        const savedText = await loadProfileResume(userId);
+        if (!active) return;
+        const text = savedText.slice(0, MAX_RESUME_MATCH_TEXT_LENGTH);
+        setProfileText(savedText);
+        setProfileLoaded(true);
         if (revision.current === 0) setResumeText(text);
       } catch {
         if (active) setProfileError('Could not load your profile resume. You can paste text instead.');
@@ -242,8 +245,27 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
     revision.current += 1;
     setResumeText(text);
     setSelectedVersionId(versionId);
+    setProfileMessage('');
     setAnalysis(null);
     setError('');
+  }
+
+  //= openspec/changes/connect-profile-resume/specs/profile-resume/spec.md#requirement-resume-workspace-connection
+  //# The system SHALL link ResumeGPT to profile resume settings and allow an explicit save of the workspace draft as the canonical profile resume without modifying saved resume versions.
+  async function saveAsProfile() {
+    const text = resumeText;
+    setProfileSaving(true);
+    setProfileMessage('');
+    setProfileError('');
+    try {
+      await saveProfileResume(userId, text);
+      setProfileText(text);
+      setProfileMessage('Profile resume saved.');
+    } catch {
+      setProfileError('Could not save your profile resume. Your draft is unchanged.');
+    } finally {
+      setProfileSaving(false);
+    }
   }
 
   function updateJob(text: string) {
@@ -276,8 +298,9 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
       <section className={panel} aria-label="Resume and job description">
         <div className="flex flex-wrap gap-2 items-center">
           <h2 className="text-lg font-semibold text-gray-900 grow">Resume</h2>
+          <a href="/profile#resume-settings" className="text-sm font-medium text-[#861F41] hover:underline">Manage profile resume</a>
           {profileText && (
-            <button type="button" className={secondary} onClick={() => updateResume(profileText)}>Use profile resume</button>
+            <button type="button" className={secondary} onClick={() => updateResume(profileText.slice(0, MAX_RESUME_MATCH_TEXT_LENGTH))}>Use profile resume</button>
           )}
         </div>
         {profileError && <output className="block text-sm text-gray-600">{profileError}</output>}
@@ -286,6 +309,13 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
           <textarea className={field} rows={8} value={resumeText} maxLength={MAX_RESUME_MATCH_TEXT_LENGTH}
             onChange={event => updateResume(event.target.value)} placeholder="Paste your resume text" />
         </label>
+        <div className="flex flex-wrap gap-3 items-center">
+          <button type="button" className={secondary}
+            disabled={!profileLoaded || profileSaving || !resumeText.trim() || resumeText === profileText}
+            onClick={() => void saveAsProfile()}>Save as profile resume</button>
+          {profileMessage && <output className="text-sm text-green-700">{profileMessage}</output>}
+        </div>
+        <p className="text-xs text-gray-500">Saving updates your base resume in Profile, not your saved job-specific versions.</p>
         <ResumeVersions userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
           onSelect={updateResume} match={analysis} />
         <label className="block text-sm font-medium text-gray-700 space-y-1">
