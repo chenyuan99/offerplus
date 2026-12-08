@@ -7,7 +7,7 @@ const assetPrefix = 'data:application/wasm;base64,';
 
 function bundledParser(): ArrayBuffer {
   if (!parserAsset.startsWith(assetPrefix)) throw new Error('Invalid bundled resume parser.');
-  return Uint8Array.from(atob(parserAsset.slice(assetPrefix.length)), char => char.charCodeAt(0)).buffer;
+  return Uint8Array.from(atob(parserAsset.slice(assetPrefix.length)), char => char.codePointAt(0) ?? 0).buffer;
 }
 
 self.addEventListener('message', async (event: MessageEvent<unknown>) => {
