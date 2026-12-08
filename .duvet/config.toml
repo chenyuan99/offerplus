@@ -115,3 +115,24 @@ pattern = "frontend/src/services/profileResume.ts"
 [[source]]
 pattern = "frontend/src/test/ProfileResumeSettings.test.tsx"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/integrate-jobgpt-profile/specs/jobgpt-integration/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/pages/JobGPT.tsx"
+
+[[source]]
+pattern = "frontend/src/services/jobgptService.ts"
+
+[[source]]
+pattern = "supabase/functions/jobgpt-prompt/handler.ts"
+
+[[source]]
+pattern = "frontend/src/test/JobGPT.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "supabase/functions/jobgpt-prompt/handler.test.ts"
+type = "test"

@@ -1,149 +1,84 @@
 import React, { useState, useEffect } from 'react';
-import { FileText, Upload, ThumbsUp, AlertCircle, Zap } from 'lucide-react';
-import { jobgptService } from '../services/jobgptService';
-import { AIModelManager } from '../lib/aiModelAdapters';
-import { JobGPTMode, JobGPTState, AIModel } from '../types/jobgpt';
+import { FileText, AlertCircle, Zap } from 'lucide-react';
+import { generateJobGPT, JOBGPT_MODEL } from '../services/jobgptService';
+import { loadProfileResume } from '../services/profileResume';
+import { useAuth } from '../hooks/useAuth';
+import type { JobGPTMode, JobGPTState } from '../types/jobgpt';
 
 const initialState: JobGPTState = {
   mode: 'why_company',
-  model: 'gpt-5-mini',
+  model: JOBGPT_MODEL,
   isLoading: false,
   error: null,
   input: '',
   output: '',
 };
 
-// Define model options with display names
-interface ModelOption {
-  value: string;
-  label: string;
+export function JobGPT() {
+  const { user, loading } = useAuth();
+  if (loading) return <p>Loading JobGPT…</p>;
+  if (!user) return <p>Sign in to use JobGPT.</p>;
+  return <JobGPTWorkspace key={user.id} userId={user.id} />;
 }
 
-export function JobGPT() {
+function JobGPTWorkspace({ userId }: Readonly<{ userId: string }>) {
   const [state, setState] = useState<JobGPTState>(initialState);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [resumeStatus, setResumeStatus] = useState<string | null>(null);
+  const [profileResume, setProfileResume] = useState('');
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileError, setProfileError] = useState(false);
+  const [includeResume, setIncludeResume] = useState(false);
+  const [consent, setConsent] = useState(false);
   const [companyName, setCompanyName] = useState('');
   const [userBackground, setUserBackground] = useState('');
-  const [modelOptions, setModelOptions] = useState<ModelOption[]>([
-    { value: 'gpt-3.5-turbo', label: 'GPT-3.5 Turbo' }
-  ]);
   const [showPrompts, setShowPrompts] = useState(false);
 
+  //= openspec/changes/integrate-jobgpt-profile/specs/jobgpt-integration/spec.md#requirement-shared-resume-context
+  //# The system SHALL load only the authenticated user's canonical profile resume for JobGPT and include it in an AI request only when the user explicitly selects it.
   useEffect(() => {
-    const loadAvailableModels = async () => {
-      try {
-        const models = await AIModelManager.fetchOpenAIModels();
-        const options = models.map(model => ({
-          value: model,
-          label: model.replace(/-/g, ' ').replace(/^./, str => str.toUpperCase())
-        }));
-        setModelOptions(options);
+    let active = true;
+    loadProfileResume(userId).then(text => {
+      if (active) setProfileResume(text);
+    }).catch(() => {
+      if (active) setProfileError(true);
+    }).finally(() => {
+      if (active) setProfileLoading(false);
+    });
+    return () => { active = false; };
+  }, [userId]);
 
-        // If current model is not available, switch to first available
-        if (!models.includes(state.model)) {
-          setState(prev => ({ ...prev, model: models[0] as AIModel }));
-        }
-      } catch (error) {
-        console.error('Failed to load available models:', error);
-        // Fall back to default models on error
-      }
-    };
-
-    void loadAvailableModels();
-  }, []);
-
-  const handleModeChange = (mode: JobGPTMode) => {
-    setState({ ...state, mode, input: '', output: '', error: null });
+  function handleModeChange(mode: JobGPTMode) {
+    setState({ ...initialState, mode });
     setCompanyName('');
     setUserBackground('');
-  };
+    setShowPrompts(false);
+    setConsent(false);
+  }
 
-  const handleModelChange = (model: AIModel) => {
-    setState({ ...state, model });
-  };
+  function handleInputChange(event: React.ChangeEvent<HTMLTextAreaElement>) {
+    setState(previous => ({ ...previous, input: event.target.value }));
+  }
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setState({ ...state, input: e.target.value });
-  };
-
-  const handleSubmit = async () => {
-    let inputText = '';
-
-    if (state.mode === 'why_company') {
-      if (!companyName.trim() || !userBackground.trim()) {
-        setState({ ...state, error: 'Please enter both company name and your background' });
-        return;
-      }
-      // For why_company mode, pass user background as the main input
-      // The template will extract companyName and use userBackground
-      inputText = `Company: ${companyName}\nAbout me: ${userBackground}`;
-    } else {
-      if (!state.input.trim()) {
-        setState({ ...state, error: 'Please enter some text' });
-        return;
-      }
-      inputText = state.input;
-    }
-
-    setState({ ...state, isLoading: true, error: null });
-
-    try {
-      const response = await jobgptService.generatePrompt(inputText, state.mode, state.model, {
-        companyName: state.mode === 'why_company' ? companyName : undefined
-      });
-      console.log('JobGPT response received:', {
-        hasResponse: !!response.response,
-        responseLength: response.response?.length,
-        response: response
-      });
-      setState(prevState => {
-        const newState = {
-          ...prevState,
-          isLoading: false,
-          output: response.response,
-          lastResponse: response
-        };
-        console.log('State updated:', newState);
-        return newState;
-      });
-    } catch (error: any) {
-      console.error('JobGPT error:', error);
-      setState({ ...state, isLoading: false, error: error.message });
-    }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setSelectedFile(file);
-    }
-  };
-
-  const handleFileUpload = async () => {
-    if (!selectedFile) {
-      setState({ ...state, error: 'Please select a file' });
+  async function handleSubmit() {
+    if (state.isLoading || !consent) return;
+    const resumeText = includeResume ? profileResume : undefined;
+    const input = state.mode === 'why_company' ? userBackground : state.input;
+    const company = state.mode === 'why_company' ? companyName.trim() : undefined;
+    if (state.mode === 'why_company' ? !company || (!input.trim() && !resumeText?.trim()) : !input.trim()) {
+      setState(previous => ({ ...previous, error: state.mode === 'why_company'
+        ? 'Enter a company and your background or select your profile resume.'
+        : 'Please enter some text.' }));
       return;
     }
-
-    setState({ ...state, isLoading: true, error: null });
-    setResumeStatus(null);
-
+    setState(previous => ({ ...previous, isLoading: true, error: null, output: '', lastResponse: undefined }));
     try {
-      const response = await jobgptService.uploadResume(selectedFile);
-      if (response.success) {
-        setState({ ...state, isLoading: false });
-        setResumeStatus(
-          `Resume processed (${response.textLength ?? 0} characters extracted${response.truncated ? ', truncated' : ''}).`
-        );
-      } else {
-        setState({ ...state, isLoading: false, error: response.error ?? 'Failed to process resume' });
-      }
+      const response = await generateJobGPT({ mode: state.mode, input, companyName: company, resumeText, consent: true });
+      setState(previous => ({ ...previous, isLoading: false, output: response.response, lastResponse: response }));
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to process resume';
-      setState({ ...state, isLoading: false, error: message });
+      setState(previous => ({ ...previous, isLoading: false, error: error instanceof Error ? error.message : 'JobGPT is temporarily unavailable.' }));
+    } finally {
+      setConsent(false);
     }
-  };
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 py-8 sm:py-12">
@@ -159,39 +94,23 @@ export function JobGPT() {
           </p>
         </div>
 
-        {/* Resume Upload */}
-        <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
+        <section className="bg-white rounded-lg shadow-sm p-6 mb-6" aria-label="Shared profile resume">
           <div className="flex items-center gap-2 mb-4">
             <FileText className="h-5 w-5 text-[#861F41]" />
-            <h2 className="text-lg font-semibold text-gray-900">Resume (optional)</h2>
+            <h2 className="text-lg font-semibold text-gray-900">Profile resume (optional)</h2>
           </div>
-          <p className="text-sm text-gray-600 mb-4">
-            Upload your resume so JobGPT can pull real context into generated answers.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-            <input
-              type="file"
-              accept=".pdf,.docx"
-              onChange={handleFileChange}
-              disabled={state.isLoading}
-              className="text-sm text-gray-600"
-            />
-            <button
-              onClick={handleFileUpload}
-              disabled={state.isLoading || !selectedFile}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm font-medium"
-            >
-              <Upload className="h-4 w-4" />
-              Upload
-            </button>
-          </div>
-          {resumeStatus && (
-            <div className="flex items-center gap-2 mt-3 text-sm text-green-700">
-              <ThumbsUp className="h-4 w-4" />
-              {resumeStatus}
-            </div>
-          )}
-        </div>
+          <p className="text-sm text-gray-600 mb-3">Use the same source resume as ResumeGPT. Import DOCX, text or Markdown in your Profile settings.</p>
+          {profileLoading && <output className="block text-sm text-gray-500">Loading profile resume…</output>}
+          {profileError && <p role="alert" className="text-sm text-red-700">Could not load your profile resume. You can still enter your own prompt.</p>}
+          {!profileLoading && !profileError && (profileResume.trim() ? (
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input type="checkbox" checked={includeResume} disabled={state.isLoading}
+                onChange={event => { setIncludeResume(event.target.checked); setConsent(false); }} />
+              <span>Include my saved profile resume ({profileResume.length.toLocaleString()} characters)</span>
+            </label>
+          ) : <p className="text-sm text-gray-500">No saved profile resume yet. You can still use JobGPT.</p>)}
+          <a href="/profile#resume-settings" className="inline-block mt-3 text-sm font-medium text-[#861F41] hover:underline">Manage profile resume</a>
+        </section>
 
         {/* Mode Selection */}
         <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
@@ -205,6 +124,7 @@ export function JobGPT() {
               <button
                 key={mode}
                 onClick={() => handleModeChange(mode)}
+                disabled={state.isLoading}
                 className={`p-4 rounded-lg border-2 transition-all ${
                   state.mode === mode
                     ? 'border-[#861F41] bg-[#861F41]/10 text-gray-900'
@@ -217,24 +137,7 @@ export function JobGPT() {
             ))}
           </div>
 
-          {/* Model Selection */}
-          <div className="mb-6">
-            <label htmlFor="model" className="block text-sm font-medium text-gray-700 mb-2">
-              AI Model
-            </label>
-            <select
-              id="model"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41]"
-              value={state.model}
-              onChange={(e) => handleModelChange(e.target.value as AIModel)}
-            >
-              {modelOptions.map(model => (
-                <option key={model.value} value={model.value}>
-                  {model.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <p className="mb-4 text-sm text-gray-600">AI model: GPT-4o mini · Requests use OfferPlus's authenticated server.</p>
 
           {/* Input Fields */}
           {state.mode === 'why_company' ? (
@@ -248,6 +151,8 @@ export function JobGPT() {
                   type="text"
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41]"
                   placeholder="e.g., Google, Stripe, Microsoft"
+                  maxLength={200}
+                  disabled={state.isLoading}
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
                 />
@@ -260,6 +165,8 @@ export function JobGPT() {
                   id="background"
                   className="w-full h-32 px-3 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41] resize-none"
                   placeholder="Your skills, experience, and what excites you about this type of work..."
+                  maxLength={20000}
+                  disabled={state.isLoading}
                   value={userBackground}
                   onChange={(e) => setUserBackground(e.target.value)}
                 />
@@ -274,6 +181,8 @@ export function JobGPT() {
                 id="input"
                 className="w-full h-32 px-3 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41] resize-none"
                 placeholder={getPlaceholder(state.mode)}
+                maxLength={20000}
+                disabled={state.isLoading}
                 value={state.input}
                 onChange={handleInputChange}
               />
@@ -282,17 +191,21 @@ export function JobGPT() {
 
           {/* Error Alert */}
           {state.error && (
-            <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
+            <div role="alert" className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
               <AlertCircle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
               <p className="text-red-800 text-sm">{state.error}</p>
             </div>
           )}
 
+          <label className="flex items-start gap-2 mb-4 text-sm text-gray-700">
+            <input type="checkbox" checked={consent} disabled={state.isLoading} onChange={event => setConsent(event.target.checked)} />
+            <span>I agree to send my prompt and any selected profile resume text to OpenAI to generate a response.</span>
+          </label>
           {/* Action Button */}
           <div className="flex items-center gap-3">
             <button
               onClick={handleSubmit}
-              disabled={state.isLoading}
+              disabled={state.isLoading || !consent}
               className="inline-flex items-center gap-2 px-6 py-2 bg-[#861F41] text-white rounded-md hover:bg-[#621531] focus:outline-hidden focus:ring-2 focus:ring-[#861F41] focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium"
             >
               {state.isLoading ? (
@@ -309,7 +222,7 @@ export function JobGPT() {
             </button>
             {state.isLoading && (
               <span className="text-sm text-gray-600">
-                Using {modelOptions.find(option => option.value === state.model)?.label || state.model}
+                Using GPT-4o mini
               </span>
             )}
           </div>
@@ -357,11 +270,11 @@ export function JobGPT() {
               <h2 className="text-lg font-semibold text-gray-900 mb-3">Generated Response</h2>
               <div className="flex items-center flex-wrap gap-2">
                 <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-[#861F41]/10 text-[#861F41]">
-                  {modelOptions.find(option => option.value === state.model)?.label || state.model}
+                  GPT-4o mini
                 </span>
                 <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gray-100 text-gray-700">
-                  {state.mode === 'why_company' ? 'Why Company' :
-                    state.mode === 'behavioral' ? 'Behavioral' : 'General'}
+                  {state.lastResponse?.mode === 'why_company' ? 'Why Company' :
+                    state.lastResponse?.mode === 'behavioral' ? 'Behavioral' : 'General'}
                 </span>
                 {state.lastResponse?.templateUsed && (
                   <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-700">
