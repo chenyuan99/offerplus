@@ -15,8 +15,10 @@ export async function saveProfileResume(userId: string, text: string): Promise<v
     throw new Error('Resume text must be 20,000 characters or fewer.');
   }
   const { error } = await supabase.from('profiles')
-    .update({ resume_text: text || null, resume_text_updated_at: new Date().toISOString() })
-    .eq('id', userId).select('id').single();
+    .upsert(
+      { id: userId, resume_text: text || null, resume_text_updated_at: new Date().toISOString() },
+      { onConflict: 'id', defaultToNull: false },
+    ).select('id').single();
   if (error) throw error;
 }
 

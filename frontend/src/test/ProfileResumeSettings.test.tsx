@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => ({
-  from: vi.fn(), select: vi.fn(), eq: vi.fn(), read: vi.fn(), update: vi.fn(), single: vi.fn(),
+  from: vi.fn(), select: vi.fn(), eq: vi.fn(), read: vi.fn(), upsert: vi.fn(), single: vi.fn(),
 }));
 
 vi.mock('../lib/supabase', () => ({ supabase: { from: mocks.from } }));
@@ -13,10 +13,10 @@ import { importProfileResume } from '../services/profileResume';
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.from.mockReturnValue({ select: mocks.select, update: mocks.update });
+  mocks.from.mockReturnValue({ select: mocks.select, upsert: mocks.upsert });
   mocks.select.mockReturnValue({ eq: mocks.eq });
   mocks.eq.mockReturnValue({ maybeSingle: mocks.read, select: () => ({ single: mocks.single }) });
-  mocks.update.mockReturnValue({ eq: mocks.eq });
+  mocks.upsert.mockReturnValue({ select: () => ({ single: mocks.single }) });
   mocks.read.mockResolvedValue({ data: { resume_text: 'Saved source' }, error: null });
   mocks.single.mockResolvedValue({ data: { id: 'owner-a' }, error: null });
 });
@@ -29,11 +29,26 @@ describe('Profile resume settings', () => {
     const editor = await screen.findByDisplayValue('Saved source');
     expect(screen.getByRole('link', { name: 'Open ResumeGPT' })).toHaveAttribute('href', '/resumegpt');
     fireEvent.change(editor, { target: { value: 'Updated source' } });
-    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.upsert).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Save profile resume' }));
     expect(await screen.findByText('Profile resume saved.')).toBeInTheDocument();
-    expect(mocks.update).toHaveBeenCalledWith({ resume_text: 'Updated source', resume_text_updated_at: expect.any(String) });
+    expect(mocks.upsert).toHaveBeenCalledWith({ id: 'owner-a', resume_text: 'Updated source', resume_text_updated_at: expect.any(String) }, { onConflict: 'id', defaultToNull: false });
     expect(mocks.eq).toHaveBeenCalledWith('id', 'owner-a');
+  });
+
+  it('creates the missing owner profile on first explicit save without changing other fields', async () => {
+    mocks.read.mockResolvedValue({ data: null, error: null });
+    render(<ProfileResumeSettings userId="owner-a" />);
+    const editor = screen.getByLabelText('Profile resume text');
+    await vi.waitFor(() => expect(editor).toBeEnabled());
+    expect(mocks.upsert).not.toHaveBeenCalled();
+    fireEvent.change(editor, { target: { value: 'First resume' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile resume' }));
+    expect(await screen.findByText('Profile resume saved.')).toBeInTheDocument();
+    expect(mocks.upsert).toHaveBeenCalledWith(
+      { id: 'owner-a', resume_text: 'First resume', resume_text_updated_at: expect.any(String) },
+      { onConflict: 'id', defaultToNull: false },
+    );
   });
 
   //= openspec/changes/connect-profile-resume/specs/profile-resume/spec.md#requirement-explicit-local-import
@@ -45,7 +60,7 @@ describe('Profile resume settings', () => {
     fireEvent.change(screen.getByLabelText('Import text, Markdown or DOCX'), { target: { files: [file] } });
     await screen.findByText('Imported for review. Save to update your profile resume.');
     expect(screen.getByLabelText('Profile resume text')).toHaveValue('# Experience\nRust and Java');
-    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.upsert).not.toHaveBeenCalled();
   });
 
   it('preserves draft on save failure and rejects unsupported or oversized files', async () => {
