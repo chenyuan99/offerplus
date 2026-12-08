@@ -15,6 +15,7 @@ An Offer seeker powered by GPT.
 - [ATS Parsing](#ats-parsing)
 - [Data Vendors](#data-vendors)
 - [Project Structure](#project-structure)
+- [Agent skills](#agent-skills)
 - [Development](#development)
 - [License](#license)
 - [Reference](#reference)
@@ -68,6 +69,10 @@ offerplus/
 On the dashboard, record an employer's reapplication restriction with its source, start date, and earliest eligible date. Leave the eligible date blank until verified. Use **Edit** to update the same employer or **Clear** after confirming the restriction has ended. Multiple applications at that employer keep their original statuses.
 
 Agents should check eligibility immediately before every external submission. A blocked result, an uncertain employer identity, or an unavailable check requires human review. Reaching the eligible date only updates the displayed status. See the [MCP workflow](mcp/README.md#employer-cooldowns) and [Agent API](API_CONTRACT.md#employer-cooldowns-agent-api).
+
+## Agent skills
+
+Install or use the [public OfferPlus agent skills](skills/README.md) for resume matching and version tracking, application management, and Gmail status reconciliation. Configure your own authenticated connections; no personal data or credentials are bundled.
 
 ## Development
 

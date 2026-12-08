@@ -1,0 +1,23 @@
+name: Public agent skills
+
+on:
+  pull_request:
+    paths:
+      - 'skills/**'
+      - '.github/workflows/public-agent-skills.yml'
+  push:
+    branches: [develop, master]
+    paths:
+      - 'skills/**'
+      - '.github/workflows/public-agent-skills.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate public skill metadata and privacy rules
+        run: python3 skills/test_public_skills.py
