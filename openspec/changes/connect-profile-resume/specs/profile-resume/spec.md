@@ -8,6 +8,11 @@ The system SHALL allow an authenticated user to read and explicitly save their o
 - **THEN** the text is persisted to that user's profile with its update timestamp
 - **AND** a subsequent ResumeGPT session loads that text by default
 
+#### Scenario: Save a first resume without an existing profile
+- **WHEN** an authenticated user without a profile row explicitly saves a resume
+- **THEN** an owner-scoped profile row is created with the resume text
+- **AND** subsequent saves update only the canonical resume fields
+
 ### Requirement: Explicit local import
 The system SHALL allow plain text, Markdown and DOCX resume files to be imported locally into an editable profile draft without automatically saving or sending the file to an external service.
 

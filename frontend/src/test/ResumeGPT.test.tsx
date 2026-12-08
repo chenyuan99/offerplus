@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   profile: vi.fn(),
   from: vi.fn(),
   select: vi.fn(),
-  update: vi.fn(),
+  upsert: vi.fn(),
   single: vi.fn(),
   eq: vi.fn(),
   invoke: vi.fn(),
@@ -49,8 +49,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.user = { id: 'owner-a' };
   mocks.profile.mockResolvedValue({ data: null, error: null });
-  mocks.from.mockReturnValue({ select: mocks.select, update: mocks.update });
-  mocks.update.mockReturnValue({ eq: mocks.eq });
+  mocks.from.mockReturnValue({ select: mocks.select, upsert: mocks.upsert });
+  mocks.upsert.mockReturnValue({ select: () => ({ single: mocks.single }) });
   mocks.single.mockResolvedValue({ data: { id: 'owner-a' }, error: null });
   mocks.select.mockReturnValue({ eq: mocks.eq });
   mocks.eq.mockReturnValue({ maybeSingle: mocks.profile, select: () => ({ single: mocks.single }) });
@@ -166,10 +166,10 @@ describe('ResumeGPT workspace', () => {
     expect(screen.getByRole('link', { name: 'Manage profile resume' })).toHaveAttribute('href', '/profile#resume-settings');
     await screen.findByDisplayValue('Base resume');
     typeText('Resume text', 'New source resume');
-    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.upsert).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Save as profile resume' }));
     expect(await screen.findByText('Profile resume saved.')).toBeInTheDocument();
-    expect(mocks.update).toHaveBeenCalledWith({ resume_text: 'New source resume', resume_text_updated_at: expect.any(String) });
+    expect(mocks.upsert).toHaveBeenCalledWith({ id: 'owner-a', resume_text: 'New source resume', resume_text_updated_at: expect.any(String) }, { onConflict: 'id', defaultToNull: false });
     expect(mocks.eq).toHaveBeenLastCalledWith('id', 'owner-a');
     expect(mocks.from.mock.calls.every(([table]) => table === 'profiles')).toBe(true);
   });
