@@ -7,6 +7,18 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#861f41" />
+    <script>
+      //= openspec/changes/add-dark-mode/specs/theme-preferences/spec.md#requirement-system-preference-and-first-paint
+      //# The system SHALL resolve the stored theme or the operating system color scheme before the application first renders and react to system changes only in System mode.
+      (() => {
+        let preference;
+        try { preference = localStorage.getItem('offerplus.theme'); } catch { /* system fallback */ }
+        const useSystem = preference !== 'light' && preference !== 'dark';
+        const systemDark = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const systemTheme = systemDark ? 'dark' : 'light';
+        document.documentElement.dataset.theme = useSystem ? systemTheme : preference;
+      })();
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />

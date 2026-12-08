@@ -1,0 +1,100 @@
+/* Dark theme adapts existing Tailwind surface and text utilities at the app
+   boundary. Keep light styles unchanged and avoid inverting images or logos. */
+
+html[data-theme="light"] { color-scheme: light; }
+
+/*
+//= openspec/changes/add-dark-mode/specs/theme-preferences/spec.md#requirement-consistent-dark-appearance
+//# The system SHALL apply the resolved dark appearance to common navigation, page surfaces, cards, forms, typography, tables, alerts, and statuses while preserving readable foreground and background contrast.
+*/
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --op-page: #101722;
+  --op-surface: #192333;
+  --op-subtle: #202d3e;
+  --op-muted-surface: #2b3a4d;
+  --op-border: #3a4a60;
+  --op-control-border: #71829a;
+  --op-text: #eef2f7;
+  --op-secondary: #c4d0df;
+  --op-muted: #9caec3;
+  --op-accent: #efacc2;
+  --op-accent-hover: #ffc4d5;
+  background-color: var(--op-page);
+  color: var(--op-text);
+}
+
+html[data-theme="dark"] body { background-color: var(--op-page); color: var(--op-text); }
+html[data-theme="dark"] .bg-white { background-color: var(--op-surface); }
+html[data-theme="dark"] .bg-gray-50 { background-color: var(--op-subtle); }
+html[data-theme="dark"] .bg-gray-100 { background-color: var(--op-page); }
+html[data-theme="dark"] :is(.bg-gray-200, .bg-gray-300) { background-color: var(--op-muted-surface); }
+html[data-theme="dark"] :is(.text-gray-900, .text-gray-800) { color: var(--op-text); }
+html[data-theme="dark"] :is(.text-gray-700, .text-gray-600) { color: var(--op-secondary); }
+html[data-theme="dark"] :is(.text-gray-500, .text-gray-400) { color: var(--op-muted); }
+html[data-theme="dark"] .border-gray-200 { border-color: var(--op-border); }
+html[data-theme="dark"] .border-gray-300 { border-color: var(--op-control-border); }
+html[data-theme="dark"] :is(.divide-gray-100, .divide-gray-200) > :not(:last-child) { border-color: var(--op-border); }
+html[data-theme="dark"] .ring-black { --tw-ring-color: var(--op-border); }
+html[data-theme="dark"] :is(.ring-offset-2, [class~="focus:ring-offset-2"], [class~="focus-visible:ring-offset-2"]) { --tw-ring-offset-color: var(--op-surface); }
+
+html[data-theme="dark"] :is(input:not([type]), input[type="text"], input[type="email"], input[type="password"], input[type="url"], input[type="number"], input[type="tel"], input[type="date"], input[type="search"], textarea, select) {
+  background-color: var(--op-surface);
+  color: var(--op-text);
+  border-color: var(--op-control-border);
+}
+html[data-theme="dark"] :is(input, textarea)::placeholder { color: var(--op-muted); opacity: 1; }
+html[data-theme="dark"] :is(input, textarea, select):disabled { background-color: var(--op-subtle); color: var(--op-muted); }
+html[data-theme="dark"] [class~="disabled:bg-gray-100"]:disabled { background-color: var(--op-subtle); }
+html[data-theme="dark"] [class~="disabled:bg-gray-400"]:disabled { background-color: var(--op-muted-surface); }
+html[data-theme="dark"] [class~="disabled:text-gray-400"]:disabled { color: var(--op-muted); }
+html[data-theme="dark"] :is(input[type="checkbox"], input[type="radio"]) { accent-color: #b65375; }
+
+/* Brand fills and white text on primary buttons retain the original identity. */
+html[data-theme="dark"] [class~="text-[#861F41]"] { color: var(--op-accent); }
+html[data-theme="dark"] [class~="bg-[#861F41]/10"] { background-color: #402538; }
+html[data-theme="dark"] [class~="border-[#861F41]"] { border-color: #cc7896; }
+html[data-theme="dark"] [class~="focus:border-[#861F41]"]:focus { border-color: var(--op-accent); }
+html[data-theme="dark"] :is([class~="focus:ring-[#861F41]"]:focus, [class~="focus-visible:ring-[#861F41]"]:focus-visible) { --tw-ring-color: var(--op-accent); }
+html[data-theme="dark"] [class~="focus-visible:outline-[#861F41]"]:focus-visible { outline-color: var(--op-accent); }
+
+/* Semantic status surfaces use separate foregrounds and borders. */
+html[data-theme="dark"] :is(.bg-blue-50, .bg-blue-100, .bg-indigo-50, .bg-indigo-100) { background-color: #1b3454; }
+html[data-theme="dark"] :is(.text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900, .text-indigo-600, .text-indigo-700, .text-indigo-800) { color: #a3caff; }
+html[data-theme="dark"] :is(.border-blue-100, .border-blue-200, .border-indigo-200) { border-color: #426389; }
+html[data-theme="dark"] :is(.bg-green-50, .bg-green-100) { background-color: #17392f; }
+html[data-theme="dark"] :is(.text-green-600, .text-green-700, .text-green-800) { color: #a8e5bc; }
+html[data-theme="dark"] .border-green-200 { border-color: #426e56; }
+html[data-theme="dark"] :is(.bg-red-50, .bg-red-100) { background-color: #472832; }
+html[data-theme="dark"] :is(.text-red-600, .text-red-700, .text-red-800) { color: #ffc0c9; }
+html[data-theme="dark"] .border-red-200 { border-color: #9b5769; }
+html[data-theme="dark"] :is(.bg-yellow-50, .bg-yellow-100, .bg-amber-50) { background-color: #45371f; }
+html[data-theme="dark"] :is(.text-yellow-600, .text-yellow-700, .text-yellow-800, .text-amber-600, .text-amber-700, .text-amber-800) { color: #f8d78c; }
+html[data-theme="dark"] :is(.border-yellow-200, .border-amber-200) { border-color: #8f7442; }
+html[data-theme="dark"] :is(.bg-purple-50, .bg-purple-100) { background-color: #392c54; }
+html[data-theme="dark"] :is(.text-purple-600, .text-purple-700, .text-purple-800) { color: #d8bcff; }
+html[data-theme="dark"] .border-purple-200 { border-color: #765c9e; }
+html[data-theme="dark"] .text-cyan-600 { color: #9adff2; }
+html[data-theme="dark"] .bg-green-500 { background-color: #166534; }
+html[data-theme="dark"] .bg-yellow-500 { background-color: #78530b; }
+html[data-theme="dark"] .bg-red-500 { background-color: #b91c1c; }
+html[data-theme="dark"] .from-indigo-50 { --tw-gradient-from: #1c2a44; }
+html[data-theme="dark"] .to-blue-50 { --tw-gradient-to: #1b3454; }
+
+html[data-theme="dark"] :is([class~="hover:bg-gray-50"], [class~="hover:bg-gray-100"], [class~="hover:bg-gray-200"]):hover { background-color: var(--op-muted-surface); }
+html[data-theme="dark"] :is([class~="hover:text-gray-900"], [class~="hover:text-gray-600"]):hover { color: var(--op-text); }
+html[data-theme="dark"] [class~="hover:border-gray-300"]:hover { border-color: var(--op-control-border); }
+html[data-theme="dark"] :is([class~="hover:text-[#861F41]"], [class~="hover:text-[#621531]"]):hover { color: var(--op-accent-hover); }
+html[data-theme="dark"] [class~="hover:bg-[#861F41]/20"]:hover { background-color: #563047; }
+html[data-theme="dark"] .group:hover [class~="group-hover:text-[#861F41]"] { color: var(--op-accent-hover); }
+html[data-theme="dark"] .group:hover [class~="group-hover:bg-gray-200"] { background-color: var(--op-muted-surface); }
+html[data-theme="dark"] :is([class~="hover:bg-blue-50"], [class~="hover:bg-cyan-50"]):hover { background-color: #274665; }
+html[data-theme="dark"] :is([class~="hover:text-blue-800"], [class~="hover:text-indigo-700"], [class~="hover:text-indigo-800"]):hover { color: #c4e0ff; }
+html[data-theme="dark"] :is([class~="hover:text-red-600"], [class~="hover:text-red-700"], [class~="hover:text-red-800"]):hover { color: #ffd8df; }
+html[data-theme="dark"] [class~="hover:bg-red-50"]:hover { background-color: #613645; }
+html[data-theme="dark"] [class~="hover:bg-green-200"]:hover { background-color: #28533e; }
+html[data-theme="dark"] [class~="hover:text-amber-900"]:hover { color: #ffe9bb; }
+html[data-theme="dark"] [class~="hover:text-[#5865F2]"]:hover { color: #b4bdff; }
+html[data-theme="dark"] :is([class~="file:bg-blue-50"], [class~="file:bg-blue-100"])::file-selector-button { background-color: #1b3454; }
+html[data-theme="dark"] [class~="file:text-blue-700"]::file-selector-button { color: #a3caff; }
+html[data-theme="dark"] :is([class~="hover:file:bg-blue-100"], [class~="hover:file:bg-blue-200"]):hover::file-selector-button { background-color: #274665; }
