@@ -57,7 +57,11 @@ test('dark palette covers shared surfaces, controls and semantic statuses with r
 test('HTML resolves the stored theme before loading the application module', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   const { runInNewContext } = await import('node:vm');
-  const earlyScript = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+  const lowerHtml = html.toLowerCase();
+  const start = lowerHtml.indexOf('<script>');
+  const end = lowerHtml.indexOf('</script>', start);
+  assert.ok(start >= 0 && end > start);
+  const earlyScript = html.slice(start + '<script>'.length, end);
   assert.ok(earlyScript);
   assert.ok(html.indexOf(earlyScript) < html.indexOf('src="/src/main.tsx"'));
   for (const [saved, systemDark, expected] of [['dark', false, 'dark'], ['light', true, 'light'], ['system', true, 'dark'], [null, false, 'light'], ['invalid', true, 'dark']]) {
