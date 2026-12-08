@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ResumeVersions } from '../components/ResumeVersions';
 import { deleteResumeVersion, linkResumeVersion, loadSavedResumes, saveResumeVersion } from '../services/resumeVersions';
 
@@ -135,6 +135,28 @@ describe('resume versions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Update application link' }));
     await waitFor(() => expect(screen.getByText('Resume version linked to application.')).toBeInTheDocument());
   });
+  it('does not overwrite edits made while saving a snapshot', async () => {
+    setupLoad();
+    const onSelect = vi.fn();
+    const saved = { ...version, id: 'saved-2', name: 'Draft' };
+    let finishSave!: (result: { data: typeof saved; error: null }) => void;
+    const write = query(saved);
+    write.single.mockImplementation(() => new Promise(resolve => { finishSave = resolve; }));
+    from.mockReturnValueOnce(write);
+
+    const { rerender } = render(<ResumeVersions userId={user} resumeText={version.resume_text} selectedVersionId={null} onSelect={onSelect} />);
+    await screen.findByRole('option', { name: 'Backend' });
+    fireEvent.change(screen.getByLabelText('New version name'), { target: { value: 'Draft' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save current text' }));
+    await waitFor(() => expect(write.single).toHaveBeenCalled());
+    rerender(<ResumeVersions userId={user} resumeText="My newer draft" selectedVersionId={null} onSelect={onSelect} />);
+    await act(async () => { finishSave({ data: saved, error: null }); });
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.getByRole('option', { name: 'Draft' })).toBeInTheDocument();
+    expect(screen.getByText('Resume version saved.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Load a saved resume')).toHaveValue('');
+  });
+
   it('hides previously loaded versions immediately if the account changes', async () => {
     setupLoad();
     const onSelect = vi.fn();

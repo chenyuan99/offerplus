@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   deleteResumeVersion,
   linkResumeVersion,
@@ -38,6 +38,11 @@ function ResumeVersionsPanel({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const draft = useRef({ text: resumeText, versionId: selectedVersionId });
+
+  useLayoutEffect(() => {
+    draft.current = { text: resumeText, versionId: selectedVersionId };
+  }, [resumeText, selectedVersionId]);
 
   useEffect(() => {
     let active = true;
@@ -74,7 +79,9 @@ function ResumeVersionsPanel({
       const version = await saveResumeVersion(userId, name, resumeText);
       setData(previous => ({ ...previous, versions: [version, ...previous.versions] }));
       setName('');
-      onSelect(version.resume_text, version.id);
+      if (draft.current.text === resumeText && draft.current.versionId === selectedVersionId) {
+        onSelect(version.resume_text, version.id);
+      }
       setNotice('Resume version saved.');
     });
   }
@@ -88,7 +95,7 @@ function ResumeVersionsPanel({
         versions: previous.versions.filter(version => version.id !== versionId),
         links: previous.links.filter(link => link.resume_version_id !== versionId),
       }));
-      if (selectedVersionId === versionId) onSelect(resumeText, null);
+      if (draft.current.versionId === versionId) onSelect(draft.current.text, null);
       setNotice('Resume version deleted.');
     });
   }
