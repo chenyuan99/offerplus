@@ -76,6 +76,17 @@ Install or use the [public OfferPlus agent skills](skills/README.md) for resume 
 
 ## Development
 
+### Production container
+
+The standalone frontend image runs Nginx as a non-root user on container port 8080. To build and serve it locally:
+
+```sh
+docker build -t offerplus-frontend .
+docker run --rm -p 8080:8080 offerplus-frontend
+```
+
+Map host port 80 to container port 8080 if needed. Vercel and the local development Compose service are unchanged.
+
 ### Supabase Setup
 
 The project uses Supabase for backend services. Utility scripts are located in `supabase/scripts/`:
