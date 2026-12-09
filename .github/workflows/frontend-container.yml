@@ -1,0 +1,38 @@
+name: Frontend container
+
+on:
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - 'frontend/nginx.conf'
+      - '.github/workflows/frontend-container.yml'
+  push:
+    branches: [develop, master]
+    paths:
+      - 'Dockerfile'
+      - 'frontend/nginx.conf'
+      - '.github/workflows/frontend-container.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and verify non-root web server
+        run: |
+          set -euo pipefail
+          docker build -t offerplus-frontend .
+          container=$(docker run -d -p 127.0.0.1::8080 offerplus-frontend)
+          trap 'docker logs "$container" || true; docker rm -f "$container" >/dev/null' EXIT
+          test "$(docker inspect --format '{{.Config.User}}' "$container")" = 101
+          test "$(docker exec "$container" id -u)" = 101
+          port=$(docker port "$container" 8080/tcp | sed 's/.*://')
+          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 \
+            "http://127.0.0.1:$port/" -o /tmp/offerplus-index.html
+          curl --fail --silent --show-error "http://127.0.0.1:$port/jobgpt" -o /tmp/offerplus-route.html
+          grep -q '<html' /tmp/offerplus-index.html
+          cmp /tmp/offerplus-index.html /tmp/offerplus-route.html
