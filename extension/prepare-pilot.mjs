@@ -1,10 +1,11 @@
 // Run on a freshly unpacked, tested OfferPlus preview. Keep the public key across updates.
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const source = resolve(process.argv[2] || '.output/chrome-mv3')
-const destination = resolve(process.argv[3] || '.output/pilot')
+const source = fileURLToPath(new URL('./.output/tested', import.meta.url))
+const destination = fileURLToPath(new URL('./.output/pilot', import.meta.url))
 const api = new URL(process.env.OFFERPLUS_API_ORIGIN || 'https://preview.invalid')
 if (api.href !== api.origin + '/' || api.protocol !== 'https:' || api.hostname.endsWith('.invalid') ||
     api.hostname.includes('*')) throw new Error('Set OFFERPLUS_API_ORIGIN to the HTTPS project origin')

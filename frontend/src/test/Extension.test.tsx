@@ -1,12 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { Dashboard } from '../pages/Dashboard'
-import { registeredCallback, SavedJobs } from '../pages/Extension'
+import { ConnectExtension, registeredCallback, SavedJobs } from '../pages/Extension'
 
+const auth = vi.hoisted(() => ({ onAuthStateChange: vi.fn(), getSession: vi.fn() }))
 const { order, revoke } = vi.hoisted(() => ({ order: vi.fn(), revoke: vi.fn() }))
 vi.mock('../lib/supabase', () => ({
-  supabase: { from: () => ({ select: () => ({ order }) }), rpc: revoke },
+  supabase: { auth, from: () => ({ select: () => ({ order }) }), rpc: revoke },
 }))
 vi.mock('../components/CooldownTracker', () => ({ CooldownTracker: () => null }))
 
@@ -71,4 +72,49 @@ test('only an exact configured HTTPS Chrome callback can receive a grant or canc
   expect(registeredCallback(approved, '')).toBeUndefined()
   expect(registeredCallback(approved + '?next=other', approved)).toBeUndefined()
   expect(registeredCallback('https://unrelated.test/', 'https://unrelated.test/')).toBeUndefined()
+})
+
+const callback = 'https://' + 'b'.repeat(32) + '.chromiumapp.org/offerplus'
+const challenge = 'c'.repeat(43)
+const state = 'a'.repeat(64)
+function consent(registered: string) {
+  vi.stubEnv('NEXT_PUBLIC_CHROME_REDIRECTS', registered)
+  const replace = vi.fn()
+  const search = '?' + new URLSearchParams({ state, challenge, redirect_uri: callback })
+  vi.stubGlobal('location', { search, replace })
+  auth.onAuthStateChange.mockReturnValue({ data: { subscription: { unsubscribe: vi.fn() } } })
+  render(<ConnectExtension />)
+  return replace
+}
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+  vi.clearAllMocks()
+})
+
+test.each([['', /disabled/], [callback.replace('bbbb', 'aaaa'), /not registered/]])(
+  'unavailable Chrome installation never redirects or requests consent (%s)',
+  (configured, message) => {
+    const replace = consent(String(configured))
+    expect(screen.getByRole('alert').textContent).toMatch(message)
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(replace).not.toHaveBeenCalled()
+  },
+)
+
+test('sign-in in another tab resumes consent and sends only an approved code and state to Chrome', async () => {
+  const replace = consent(callback)
+  const update = auth.onAuthStateChange.mock.calls[0][0]
+  act(() => update('INITIAL_SESSION', null))
+  expect(screen.getByRole('link').getAttribute('href')).toBe('/login')
+  const session = { user: { id: 'one', email: 'one@example.test' }, access_token: 'fixture' }
+  auth.getSession.mockResolvedValue({ data: { session } })
+  const code = 'f'.repeat(64)
+  const request = vi.fn().mockResolvedValue(Response.json({ code }))
+  vi.stubGlobal('fetch', request)
+  act(() => update('SIGNED_IN', session))
+  expect(request).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Allow access' }))
+  await waitFor(() => expect(replace).toHaveBeenCalledWith(callback + '?state=' + state + '&code=' + code))
+  expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ redirect_uri: callback, challenge })
 })

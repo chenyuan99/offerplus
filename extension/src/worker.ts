@@ -58,7 +58,8 @@ async function connect() {
   if (!result) throw new Error('Connection cancelled.')
   const code = validateCallback(result, redirect_uri, state)
   const session = await request('/auth/extension/exchange', { code, verifier, redirect_uri })
-  if (!/^ext_[a-f0-9]{64}$/.test(session?.access) || !(Date.parse(session.expires_at) > Date.now()))
+  const expires = Date.parse(session?.expires_at)
+  if (!/^ext_[a-f0-9]{64}$/.test(session?.access) || !Number.isFinite(expires) || expires <= Date.now())
     throw new Error('OfferPlus did not return a valid session. Try connecting again.')
   await store().set({ session: { access: session.access, expires_at: session.expires_at } })
 }

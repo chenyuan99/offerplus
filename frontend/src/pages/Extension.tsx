@@ -25,14 +25,16 @@ export function ConnectExtension() {
     return () => subscription.unsubscribe()
   }, [])
   const params = new URLSearchParams(location.search)
-  const redirect_uri = registeredCallback(
-    params.get('redirect_uri'),
-    import.meta.env.NEXT_PUBLIC_CHROME_REDIRECTS ?? '',
-  )
+  const configured = import.meta.env.NEXT_PUBLIC_CHROME_REDIRECTS ?? ''
+  const redirect_uri = registeredCallback(params.get('redirect_uri'), configured)
   const state = params.get('state') ?? ''
   const challenge = params.get('challenge') ?? ''
-  if (!redirect_uri || !/^[a-f0-9]{64}$/.test(state) || !/^[\w-]{43}$/.test(challenge))
-    return <p>Invalid extension request.</p>
+  if (!/^[a-f0-9]{64}$/.test(state) || !/^[\w-]{43}$/.test(challenge))
+    return <p role="alert">Close this window and start a new connection from the OfferPlus extension.</p>
+  if (!configured.trim())
+    return <p role="alert">Chrome sign-in is disabled on this site. You can still review job details locally.</p>
+  if (!redirect_uri)
+    return <p role="alert">This installation is not registered. Close this window and use the connected OfferPlus build.</p>
   if (user === undefined) return <p>Checking account…</p>
   if (!user)
     return (
@@ -66,6 +68,7 @@ export function ConnectExtension() {
       )
       if (!response.ok) throw new Error('Extension authorization failed')
       const { code } = await response.json()
+      if (typeof code !== 'string' || !/^[a-f0-9]{64}$/.test(code)) throw new Error('Invalid authorization code')
       finish('code', code)
     } catch {
       setError('Unable to connect. Verify the registered extension or try signing in again.')

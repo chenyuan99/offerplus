@@ -131,7 +131,7 @@ test('connected build binds consent to the PKCE exchange and stores only a valid
   const worker = setup()
   const expires_at = new Date(Date.now() + 3600000).toISOString()
   const access = 'ext_' + 'b'.repeat(64)
-  let stored, challenge, approved = false
+  let stored, challenge, response = {}
   chrome.storage.session.set = async (value) => { stored = value }
   chrome.identity = {
     getRedirectURL: (path) => {
@@ -156,11 +156,16 @@ test('connected build binds consent to the PKCE exchange and stores only a valid
     assert.equal(redirect_uri, redirect)
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
     assert.equal(Buffer.from(digest).toString('base64url'), challenge)
-    return Response.json(approved ? { access, expires_at, extra: 'ignored' } : {})
+    return Response.json(response)
   }
   assert.match((await worker.send({type: 'connect'})).error, /valid session/)
   assert.equal(stored, undefined)
-  approved = true
+  for (const expiry of ['invalid', new Date(0).toISOString()]) {
+    response = { access, expires_at: expiry }
+    assert.match((await worker.send({type: 'connect'})).error, /valid session/)
+    assert.equal(stored, undefined)
+  }
+  response = { access, expires_at, extra: 'ignored' }
   assert.equal((await worker.send({type: 'connect'})).error, undefined)
   assert.deepEqual(stored, {session: {access, expires_at}})
 })

@@ -21,10 +21,10 @@ Load `.output/chrome-mv3` as an unpacked extension. The popup identifies offline
 
 1. Test migrations on a representative database before merging to develop. The extension migration requires the existing application events, employer cooldowns and H-1B tables. Run `supabase/functions/agent-api/integration/run.sh` from the repo root with Docker and Deno available.
 2. Deploy the Agent API and web changes together. The Edge Function authenticates the web session against Supabase Auth, exchanges a single-use PKCE code and verifies short-lived hashed grants on extension operations. Existing API keys remain separate. Verify the gateway accepts opaque bearer credentials and the function rejects unauthenticated calls.
-3. Unpack a tested preview and run the following from `extension/`. Use the Supabase project that serves the web app. The default website is `https://www.offerplus.io`. For a different site, build the preview with `OFFERPLUS_WEB_ORIGIN` first.
+3. Unpack a tested preview into `extension/.output/tested` so its manifest is at `.output/tested/manifest.json`. Run the following from `extension/`. Use the Supabase project that serves the web app. The default website is `https://www.offerplus.io`. For a different site, build the preview with `OFFERPLUS_WEB_ORIGIN` first.
 
    ```sh
-   OFFERPLUS_API_ORIGIN=https://PROJECT_REF.supabase.co node prepare-pilot.mjs /path/to/unpacked-preview .output/pilot
+   OFFERPLUS_API_ORIGIN=https://PROJECT_REF.supabase.co node prepare-pilot.mjs
    ```
 
 4. Set `NEXT_PUBLIC_CHROME_REDIRECTS` in the web deployment and `CHROME_REDIRECTS` on the Agent API to the exact callback printed by the command. Preserve any other approved entries using a comma-separated list. Rebuild the web app and verify the function picked up its configuration. Load `.output/pilot` unpacked and confirm Chrome's ID matches the callback. Reuse the same output directory for updates to preserve its public key and ID. Treat this as a private pilot. Use the assigned store ID for distribution. Never include Supabase credentials in the extension.
