@@ -38,6 +38,28 @@ try {
   const result = await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'capture' }))
   assert.equal(result.value?.listing.title, 'Engineer', JSON.stringify(result))
   assert.equal(result.value?.listing.company, 'Example')
+  // Run the packaged script on a synthetic split view, without adding LinkedIn host permissions.
+  const capture = readFileSync(dir + '/capture.js', 'utf8')
+  const results = 'https://www.linkedin.com/jobs/search-results/?currentJobId='
+  await job.route('https://www.linkedin.com/**', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<title>Engineer (Full Stack) | Example | LinkedIn</title><h1>Backend jobs</h1>',
+    }),
+  )
+  await job.goto(results + '123')
+  const first = await job.evaluate(capture)
+  assert.equal(first.title, 'Engineer (Full Stack)')
+  assert.equal(first.company, 'Example')
+  await job.evaluate((url) => history.pushState({}, '', url), results + '456')
+  const loading = await job.evaluate(capture)
+  assert.equal(loading.title, '')
+  assert.equal(loading.company, '')
+  await job.evaluate(() => { document.title = 'Designer | Another employer | LinkedIn' })
+  const second = await job.evaluate(capture)
+  assert.equal(second.title, 'Designer')
+  assert.equal(second.company, 'Another employer')
+  assert.equal(second.link, 'https://www.linkedin.com/jobs/view/456')
   assert.deepEqual(errors, [])
 } finally {
   await context.close()
