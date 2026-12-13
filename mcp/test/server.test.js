@@ -130,3 +130,17 @@ test('resume matching reports a missing stored resume without revealing upstream
   assert.equal(failed.isError, true);
   assert.doesNotMatch(failed.content[0].text, /secret upstream/);
 });
+
+//= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-external-access
+//# Referral data SHALL stay out of extension, MCP, AI and automatic messaging flows.
+test('referral tools are unavailable and resume analysis does not load referral records', async t => {
+  const { client, calls } = await fixture(t);
+  const names = (await client.listTools()).tools.map(tool => tool.name);
+  assert.ok(names.every(name => !/referral|referrer/.test(name)));
+  const response = await client.callTool({ name: 'list_referral_contacts', arguments: {} });
+  assert.equal(response.isError, true);
+  assert.equal(calls.length, 0);
+  const analysis = await client.callTool({ name: 'analyze_resume', arguments: { job_description: 'Engineer' } });
+  assert.equal(analysis.isError, false);
+  assert.deepEqual(calls.filter(([method]) => method === 'from'), [['from', 'profiles']]);
+});

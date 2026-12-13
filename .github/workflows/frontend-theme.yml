@@ -38,4 +38,13 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://auth.example.test
           NEXT_PUBLIC_SUPABASE_ANON_KEY: test-anon-key
       - run: ./node_modules/.bin/playwright install --with-deps chromium
-      - run: node --test --test-concurrency=1 scripts/*.test.mjs
+      - name: Run browser checks and inspect release output with a synthetic marker
+        run: |
+          export REFERRAL_TEST_MARKER="$(node -p 'crypto.randomUUID()')"
+          export REFERRAL_REFERENCE_FILE="$RUNNER_TEMP/synthetic-reference"
+          printf '%s\n' "$REFERRAL_TEST_MARKER" > "$REFERRAL_REFERENCE_FILE"
+          result=0
+          node --test --test-concurrency=1 scripts/*.test.mjs > "$RUNNER_TEMP/browser.log" 2>&1 || result=$?
+          python3 -I ../scripts/privacy/guard.py --artifacts dist "$RUNNER_TEMP/browser.log"
+          cat "$RUNNER_TEMP/browser.log"
+          exit "$result"
