@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 
-const dir = process.argv.includes('--packaged') ? resolve('.output/tested') : resolve('.output/chrome-mv3')
+const unpacked = process.argv.includes('--packaged') ? '.output/tested' : '.output/chrome-mv3'
+const dir = resolve(process.env.PILOT_DIRECTORY || unpacked)
 const manifest = JSON.parse(readFileSync(dir + '/manifest.json', 'utf8'))
 assert.equal(manifest.manifest_version, 3)
 assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'identity', 'scripting', 'storage'])
@@ -19,25 +20,35 @@ const context = await chromium.launchPersistentContext('', {
 try {
   const worker =
     context.serviceWorkers()[0] || (await context.waitForEvent('serviceworker', { timeout: 15000 }))
+  if (process.env.PILOT_CALLBACK) {
+    const actual = await worker.evaluate(() => chrome.identity.getRedirectURL('offerplus'))
+    assert.equal(actual, process.env.PILOT_CALLBACK)
+  }
   const popup = await context.newPage()
   const url = new URL(worker.url()).origin
   const base = url === 'null' ? 'chrome-extension://' + new URL(worker.url()).hostname : url
   const errors = []
   popup.on('pageerror', (e) => errors.push(e.message))
   await popup.goto(base + '/popup.html')
-  await popup.getByRole('link', { name: /Saved jobs/ }).waitFor({ timeout: 8000 })
+  const offline = manifest.host_permissions[0] === 'https://preview.invalid/*'
+  await popup.getByText(offline ? /Offline preview/ : /Saved jobs/).waitFor({ timeout: 8000 })
   const job = await context.newPage()
-  await job.route('https://preview.invalid/**', (r) =>
+  const fixture = manifest.host_permissions[0].slice(0, -1)
+  assert.ok(['https://preview.invalid/', 'https://pilot.test/'].includes(fixture))
+  await job.route(fixture + '**', (r) =>
     r.fulfill({
       contentType: 'text/html',
       body: '<script type="application/ld+json">{"@type":"JobPosting","title":"Engineer","hiringOrganization":{"name":"Example"}}</script>',
     }),
   )
-  await job.goto('https://preview.invalid/jobs/1')
+  await job.goto(fixture + 'jobs/1')
   // The fixture uses only the preview API origin already granted to the tested manifest.
   const result = await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'capture' }))
   assert.equal(result.value?.listing.title, 'Engineer', JSON.stringify(result))
   assert.equal(result.value?.listing.company, 'Example')
+  await popup.reload()
+  await popup.getByRole('heading', { name: 'Review this job' }).waitFor({ timeout: 8000 })
+  assert.equal(await popup.getByRole('button', { name: 'Connect OfferPlus' }).count(), offline ? 0 : 1)
   // Run the packaged script on a synthetic split view, without adding LinkedIn host permissions.
   const capture = readFileSync(dir + '/capture.js', 'utf8')
   const results = 'https://www.linkedin.com/jobs/search-results/?currentJobId='

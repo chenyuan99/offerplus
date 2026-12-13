@@ -1,5 +1,13 @@
 declare const __WEB__: string
 export const web = typeof __WEB__ === 'string' ? __WEB__ : 'https://www.offerplus.io'
+export function apiOrigin() {
+  const permission = chrome.runtime.getManifest().host_permissions?.[0]
+  if (!permission?.endsWith('/*')) return
+  const url = new URL(permission)
+  if (url.protocol !== 'https:' || url.hostname.endsWith('.invalid') || url.hostname.includes('*')) return
+  if (permission === url.origin + '/*') return url.origin
+}
+
 export type Job = { title: string; company: string; link: string; platform: string }
 export type Listing = Job & { externalId: string; sponsorship: string }
 export type Snapshot = { listing: Listing; key: string; connected: boolean }
