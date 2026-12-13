@@ -29,12 +29,14 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: python -m pip install --only-binary :all: --require-hashes -r .github/requirements/tracker.txt
+        run: "python -m pip install --only-binary=:all: --require-hashes -r .github/requirements/tracker.txt"
 
       - name: Run tracker
         run: python3 .github/update_application_status.py --days 180
 
       - name: Commit updated status
+        # The tracker includes message subjects, senders and identifiers.
+        if: github.event.repository.private == true
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

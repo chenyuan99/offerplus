@@ -23,6 +23,8 @@ export function Dashboard() {
 
   useEffect(() => {
     void fetchApplications();
+    window.addEventListener('focus', fetchApplications);
+    return () => window.removeEventListener('focus', fetchApplications);
   }, []);
 
   const fetchApplications = async () => {
@@ -174,7 +176,10 @@ export function Dashboard() {
             </div>
           </div>
 
-          <div className="flex gap-3 w-full sm:w-auto">
+          <div className="flex flex-wrap gap-3 w-full sm:w-auto">
+            <button className="text-sm text-[#861F41] font-semibold" onClick={() => navigate('/saved-jobs')}>
+              Saved jobs
+            </button>
             <button
               onClick={() => setShowStats(!showStats)}
               className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"

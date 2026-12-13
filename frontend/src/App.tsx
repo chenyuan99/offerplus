@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
+import { ConnectExtension, SavedJobs } from './pages/Extension';
 import { Dashboard } from './pages/Dashboard';
 import Login from './pages/auth/Login';
 import RegisterPage from './pages/RegisterPage';
@@ -112,6 +113,8 @@ function AppContent() {
               <Route path="/Rice" element={<Rice />} />
             <Route path="/hardware" element={<Hardware />} />
 
+            <Route path="/extension/connect" element={<ConnectExtension />} />
+            <Route path="/saved-jobs" element={<ProtectedRoute><SavedJobs /></ProtectedRoute>} />
             {/* Protected routes */}
             <Route
               path="/dashboard"

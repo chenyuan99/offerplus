@@ -1,0 +1,4 @@
+.wxt/
+.output/
+.env*
+node_modules/

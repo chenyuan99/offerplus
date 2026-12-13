@@ -1,0 +1,27 @@
+{
+  "name": "offerplus-chrome",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "wxt build -b chrome",
+    "zip": "wxt zip -b chrome",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "smoke": "node tests/smoke.mjs"
+  },
+  "dependencies": {
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  },
+  "devDependencies": {
+    "wxt": "0.20.11",
+    "typescript": "5.9.3",
+    "chrome-types": "0.1.425",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "@types/node": "22.15.30",
+    "happy-dom": "21.0.4",
+    "playwright": "1.59.1"
+  }
+}
