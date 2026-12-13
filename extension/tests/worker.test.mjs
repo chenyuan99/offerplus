@@ -186,3 +186,13 @@ test('denied consent never calls the API or changes an existing session', async 
   assert.equal(exchanged, false)
   assert.deepEqual(await chrome.storage.session.get('session'), before)
 })
+
+//= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-external-access
+//# Referral data SHALL stay out of extension, MCP, AI and automatic messaging flows.
+test('even the trusted popup cannot request private referrals', () => {
+  const worker = setup()
+  for (const type of ['referrals', 'list_referral_contacts', 'referral_count']) {
+    assert.equal(worker.reject({ type, company: 'Example Robotics' }, popup), false)
+  }
+  assert.equal(worker.calls, 0)
+})

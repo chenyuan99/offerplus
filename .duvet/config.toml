@@ -297,3 +297,36 @@ type = "test"
 [[source]]
 pattern = "frontend/scripts/registration.test.mjs"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "scripts/privacy/guard.py"
+comment-style = { meta = "#=", content = "##" }
+
+[[source]]
+pattern = "scripts/privacy/test_guard.py"
+type = "test"
+comment-style = { meta = "#=", content = "##" }
+
+[[source]]
+pattern = "supabase/tests/referrals/schema.sql"
+comment-style = { meta = "--=", content = "--#" }
+
+[[source]]
+pattern = "supabase/tests/referrals/isolation.sql"
+type = "test"
+comment-style = { meta = "--=", content = "--#" }
+
+[[source]]
+pattern = "frontend/src/referrals/importSession.ts"
+
+[[source]]
+pattern = "frontend/src/test/ReferralPrivacy.test.ts"
+type = "test"
+
+[[source]]
+pattern = "frontend/scripts/referral-privacy.test.mjs"
+type = "test"

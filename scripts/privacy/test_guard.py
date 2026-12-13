@@ -1,0 +1,184 @@
+"""Disposable repositories only. No credential, network, or private reference needed."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from urllib.parse import quote
+from uuid import uuid4
+
+GUARD = Path(__file__).resolve().with_name('guard.py')
+
+
+class PublicationTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.work = self.root / 'work'
+        self.work.mkdir()
+        self.remote = self.root / 'receiver.git'
+        self.synthetic_marker = 'Résumé ' + uuid4().hex
+        self.reference = self.root / 'reference'
+        self.reference.write_text(self.synthetic_marker + '\n')
+        self.env = dict(PATH=os.environ['PATH'], HOME=str(self.root),
+                        GIT_CONFIG_NOSYSTEM='1', GIT_ALLOW_PROTOCOL='file',
+                        REFERRAL_REFERENCE_FILE=str(self.reference))
+        self.git('init', '-q', '-b', 'main')
+        self.git('config', 'user.email', 'test@example.invalid')
+        self.git('config', 'user.name', 'Test')
+        self.git('init', '-q', '--bare', str(self.remote))
+        self.git('remote', 'add', 'local', str(self.remote))
+        self.commit('clean')
+        self.git('push', '-q', 'local', 'main')
+        self.base = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('config', 'core.hooksPath', str(GUARD.parent))
+
+    def run_cmd(self, *args):
+        return subprocess.run(args, cwd=self.work, env=self.env, capture_output=True, text=True)
+
+    def git(self, *args):
+        result = self.run_cmd('git', *args)
+        result.check_returncode()
+        return result
+
+    def commit(self, text, message='fixture'):
+        (self.work / 'sample.txt').write_text(text)
+        self.git('add', 'sample.txt')
+        self.git('commit', '-qm', message)
+
+    def check_guard(self, *args, blocked=True):
+        result = self.run_cmd(sys.executable, '-I', GUARD, *args)
+        self.assertEqual(result.returncode, int(blocked))
+        output = result.stdout + result.stderr
+        self.assertIn('blocked' if blocked else 'passed', output)
+        self.assertNotIn(self.synthetic_marker.split()[-1], output)
+        self.assertNotIn(str(self.root), output)
+
+    #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-clean-checkout
+    ## The public build SHALL use only synthetic referral fixtures and require no private checkout or credentials.
+    def test_clean_public_build_input(self):
+        del self.env['REFERRAL_REFERENCE_FILE']
+        self.commit('invented@example.invalid')
+        self.check_guard('--public-range', self.base, self.git('rev-parse', 'HEAD').stdout.strip(), blocked=False)
+        self.assertFalse(self.git('status', '--porcelain').stdout)
+
+    #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-staged-files
+    ## The publication guard SHALL reject staged referral exports and private markers without printing their contents.
+    def test_force_added_export_renamed_file_and_comment(self):
+        (self.work / '.gitignore').write_text('*.md\n')
+        for name, value in [('referrals.md', 'ignored'), ('renamed.json', self.synthetic_marker),
+                            ('seed.sql', self.synthetic_marker), ('code.py', '# ' + self.synthetic_marker)]:
+            with self.subTest(name=name):
+                (self.work / name).write_text(value)
+                self.git('add', '-f', name)
+                self.check_guard('--staged')
+                self.git('reset', '-q')
+        self.git('add', '.gitignore')
+        self.check_guard('--staged', blocked=False)
+
+    def assert_blocked_push(self, ref):
+        before = self.git('ls-remote', 'local').stdout
+        result = self.run_cmd('git', 'push', 'local', ref)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Referral privacy blocked: private-match', result.stderr)
+        self.assertEqual(self.git('ls-remote', 'local').stdout, before)
+        tip = self.git('rev-parse', ref).stdout.strip()
+        self.assertNotEqual(self.run_cmd('git', '--git-dir', self.remote, 'cat-file', '-e', tip).returncode, 0)
+
+    #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-outgoing-history
+    ## The publication guard SHALL check every outgoing commit, path, blob and annotated tag before transfer.
+    def test_add_then_delete(self):
+        self.commit(self.synthetic_marker)
+        self.commit('clean')
+        self.assertFalse(self.git('diff', self.base, 'HEAD').stdout)
+        self.assert_blocked_push('main')
+
+    def test_message_and_annotated_tag(self):
+        self.git('tag', '-a', 'release', '-m', self.synthetic_marker)
+        self.assert_blocked_push('release')
+        self.commit('clean change', self.synthetic_marker)
+        self.assert_blocked_push('main')
+
+    def test_filename_only(self):
+        self.git('mv', 'sample.txt', self.synthetic_marker)
+        self.git('commit', '-qm', 'rename')
+        self.assert_blocked_push('main')
+
+    def test_new_branch_includes_intermediate_commits(self):
+        self.env['REFERRAL_REVIEWED_BASE'] = self.base
+        self.git('switch', '-qc', 'topic')
+        self.commit(self.synthetic_marker)
+        self.commit('clean')
+        self.assert_blocked_push('topic')
+
+    def test_public_check_blocks_export_and_deleted_canary(self):
+        del self.env['REFERRAL_REFERENCE_FILE']
+        self.commit('-'.join(('referral', 'canary', uuid4().hex)))
+        self.commit('clean')
+        self.check_guard('--public-range', self.base, self.git('rev-parse', 'HEAD').stdout.strip())
+        clean = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.git('mv', 'sample.txt', 'referral-export.csv')
+        self.git('commit', '-qm', 'rename')
+        self.check_guard('--public-range', clean, self.git('rev-parse', 'HEAD').stdout.strip())
+
+    def test_public_check_rejects_labelled_contact_in_unrelated_file(self):
+        del self.env['REFERRAL_REFERENCE_FILE']
+        self.commit('Referral email: ' + uuid4().hex + '@example.invalid')
+        self.check_guard('--public-range', self.base, self.git('rev-parse', 'HEAD').stdout.strip())
+
+    def test_clean_push(self):
+        self.commit('permitted')
+        self.git('push', '-q', 'local', 'main')
+
+    #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-private-matching
+    ## The private check SHALL compare normalized and URL-encoded values against an external reference set and reject missing or invalid inputs.
+    def test_encoded_match_and_untrusted_references(self):
+        self.commit(quote(self.synthetic_marker.upper()))
+        self.check_guard('--history')
+        (self.work / 'sample.txt').write_text(quote(self.synthetic_marker).replace('%20', '+'))
+        self.git('add', 'sample.txt')
+        self.check_guard('--staged')
+        self.reference.write_text('')
+        self.check_guard('--staged')
+        self.env['REFERRAL_REFERENCE_FILE'] = 'sample.txt'
+        self.check_guard('--staged')
+        del self.env['REFERRAL_REFERENCE_FILE']
+        self.check_guard('--staged')
+
+    #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-repository-audit
+    ## The audit SHALL inspect reachable history across local refs and report incomplete coverage as a failure.
+    def test_hidden_branch_and_shallow_clone(self):
+        self.check_guard('--history', blocked=False)
+        self.git('switch', '-qc', 'other')
+        self.commit(self.synthetic_marker)
+        self.git('switch', '-q', 'main')
+        self.check_guard('--history')
+        self.git('clone', '--depth=1', '-b', 'main', self.remote.as_uri(), str(self.root/'shallow'))
+        self.work = self.root / 'shallow'
+        self.check_guard('--history')
+
+    #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-artifacts
+    ## The artifact check SHALL flag private markers in exported build output and diagnostics and reject unreadable targets.
+    def test_artifacts_and_scan_failures(self):
+        out = self.root / 'artifacts'
+        self.check_guard('--artifacts')
+        self.env['REFERRAL_ARTIFACT_DIR'] = str(self.work)
+        self.check_guard('--artifacts')
+        self.env['REFERRAL_ARTIFACT_DIR'] = str(out)
+        self.check_guard('--artifacts')
+        out.mkdir()
+        self.check_guard('--artifacts')
+        for name in ['bundle.js', 'app.js.map', 'build.log', 'trace.json', 'page.html', 'review.txt']:
+            target = out / name
+            target.write_text(self.synthetic_marker)
+            self.check_guard('--artifacts')
+            target.write_text('clean')
+        self.check_guard('--artifacts', blocked=False)
+        link = out / 'redirect'
+        link.symlink_to(self.work)
+        self.check_guard('--artifacts')
+        link.unlink()
+        (out / 'archive').write_bytes(b'\0')
+        self.check_guard('--artifacts')

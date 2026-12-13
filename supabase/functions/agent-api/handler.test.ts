@@ -307,3 +307,12 @@ Deno.test('resume analysis sanitizes stored resume lookup failures', async () =>
     assert.deepEqual(await response.json(), { error: 'Could not read your stored resume' })
   }
 })
+
+//= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-external-access
+//# Referral data SHALL stay out of extension, MCP, AI and automatic messaging flows.
+Deno.test('authenticated agent requests cannot discover private referrals or counts', async () => {
+  const { call } = await setup()
+  for (const path of ['/referrals', '/referral-contacts', '/referral-requests', '/referrals/count']) {
+    assert.equal((await call('GET', path)).status, 404)
+  }
+})
