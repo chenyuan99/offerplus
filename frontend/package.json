@@ -37,7 +37,7 @@
     "react-router-dom": "^7.18.2",
     "react-toastify": "^11.0.5",
     "redis": "^6.4.0",
-    "sql.js": "^1.10.2"
+    "sql.js": "^1.17.0"
   },
   "devDependencies": {
     "@chromatic-com/storybook": "^5.1.2",
@@ -55,7 +55,7 @@
     "@types/node": "^26.2.0",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
-    "@types/sql.js": "^1.4.9",
+    "@types/sql.js": "^1.16.1",
     "@vitejs/plugin-react": "^6.0.3",
     "@vitest/browser": "^5.1.2",
     "@vitest/browser-playwright": "^5.1.0",
