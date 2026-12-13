@@ -248,10 +248,13 @@ Deno.test({
       const bob = await grant(bobWeb)
       const job = {link:'https://jobs.lever.co/acme/789', platform:'Lever', company:'Acme', title:'Dev'}
       const save = () => call(alice,'/saved-jobs',job)
-      const [one,two] = await Promise.all([save(),save()])
-      assert.equal(one.status,200)
-      assert.ok(one.data.id)
-      assert.equal(one.data.id,two.data.id)
+      const saves = await Promise.all(Array.from({ length: 8 }, save))
+      const [one] = saves
+      for (const saved of saves) {
+        assert.equal(saved.status, 200)
+        assert.ok(saved.data.id)
+        assert.equal(saved.data.id, one.data.id)
+      }
       assert.deepEqual((await call(bob,'/saved-jobs')).data,[])
       assert.equal((await call(alice,'/jobs/check',job)).data.history.saved_id,one.data.id)
       const path = '/saved-jobs/'+one.data.id+'/apply'
@@ -259,6 +262,7 @@ Deno.test({
       assert.equal((await call(bob,path,body)).status,404)
       const [first,retry] = await Promise.all([call(alice,path,body),call(alice,path,body)])
       assert.equal(first.status,200)
+      assert.equal(retry.status,200)
       assert.ok(first.data.id)
       assert.equal(first.data.id,retry.data.id)
       const history = await events(first.data.id)

@@ -33,9 +33,11 @@ CREATE TABLE IF NOT EXISTS public.saved_jobs (
   identity_key text NOT NULL,
   application_id bigint REFERENCES public.applications(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (user_id, identity_key),
-  UNIQUE (user_id, job_url)
+  -- This is the sole conflict target for concurrent saves, including identical URLs.
+  UNIQUE (user_id, identity_key)
 );
+-- Remove the redundant URL constraint on databases that ran the earlier preview.
+ALTER TABLE public.saved_jobs DROP CONSTRAINT IF EXISTS saved_jobs_user_id_job_url_key;
 ALTER TABLE public.saved_jobs ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.saved_jobs FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.saved_jobs TO authenticated;
