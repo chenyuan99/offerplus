@@ -18,6 +18,7 @@ struct OffersPlusApp: App {
                         .environmentObject(authState)
                 }
             }
+            .onOpenURL { url in Task { await authState.openEmailLink(url) } }
             .task { await authState.initialize() }
         }
     }

@@ -1,0 +1,32 @@
+name: iOS tracker
+
+on:
+  pull_request:
+    paths: ['mobile/**', '.github/workflows/ios-tracker.yml']
+  push:
+    branches: [develop, master]
+    paths: ['mobile/**', '.github/workflows/ios-tracker.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test tracker and sign-in logic
+        run: |
+          swiftc OffersPlus/Models/Application.swift OffersPlus/Utils/CompanyNameExtractor.swift \
+            OffersPlus/ViewModels/DashboardViewModel.swift OffersPlus/Views/Auth/LoginView.swift \
+            Tests/TrackerTests.swift -o "$RUNNER_TEMP/tracker"
+          "$RUNNER_TEMP/tracker"
+      - name: Build app and widget without signing
+        run: |
+          xcodebuild -project OffersPlus.xcodeproj -scheme OffersPlus -configuration Debug \
+            -destination 'generic/platform=iOS' -disableAutomaticPackageResolution \
+            CODE_SIGNING_ALLOWED=NO -quiet build

@@ -17,10 +17,14 @@ let supabase = SupabaseClient(
 class AuthState: ObservableObject {
     @Published var isAuthenticated = false
     @Published var isLoading = true
+    @Published var openingLink = false
+    @Published var linkError: String?
+    private let pendingLinkKey = "awaitingEmailSignIn"
 
     func initialize() async {
         for await state in supabase.auth.authStateChanges {
             isAuthenticated = state.session != nil
+            if isAuthenticated { UserDefaults.standard.removeObject(forKey: pendingLinkKey) }
             isLoading = false
             syncCredentialsToWidget(session: state.session)
         }
@@ -40,20 +44,46 @@ class AuthState: ObservableObject {
         WidgetCenter.shared.reloadAllTimelines()
     }
 
-    func signIn(email: String, password: String) async throws {
-        try await supabase.auth.signIn(email: email, password: password)
+    func signIn(_ method: LoginMethod, email: String, password: String) async throws {
+        switch method {
+        case .password:
+            try await supabase.auth.signIn(email: email, password: password)
+        case .email:
+            try await supabase.auth.signInWithOTP(
+                email: email, redirectTo: LoginMethod.callback, shouldCreateUser: false
+            )
+            UserDefaults.standard.set(true, forKey: pendingLinkKey)
+        case .google, .github:
+            UserDefaults.standard.removeObject(forKey: pendingLinkKey)
+            try await signInWithProvider(method)
+        }
     }
 
-    func signInWithGoogle() async throws {
+    func openEmailLink(_ url: URL) async {
+        guard !isAuthenticated, !openingLink, UserDefaults.standard.bool(forKey: pendingLinkKey),
+              url.scheme == LoginMethod.scheme, url.host == LoginMethod.callback?.host else { return }
+        openingLink = true
+        defer { openingLink = false }
+        do {
+            guard let code = LoginMethod.emailCode(in: url) else { throw URLError(.badURL) }
+            try await supabase.auth.exchangeCodeForSession(authCode: code)
+            UserDefaults.standard.removeObject(forKey: pendingLinkKey)
+            linkError = nil
+        } catch {
+            linkError = "This sign-in link is invalid or expired. Request a new link."
+        }
+    }
+
+    private func signInWithProvider(_ method: LoginMethod) async throws {
         try await supabase.auth.signInWithOAuth(
-            provider: .google,
-            redirectTo: URL(string: "com.riseworks.offersplus://login-callback"),
-            queryParams: [("prompt", "select_account")]
+            provider: method == .google ? .google : .github,
+            redirectTo: LoginMethod.callback,
+            queryParams: method == .google ? [("prompt", "select_account")] : []
         ) { url in
             try await withCheckedThrowingContinuation { continuation in
                 let session = ASWebAuthenticationSession(
                     url: url,
-                    callbackURLScheme: "com.riseworks.offersplus"
+                    callbackURLScheme: LoginMethod.scheme
                 ) { callbackURL, error in
                     if let error = error {
                         continuation.resume(throwing: error)
@@ -65,7 +95,9 @@ class AuthState: ObservableObject {
                 }
                 session.prefersEphemeralWebBrowserSession = false
                 session.presentationContextProvider = PresentationContextProvider.shared
-                session.start()
+                if !session.start() {
+                    continuation.resume(throwing: URLError(.cannotLoadFromNetwork))
+                }
             }
         }
     }
@@ -117,6 +149,17 @@ class ApplicationService {
             .from("applications")
             .update(payload)
             .eq("id", value: id)
+            .execute()
+    }
+
+    func changeStatus(id: Int, from old: ApplicationStatus, to new: ApplicationStatus) async throws {
+        // A stale Undo must never overwrite a later edit from the web app.
+        try await supabase.from("applications")
+            .update(ApplicationUpdate(status: new))
+            .eq("id", value: id)
+            .eq("status", value: old.rawValue)
+            .select("id")
+            .single()
             .execute()
     }
 

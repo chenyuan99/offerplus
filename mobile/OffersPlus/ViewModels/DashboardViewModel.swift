@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import WidgetKit
 
 @MainActor
@@ -8,6 +9,15 @@ class DashboardViewModel: ObservableObject {
     @Published var error: String?
     @Published var searchText = ""
     @Published var statusFilter: ApplicationStatus?
+
+    @Published var lastRejection: Application?
+    @Published private(set) var saving = false
+    @Published private(set) var loaded = false
+
+    func clearFilters() {
+        statusFilter = nil
+        searchText = ""
+    }
 
     var filtered: [Application] {
         applications.filter { app in
@@ -22,7 +32,7 @@ class DashboardViewModel: ObservableObject {
     var stats: Stats {
         Stats(
             total: applications.count,
-            active: applications.filter { $0.status != .rejected }.count,
+            active: applications.filter { [.applied, .in_progress, .interview, .oa, .vo].contains($0.status) }.count,
             applied: applications.filter { $0.status == .applied }.count,
             oa: applications.filter { $0.status == .oa }.count,
             vo: applications.filter { $0.status == .vo }.count,
@@ -32,10 +42,15 @@ class DashboardViewModel: ObservableObject {
     }
 
     func load() async {
+        guard !saving && !isLoading else { return }
         isLoading = true
         error = nil
         do {
             applications = try await ApplicationService.shared.fetchAll()
+            loaded = true
+            if !applications.contains(where: { $0.id == lastRejection?.id && $0.status == .rejected }) {
+                lastRejection = nil
+            }
             cacheActiveApplicationsForWidget()
         } catch {
             self.error = error.localizedDescription
@@ -44,6 +59,7 @@ class DashboardViewModel: ObservableObject {
     }
 
     private func cacheActiveApplicationsForWidget() {
+        #if os(iOS)
         struct Slim: Encodable {
             let id: Int
             let company_name: String?
@@ -57,25 +73,60 @@ class DashboardViewModel: ObservableObject {
             UserDefaults(suiteName: "group.com.riseworks.offersplus")?.set(data, forKey: "activeApplications")
             WidgetCenter.shared.reloadAllTimelines()
         }
+        #endif
     }
 
-    func delete(_ application: Application) async {
+    func deleteConfirmed(_ application: Application) async {
+        guard !saving && !isLoading else { return }
+        saving = true
+        defer { saving = false }
         do {
             try await ApplicationService.shared.delete(id: application.id)
             applications.removeAll { $0.id == application.id }
+            if lastRejection?.id == application.id { lastRejection = nil }
+            cacheActiveApplicationsForWidget()
         } catch {
             self.error = error.localizedDescription
         }
     }
 
-    func updateStatus(id: Int, status: ApplicationStatus) async {
-        do {
-            try await ApplicationService.shared.update(id: id, ApplicationUpdate(status: status))
-            if let i = applications.firstIndex(where: { $0.id == id }) {
-                applications[i].status = status
+    func applyEdit(_ updated: Application) {
+        guard let index = applications.firstIndex(where: { $0.id == updated.id }) else { return }
+        let previous = applications[index]
+        if previous.status != updated.status {
+            if updated.status == .rejected && previous.status != .unknown {
+                lastRejection = previous
+            } else if lastRejection?.id == updated.id {
+                lastRejection = nil
             }
+        }
+        applications[index] = updated
+        cacheActiveApplicationsForWidget()
+    }
+
+    func reject(_ application: Application) async {
+        guard application.status != .rejected && application.status != .unknown else { return }
+        await change(application, to: .rejected)
+    }
+
+    func undo() async {
+        guard let previous = lastRejection,
+              let current = applications.first(where: { $0.id == previous.id && $0.status == .rejected })
+        else { return }
+        await change(current, to: previous.status)
+    }
+
+    private func change(_ application: Application, to status: ApplicationStatus) async {
+        guard !saving && !isLoading else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            try await ApplicationService.shared.changeStatus(id: application.id, from: application.status, to: status)
+            var updated = application
+            updated.status = status
+            applyEdit(updated)
         } catch {
-            self.error = error.localizedDescription
+            self.error = "Could not update this application. Refresh and try again."
         }
     }
 }
