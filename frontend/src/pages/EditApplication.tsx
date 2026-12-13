@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { ApplicationStatus } from '../types';
+import type { ApplicationStatus } from '../types/supabase';
+import { stages, today } from '../utils/applicationTracker';
 
 export function EditApplication() {
   const { id } = useParams<{ id: string }>();
@@ -17,7 +18,7 @@ export function EditApplication() {
     job_link: '',
     company_link: '',
     status: 'applied' as ApplicationStatus,
-    date_applied: new Date().toISOString().split('T')[0],
+    date_applied: today(),
     notes: ''
   });
 
@@ -40,7 +41,7 @@ export function EditApplication() {
           job_link: data.job_link || '',
           company_link: data.company_link || '',
           status: data.status || 'applied',
-          date_applied: data.date_applied ? new Date(data.date_applied).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+          date_applied: data.date_applied ? data.date_applied.slice(0, 10) : today(),
           notes: data.notes || ''
         });
       } catch (err) {
@@ -156,7 +157,7 @@ export function EditApplication() {
               Job Posting URL
             </label>
             <input
-              type="url"
+              type="url" pattern="https?://.+" title="Use an http or https URL"
               id="job_link"
               name="job_link"
               value={formData.job_link}
@@ -170,7 +171,7 @@ export function EditApplication() {
               Company Website
             </label>
             <input
-              type="url"
+              type="url" pattern="https?://.+" title="Use an http or https URL"
               id="company_link"
               name="company_link"
               value={formData.company_link}
@@ -191,12 +192,9 @@ export function EditApplication() {
               onChange={handleChange}
               className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41] sm:text-sm"
             >
-              <option value="applied">Applied</option>
-              <option value="in_progress">In Progress</option>
-              <option value="oa">OA</option>
-              <option value="vo">VO</option>
-              <option value="offer">Offer</option>
-              <option value="rejected">Rejected</option>
+              {Object.entries(stages).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
             </select>
           </div>
 
