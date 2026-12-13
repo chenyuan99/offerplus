@@ -9,8 +9,8 @@ interface NavbarProps {
   setIsMenuOpen: (isOpen: boolean) => void;
 }
 
-export function Navbar({ 
-  isMenuOpen, 
+export function Navbar({
+  isMenuOpen,
   setIsMenuOpen
 }: Readonly<NavbarProps>) {
   const location = useLocation();
@@ -48,7 +48,30 @@ export function Navbar({
     };
   }, []);
 
+  //= openspec/changes/redesign-homepage/specs/redesign-homepage/spec.md#requirement-accessible-navigation
+  //# The mobile menu SHALL contain keyboard focus, close on Escape and restore focus to the trigger.
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const dialog = dialogRef.current;
+    const trigger = triggerRef.current;
+    const desktop = globalThis.matchMedia('(min-width: 64rem)');
+    const closeOnDesktop = () => {
+      if (desktop.matches) setIsMenuOpen(false);
+    };
+    dialog?.showModal();
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => {
+      desktop.removeEventListener('change', closeOnDesktop);
+      dialog?.close();
+      trigger?.focus();
+    };
+  }, [isMenuOpen, setIsMenuOpen]);
+
   const handleLogout = async () => {
+    setIsMenuOpen(false);
     await supabase.auth.signOut();
     navigate('/login');
   };
@@ -60,19 +83,19 @@ export function Navbar({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
             <div className="flex items-center">
-              <Link to="/" className="text-2xl font">
+              <Link to="/" className="text-2xl font-bold tracking-tight">
                 <span className="text-[#861F41]">OfferPlus</span>
               </Link>
             </div>
-            
-            <div className="hidden lg:flex lg:items-center lg:space-x-2">
+
+            <div className="ml-auto mr-4 hidden lg:flex lg:items-center lg:space-x-2">
               {user ? (
                 <>
-                  <Link 
-                    to="/" 
+                  <Link
+                    to="/dashboard"
                     className={`px-3 py-2 rounded-md text-sm font-medium ${
-                      location.pathname === '/' 
-                        ? 'bg-gray-100 text-gray-900' 
+                      location.pathname === '/dashboard'
+                        ? 'bg-gray-100 text-gray-900'
                         : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
                     }`}
                   >
@@ -81,11 +104,11 @@ export function Navbar({
                       Dashboard
                     </span>
                   </Link>
-                  <Link 
+                  <Link
                     to="/add-application"
                     className={`px-3 py-2 rounded-md text-sm font-medium ${
-                      location.pathname === '/applications/add' 
-                        ? 'bg-gray-100 text-gray-900' 
+                      location.pathname === '/add-application'
+                        ? 'bg-gray-100 text-gray-900'
                         : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
                     }`}
                   >
@@ -194,15 +217,15 @@ export function Navbar({
               {/* Mobile menu button */}
               <div className="flex items-center lg:hidden">
                 <button
-                  onClick={() => setIsMenuOpen(!isMenuOpen)}
+                  ref={triggerRef}
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={isMenuOpen}
+                  onClick={() => setIsMenuOpen(true)}
                   className="inline-flex items-center justify-center p-2 rounded-md text-gray-700 hover:text-gray-900 hover:bg-gray-100 focus:outline-hidden focus:ring-2 focus:ring-inset focus:ring-indigo-500"
                 >
                   <span className="sr-only">Open main menu</span>
-                  {isMenuOpen ? (
-                    <X className="block h-6 w-6" />
-                  ) : (
-                    <Menu className="block h-6 w-6" />
-                  )}
+                  <Menu className="size-6" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -212,14 +235,25 @@ export function Navbar({
 
       {/* Mobile menu */}
       {isMenuOpen && (
-        <div className="lg:hidden fixed inset-0 z-40 bg-white">
-          <div className="pt-16 pb-3 space-y-1">
+        <dialog
+          ref={dialogRef}
+          aria-label="Main menu"
+          className="fixed inset-x-0 top-0 m-0 max-h-dvh w-full max-w-none overflow-y-auto overscroll-contain bg-white text-gray-900 shadow-xl backdrop:bg-black/40"
+          onCancel={() => setIsMenuOpen(false)}
+        >
+          <div className="flex h-16 items-center justify-between border-b border-gray-200 px-4">
+            <span className="font-semibold">Menu</span>
+            <button type="button" className="p-2.5" aria-label="Close main menu" onClick={() => setIsMenuOpen(false)}>
+              <X className="size-6" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="space-y-1 p-2 wrap-anywhere">
             {user ? (
               <>
                 <Link
-                  to="/"
+                  to="/dashboard"
                   className={`block px-3 py-2 text-base font-medium ${
-                    location.pathname === '/'
+                    location.pathname === '/dashboard'
                       ? 'bg-gray-100 text-gray-900'
                       : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100'
                   }`}
@@ -231,9 +265,9 @@ export function Navbar({
                   </span>
                 </Link>
                 <Link
-                  to="/applications/add"
+                  to="/add-application"
                   className={`block px-3 py-2 text-base font-medium ${
-                    location.pathname === '/applications/add'
+                    location.pathname === '/add-application'
                       ? 'bg-gray-100 text-gray-900'
                       : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100'
                   }`}
@@ -320,7 +354,7 @@ export function Navbar({
               </>
             )}
           </div>
-        </div>
+        </dialog>
       )}
     </>
   );
