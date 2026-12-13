@@ -33,7 +33,7 @@ struct AddApplicationView: View {
 
                 Section("Details") {
                     Picker("Status", selection: $status) {
-                        ForEach(ApplicationStatus.allCases) { s in
+                        ForEach(ApplicationStatus.allCases.filter { $0 != .unknown }) { s in
                             Text(s.displayName).tag(s)
                         }
                     }
@@ -69,6 +69,7 @@ struct AddApplicationView: View {
         isSaving = true
         error = nil
         let formatter = ISO8601DateFormatter()
+        formatter.timeZone = .current
         formatter.formatOptions = [.withFullDate]
         let payload = ApplicationInsert(
             job_title: jobTitle,

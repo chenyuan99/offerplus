@@ -69,15 +69,11 @@ struct Application: Codable, Identifiable {
     }
 
     var formattedDate: String {
-        // Try full datetime first (e.g. "2025-06-22T03:03:23+00:00"), then date-only
-        let isoFull = ISO8601DateFormatter()
-        isoFull.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let isoDate = ISO8601DateFormatter()
         isoDate.formatOptions = [.withFullDate]
-        let date = isoFull.date(from: date_applied)
-                ?? isoDate.date(from: date_applied)
-        guard let date else { return date_applied }
+        guard let date = isoDate.date(from: String(date_applied.prefix(10))) else { return date_applied }
         let formatter = DateFormatter()
+        formatter.timeZone = isoDate.timeZone
         formatter.dateStyle = .medium
         return formatter.string(from: date)
     }

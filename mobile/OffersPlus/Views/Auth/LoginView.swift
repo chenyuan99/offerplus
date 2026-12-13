@@ -1,123 +1,110 @@
+import Foundation
+
+enum LoginMethod: String, CaseIterable {
+    case password = "Sign in"
+    case email = "Send magic link"
+    case google = "Continue with Google"
+    case github = "Continue with GitHub"
+
+    static let scheme = "com.riseworks.offersplus"
+    static let callback = URL(string: scheme + "://login-callback")
+
+    func available(email: String, password: String) -> Bool {
+        switch self {
+        case .password: return !email.isEmpty && !password.isEmpty
+        case .email: return !email.isEmpty
+        case .google, .github: return true
+        }
+    }
+
+    static func emailCode(in url: URL) -> String? {
+        guard url.scheme == scheme, url.host == callback?.host, url.path.isEmpty,
+              url.port == nil, url.user == nil, url.password == nil, url.fragment == nil,
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              items.count == 1, items.first?.name == "code",
+              let code = items.first?.value, !code.isEmpty else { return nil }
+        return code
+    }
+}
+
+#if os(iOS)
 import AuthenticationServices
 import SwiftUI
 
+//= openspec/changes/improve-ios-tracker/specs/improve-ios-tracker/spec.md#requirement-account-access
+//# The iOS login screen SHALL support passwordless email and GitHub alongside password and Google.
 struct LoginView: View {
     @EnvironmentObject var authState: AuthState
     @State private var email = ""
     @State private var password = ""
-    @State private var isLoading = false
-    @State private var isGoogleLoading = false
+    @State private var busy = false
     @State private var error: String?
+    @State private var message: String?
+
+    private var address: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        VStack(spacing: 32) {
-            Spacer()
-
-            VStack(spacing: 8) {
-                Text("OfferPlus")
-                    .font(.largeTitle.bold())
-                Text("AI Job Hunter")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
-
+        ScrollView {
             VStack(spacing: 16) {
+                Text("OfferPlus").font(.largeTitle.bold()).padding(.top, 36)
+                Text("Sign in to your application tracker")
+                    .foregroundStyle(.secondary).padding(.bottom)
                 TextField("Email", text: $email)
                     .textContentType(.emailAddress)
                     .keyboardType(.emailAddress)
-                    .autocapitalization(.none)
-                    .padding()
-                    .background(.regularMaterial)
-                    .cornerRadius(12)
-
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
                 SecureField("Password", text: $password)
                     .textContentType(.password)
-                    .padding()
-                    .background(.regularMaterial)
-                    .cornerRadius(12)
-
-                if let error {
-                    Text(error)
-                        .font(.caption)
-                        .foregroundStyle(.red)
+                if busy || authState.openingLink { ProgressView("Signing in…") }
+                if let reason = authState.linkError ?? error {
+                    Text(reason).foregroundStyle(.red)
+                } else if let message {
+                    Text(message).foregroundStyle(.secondary)
                 }
-
-                Button {
-                    Task { await signIn() }
-                } label: {
-                    Group {
-                        if isLoading {
-                            ProgressView().tint(.white)
-                        } else {
-                            Text("Sign In")
-                                .fontWeight(.semibold)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color.accentColor)
-                    .foregroundStyle(.white)
-                    .cornerRadius(12)
-                }
-                .disabled(isLoading || email.isEmpty || password.isEmpty)
-
-                HStack {
-                    Rectangle().frame(height: 1).foregroundStyle(Color(UIColor.separator))
-                    Text("or").font(.caption).foregroundStyle(.secondary)
-                    Rectangle().frame(height: 1).foregroundStyle(Color(UIColor.separator))
-                }
-
-                Button {
-                    Task { await signInWithGoogle() }
-                } label: {
-                    HStack(spacing: 10) {
-                        if isGoogleLoading {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "globe")
-                                .foregroundStyle(.blue)
-                            Text("Continue with Google")
-                                .fontWeight(.medium)
-                                .foregroundStyle(.primary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(.regularMaterial)
-                    .cornerRadius(12)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(UIColor.separator)))
-                }
-                .disabled(isGoogleLoading)
+                action(.password).buttonStyle(.borderedProminent)
+                action(.email)
+                Divider()
+                action(.google)
+                action(.github)
             }
-            .padding(.horizontal)
-
-            Spacer()
+            .disabled(busy || authState.openingLink)
+            .textFieldStyle(.roundedBorder)
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .frame(maxWidth: 440)
+            .padding(24)
+            .frame(maxWidth: .infinity)
         }
-        .padding()
+        .scrollDismissesKeyboard(.interactively)
     }
 
-    private func signIn() async {
-        isLoading = true
-        error = nil
-        do {
-            try await authState.signIn(email: email, password: password)
-        } catch {
-            self.error = error.localizedDescription
+    private func action(_ method: LoginMethod) -> some View {
+        Button {
+            Task { await signIn(method) }
+        } label: {
+            Text(method.rawValue).frame(maxWidth: .infinity)
         }
-        isLoading = false
+        .disabled(!method.available(email: address, password: password))
     }
 
-    private func signInWithGoogle() async {
-        isGoogleLoading = true
+    private func signIn(_ method: LoginMethod) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
         error = nil
+        authState.linkError = nil
+        message = nil
         do {
-            try await authState.signInWithGoogle()
+            try await authState.signIn(method, email: address, password: password)
+            if method == .email {
+                message = "Check your email and open the sign-in link on this device."
+            }
         } catch {
-            // ASWebAuthenticationSession cancellation is not an error worth showing
             if (error as? ASWebAuthenticationSessionError)?.code != .canceledLogin {
                 self.error = error.localizedDescription
             }
         }
-        isGoogleLoading = false
     }
 }
+#endif

@@ -180,6 +180,20 @@ pattern = "supabase/functions/jobgpt-prompt/handler.test.ts"
 type = "test"
 
 [[specification]]
+source = "openspec/changes/improve-ios-tracker/specs/improve-ios-tracker/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "mobile/OffersPlus/Views/Dashboard/DashboardView.swift"
+
+[[source]]
+pattern = "mobile/OffersPlus/Views/Auth/LoginView.swift"
+
+[[source]]
+pattern = "mobile/Tests/TrackerTests.swift"
+type = "test"
+
+[[specification]]
 source = "openspec/changes/publish-agent-skills/specs/public-agent-skills/spec.md"
 format = "markdown"
 
