@@ -4,7 +4,7 @@ Follow the [roadmap](../../../docs/Chrome-Extension-Roadmap.md) for dependencies
 
 ## 1. M1 · Extension foundation
 
-- [ ] 1.1 Create the independent WXT build, restricted manifest, CI build and unpacked Chrome smoke test on current develop.
+- [x] 1.1 Create the independent WXT build, restricted manifest, CI build and unpacked Chrome smoke test on current develop.
 - [x] 1.2 Define typed extraction and worker messages, validate senders, and render the first editable fixture preview.
 - [x] 1.3 Test passive browsing, untrusted messages, manifest permissions and worker restart.
 
@@ -24,14 +24,14 @@ Follow the [roadmap](../../../docs/Chrome-Extension-Roadmap.md) for dependencies
 
 - [x] 4.1 Rehearse the saved jobs migration, ownership policies and uniqueness constraints twice against a representative schema.
 - [x] 4.2 Implement scoped list and save routes, confirmed transactional conversion and application event attribution.
-- [ ] 4.3 Connect the popup and web saved list, dashboard refresh and edit link.
-- [ ] 4.4 Verify concurrent saves, lost responses, cancellation, confirmed dates, dashboard counts and two-user API and database isolation.
+- [x] 4.3 Connect the popup and web saved list, dashboard refresh and edit link.
+- [x] 4.4 Verify concurrent saves, lost responses, cancellation, confirmed dates, dashboard counts and two-user API and database isolation.
 
 ## 5. M5 · Job evaluation
 
 - [x] 5.1 Implement jobs/check with canonical matching, legacy links, soft-delete handling and the existing cooldown service.
 - [x] 5.2 Add the H-1B employer summary, local listing classification and independently rendered check results.
-- [ ] 5.3 Test all cooldown states, exact and ambiguous matches, conflicting sponsorship evidence, unavailable services and retry behavior.
+- [x] 5.3 Test all cooldown states, exact and ambiguous matches, conflicting sponsorship evidence, unavailable services and retry behavior.
 
 ## 6. M6 · Release candidate
 

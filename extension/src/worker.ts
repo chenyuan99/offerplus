@@ -97,6 +97,10 @@ async function run(msg: Message) {
   await verify(msg.key, msg.job.link)
   const job = fields(msg.job)
   if (msg.type === 'record') {
+    // Confirmation covers the current reviewed fields, even for a previously saved job.
+    const bookmark = await request('/saved-jobs', job, session.access)
+    if (bookmark.id !== msg.id) throw new Error('Saved listing changed. Check the job again.')
+    await verify(msg.key, job.link)
     const result = await request(
       '/saved-jobs/' + msg.id + '/apply',
       { confirmed: msg.confirmed, submitted: msg.submitted },

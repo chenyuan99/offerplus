@@ -77,3 +77,19 @@ test('sponsorship and minimization', () => {
     assert.doesNotMatch(JSON.stringify(job), /secret|private/)
   }
 })
+
+test('preserve distinct generic job codes and schema identifiers without leaking tokens', () => {
+  for (const field of ['jobCode', 'customKey']) {
+    const first = capture(
+      'https://example.test/job?' + field + '=a&token=a',
+      schema({ identifier: { value: 'a' } }),
+    )
+    const second = capture(
+      'https://example.test/job?' + field + '=b&token=b',
+      schema({ identifier: { value: 'b' } }),
+    )
+    assert.notEqual(first.link, second.link)
+    assert.equal(first.link, 'https://example.test/job?' + field + '=a')
+    assert.equal(second.link, 'https://example.test/job?' + field + '=b')
+  }
+})

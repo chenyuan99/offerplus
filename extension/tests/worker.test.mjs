@@ -84,3 +84,35 @@ test('only job metadata leaves Chrome and a lost acknowledgement remains unconfi
   }
   assert.match((await worker.send({ type: 'check', job, key })).error, /changed/)
 })
+
+test('recording uses reviewed corrections and requires the matching bookmark', async () => {
+  const worker = setup()
+  const { key } = (await worker.send({ type: 'capture' })).value
+  const id = '11111111-1111-1111-1111-111111111111'
+  const corrected = { ...job, company: 'Reviewed Co', title: 'Platform Engineer' }
+  const msg = { type: 'record', key, job: corrected, id, submitted: '2026-01-01T00:00:00Z', confirmed: true }
+  const calls = []
+  globalThis.fetch = async (url, opts) => {
+    calls.push([url, JSON.parse(opts.body)])
+    return Response.json({ id: url.endsWith('/apply') ? 9 : id })
+  }
+  assert.equal(worker.reject({ ...msg, confirmed: false }, popup), false)
+  assert.equal(calls.length, 0)
+  assert.equal((await worker.send(msg)).value.id, 9)
+  assert.deepEqual(calls[0][1], corrected)
+  assert.equal(calls[1][1].submitted, msg.submitted)
+  assert.match((await worker.send({ ...msg, id: id.replace('1', '2') })).error, /changed/)
+  assert.equal(calls.length, 3)
+})
+
+test('changing accounts while reading drops the previous response', async () => {
+  const worker = setup()
+  const { key } = (await worker.send({ type: 'capture' })).value
+  globalThis.fetch = async () => {
+    chrome.storage.session.get = async () => ({ session: { access: 'different' } })
+    return Response.json({ history: { application_id: 42 } })
+  }
+  const result = await worker.send({ type: 'check', key, job })
+  assert.match(result.error, /Account changed/)
+  assert.equal(result.value, undefined)
+})

@@ -50,9 +50,12 @@
   } else if (posting) platform = 'JobPosting'
   url.hash = ''
   // Avoid sending private query values from arbitrary career pages.
-  const allowed = /^(id|job_?id|gh_jid|currentJobId|postingId|requisitionId|req_?id|job|jid|vacancyId|positionId)$/i
+  const allowed = /^(id|gh_jid|currentJobId|job|jid|(?:job|posting|requisition|req|vacancy|position)[_-]?(?:id|code|number|ref))$/i
+  const structuredId = clean(String(posting?.identifier?.value ?? ''))
+  const privateKey = /token|session|password|secret|email|auth|^code$/i
   for (const key of [...url.searchParams.keys()]) {
-    if (!allowed.test(key)) url.searchParams.delete(key)
+    const identifiesPosting = structuredId && url.searchParams.get(key) === structuredId
+    if (privateKey.test(key) || (!allowed.test(key) && !identifiesPosting)) url.searchParams.delete(key)
   }
   url.searchParams.sort()
   const schemaTitle = clean(posting?.title), schemaCompany = clean(posting?.hiringOrganization?.name)
@@ -66,5 +69,5 @@
   const offers = /(?:we (?:offer|provide)|eligible for) (?:visa |h-?1b )?sponsorship|(?:visa |h-?1b )sponsorship (?:is )?available|we (?:can|will) sponsor (?:visas|h-?1b)/i
   const sponsorship = denied.test(body) ? 'Denied' : offers.test(body) ? 'Explicit support' : 'Not stated'
   return {title:choose(title,schemaTitle),company:choose(company,schemaCompany),platform,link:url.href,
-    externalId:clean(externalId || posting?.identifier?.value),sponsorship}
+    externalId:clean(externalId || structuredId),sponsorship}
 })()

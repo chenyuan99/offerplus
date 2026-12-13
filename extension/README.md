@@ -7,15 +7,15 @@ This Manifest V3 pilot reads the active HTTPS listing when you open the popup. R
 Use Node 24 in this directory. Run these commands with no production credentials.
 
 ```sh
-npm install
+npm ci --ignore-scripts
 npm run typecheck
 npm test
 npm run zip
-npx playwright install chromium
+./node_modules/.bin/playwright install chromium
 npm run smoke
 ```
 
-Load `.output/chrome-mv3` as an unpacked extension. The default preview uses the reserved `preview.invalid` host for the intercepted Chrome test fixture. Capture and editing work offline. Account operations require a configured pilot build. CI tests the contents of the generated ZIP and saves its checksum and dependency resolution.
+Load `.output/chrome-mv3` as an unpacked extension. The default preview uses the reserved `preview.invalid` host for the intercepted Chrome test fixture. Capture and editing work offline. Account operations require a configured pilot build. CI tests the contents of the generated ZIP and saves its checksum alongside it.
 
 ## Connect a private pilot
 
