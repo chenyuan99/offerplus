@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict'
+import type { Rest } from '../_shared/agent/rest.ts'
+import { pkce } from './extension.ts'
+import { handle } from './handler.ts'
+
+const redirect_uri = 'https://' + 'a'.repeat(32) + '.chromiumapp.org/offerplus'
+const userId = '11111111-1111-1111-1111-111111111111'
+const job = { title: 'Dev', company: 'Example', platform: 'Other', link: 'https://example.test/jobs/42' }
+const config = {
+  redirects: [redirect_uri],
+  user: (token: string) => Promise.resolve(token === 'signed-in' ? userId : null),
+}
+const verifier = 'a'.repeat(64)
+
+function fixture() {
+  let grant: Record<string, unknown> | null = null
+  let failure = ''
+  let state = 'active'
+  let lastBody: unknown
+  const rest: Rest = {
+    async request(path, init = {}) {
+      const url = new URL('https://db.test' + path)
+      const rows = (data: unknown) => Response.json(data)
+      if (path.startsWith('/extension_grants')) {
+        if (init.method === 'POST') {
+          grant = { id: 'key', ...(init.body as object) }
+          return rows([grant])
+        }
+        if (!grant) return rows([])
+        for (const [name, term] of url.searchParams) {
+          if (term.startsWith('eq.') && grant[name] !== term.slice(3)) return rows([])
+          if (term.startsWith('gt.') && String(grant[name]) <= term.slice(3)) return rows([])
+        }
+        if (init.method === 'PATCH') Object.assign(grant, init.body)
+        if (init.method === 'DELETE') grant = null
+        return rows([grant])
+      }
+      if (failure && path.includes(failure)) return new Response('', { status: 500 })
+      if (path.startsWith('/employer_cooldowns?')) {
+        assert.ok(path.includes('user_id=eq.' + userId))
+        return rows(state === 'active' ? [{ starts_on: '2000-01-01', eligible_on: '2099-01-01' }] : [])
+      }
+      if (path.endsWith('/cooldown_needs_review')) return rows(state === 'alias')
+      if (path.endsWith('/employer_filings')) return rows({ filings: 2, employer: 'example' })
+      lastBody = init.body
+      if (path.endsWith('/posting_history')) return rows({ possible_id: 8 })
+      if (path.endsWith('/record_posting')) return rows(null)
+      if (path.endsWith('/save_posting')) return rows({ id: 'saved' })
+      throw Error('unexpected route')
+    },
+  }
+  function call(path: string, body: unknown, token = 'signed-in') {
+    return handle(
+      new Request('https://example.test/functions/v1/agent-api' + path, {
+        method: 'POST',
+        body: JSON.stringify(body),
+        headers: { Authorization: 'Bearer ' + token },
+      }),
+      rest,
+      config,
+    )
+  }
+  async function issue() {
+    const response = await call('/auth/extension/authorize', {
+      redirect_uri,
+      challenge: await pkce(verifier),
+    })
+    assert.equal(response.status, 200)
+    return (await response.json()).code
+  }
+  async function login() {
+    const code = await issue()
+    const response = await call('/auth/extension/exchange', { redirect_uri, verifier, code })
+    assert.equal(response.status, 200)
+    return (await response.json()).access
+  }
+  return {
+    call,
+    issue,
+    login,
+    get grant() {
+      return grant!
+    },
+    get lastBody() {
+      return lastBody
+    },
+    fail: (name: string) => (failure = name),
+    mode: (name: string) => (state = name),
+  }
+}
+
+//= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-account-authorization
+//# The system SHALL bind extension access to the consenting account and enforce the approved scopes and session lifetime on each operation.
+Deno.test('consent, callback, PKCE, replay, expiration, scopes and logout', async () => {
+  const db = fixture()
+  const challenge = await pkce(verifier)
+  assert.equal(
+    (await db.call('/auth/extension/authorize', { redirect_uri, challenge }, 'invalid')).status,
+    401,
+  )
+  assert.equal(
+    (await db.call('/auth/extension/authorize', { redirect_uri: redirect_uri + 'x', challenge })).status,
+    403,
+  )
+  const code = await db.issue()
+  const exchange = (v: string) => db.call('/auth/extension/exchange', { redirect_uri, code, verifier: v })
+  assert.equal((await exchange('wrong')).status, 401)
+  const { access } = await (await exchange(verifier)).json()
+  assert.match(access, /^ext_/)
+  assert.ok(!JSON.stringify(db.grant).includes(access))
+  assert.equal((await exchange(verifier)).status, 401)
+  assert.equal((await db.call('/applications', job, access)).status, 401)
+  db.grant.scopes = []
+  assert.equal((await db.call('/saved-jobs', job, access)).status, 403)
+  db.grant.expires_at = '2001-01-01'
+  assert.equal((await db.call('/saved-jobs', job, access)).status, 401)
+  const token = await db.login()
+  assert.equal((await db.call('/auth/extension/revoke', {}, token)).status, 200)
+  assert.equal((await db.call('/jobs/check', job, token)).status, 401)
+})
+
+Deno.test('owner is derived from grant, confirmed conversion rejects a foreign bookmark', async () => {
+  const db = fixture(),
+    access = await db.login()
+  const save = await db.call('/saved-jobs', { ...job, owner_id: 'foreign' }, access)
+  assert.equal(save.status, 200)
+  assert.deepEqual(db.lastBody, { ...job, owner_id: userId })
+  const route = '/saved-jobs/' + userId + '/apply'
+  const submitted = new Date().toISOString()
+  assert.equal((await db.call(route, { submitted }, access)).status, 400)
+  assert.equal((await db.call(route, { submitted, confirmed: true }, access)).status, 404)
+  assert.deepEqual(db.lastBody, { owner_id: userId, bookmark: userId, submitted })
+})
+
+//= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-independent-job-checks
+//# The extension SHALL present cooldowns, historical filings and sponsorship language as independent evidence and identify unavailable checks.
+Deno.test('checks distinguish missing, review, restricted and failed results', async () => {
+  const db = fixture(),
+    access = await db.login()
+  const check = async () => (await db.call('/jobs/check', job, access)).json()
+  assert.equal((await check()).cooldown.state, 'active')
+  db.mode('alias')
+  assert.equal((await check()).cooldown.state, 'review_required')
+  db.mode('none')
+  assert.equal((await check()).cooldown.state, 'untracked')
+  db.fail('posting_history')
+  assert.equal((await check()).history.state, 'unavailable')
+  db.fail('employer_cooldowns')
+  const result = await check()
+  assert.equal(result.history.possible_id, 8)
+  assert.equal(result.cooldown.state, 'unavailable')
+  assert.equal(result.filings.filings, 2)
+})

@@ -179,3 +179,39 @@ pattern = "skills/test_public_skills.py"
 type = "test"
 comment-style = { meta = "#=", content = "##" }
 
+[[specification]]
+source = "openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "extension/src/worker.ts"
+
+[[source]]
+pattern = "extension/public/capture.js"
+
+[[source]]
+pattern = "extension/entrypoints/popup/main.tsx"
+
+[[source]]
+pattern = "extension/tests/worker.test.mjs"
+type = "test"
+
+[[source]]
+pattern = "extension/tests/capture.test.mjs"
+type = "test"
+
+[[source]]
+pattern = "supabase/functions/agent-api/extension.ts"
+
+[[source]]
+pattern = "supabase/functions/agent-api/extension.test.ts"
+type = "test"
+
+[[source]]
+pattern = "supabase/migrations/20261213010000_chrome_extension.sql"
+comment-style = { meta = "--=", content = "--#" }
+
+[[source]]
+pattern = "supabase/functions/agent-api/integration/chrome.sql"
+type = "test"
+comment-style = { meta = "--=", content = "--#" }

@@ -41,6 +41,11 @@ psql < "$MIGRATIONS/20261107_application_events_and_soft_delete.sql"
 psql < "$MIGRATIONS/20261207000000_employer_cooldowns.sql"
 psql < "$MIGRATIONS/20261207190000_resume_versions.sql"
 psql < resume_versions_rls.sql
+psql < "$MIGRATIONS/20240123_create_h1b_applications_table.sql"
+for pass in 1 2; do
+  psql < "$MIGRATIONS/20261213010000_chrome_extension.sql"
+done
+psql < chrome.sql
 
 # Exercise the H1B status-option functions in a separate disposable database.
 psql -c "CREATE DATABASE h1b_status_test;"

@@ -1,3 +1,4 @@
+import { extensionRequest, type ExtensionConfig } from './extension.ts'
 import type { Rest } from '../_shared/agent/rest.ts'
 import { authenticate, type Caller } from '../_shared/agent/auth.ts'
 import { analyzeResume, MAX_RESUME_MATCH_TEXT_LENGTH } from '../_shared/resume-match.ts'
@@ -93,15 +94,30 @@ async function resumeAnalysis(req: Request, rest: Rest, caller: Caller) {
   return analyzeResume(resume, description)
 }
 
-export async function handle(req: Request, rest: Rest): Promise<Response> {
+export async function handle(req: Request, rest: Rest, config?: ExtensionConfig): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
 
+  const url = new URL(req.url)
+  const path = url.pathname.replace(/^\/(functions\/v1\/)?agent-api/, '').replace(/\/$/, '')
+  if (/^\/(auth\/extension|saved-jobs|jobs\/check|h1b\/employer-summary)(\/|$)/.test(path)) {
+    if (!config) return json({ error: 'Extension disabled' }, 503)
+    try {
+      const response = json(await extensionRequest(req, rest, path, config))
+      response.headers.set('Cache-Control', 'no-store')
+      return response
+    } catch (e) {
+      if (e instanceof ApiError) return json({ error: e.message }, e.status)
+      return json({ error: 'Extension request failed' }, 502)
+    }
+  }
+
+  if (/^Bearer\s+ext_/i.test(req.headers.get('Authorization') ?? '')) {
+    return json({ error: 'Extension token outside its scope' }, 401)
+  }
   const caller = await authenticate(rest, req.headers.get('Authorization'))
   if (!caller) return json({ error: 'Invalid or missing token' }, 401)
 
   const apps = applicationsFor(rest, caller)
-  const url = new URL(req.url)
-  const path = url.pathname.replace(/^\/(functions\/v1\/)?agent-api/, '').replace(/\/$/, '')
   const match = /^\/applications\/(\d{1,15})(\/restore|\/events)?$/.exec(path)
   const id = match ? Number(match[1]) : null
   const sub = match?.[2]
