@@ -220,5 +220,54 @@ Deno.test({
       assert.equal(ev.action, 'hard_delete')
       assert.equal(ev.before.company_name, 'Stripe')
     })
+    await t.step('Chrome consent, two-user isolation, concurrent conversion and revocation', async () => {
+      const redirect_uri = 'https://' + 'a'.repeat(32) + '.chromiumapp.org/offerplus'
+      const verifier = 'b'.repeat(64)
+      const challenge = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
+      const config = {
+        redirects: [redirect_uri],
+        user: async (token: string) => token === aliceWeb ? ALICE : token === bobWeb ? BOB : null,
+      }
+      const call = async (token: string, path: string, body?: unknown) => {
+        const response = await handle(new Request('http://localhost/agent-api' + path, {
+          method: body ? 'POST' : 'GET',
+          headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        }), rest, config)
+        return {status: response.status, data: await response.json()}
+      }
+      async function grant(jwt: string) {
+        const auth = await call(jwt, '/auth/extension/authorize', {redirect_uri, challenge})
+        assert.equal(auth.status, 200)
+        const exchange = () => call('', '/auth/extension/exchange', {redirect_uri, verifier, code: auth.data.code})
+        const responses = await Promise.all([exchange(),exchange()])
+        assert.deepEqual(responses.map(r=>r.status).sort(), [200,401])
+        return responses.find(r=>r.status===200)!.data.access
+      }
+      const alice = await grant(aliceWeb)
+      const bob = await grant(bobWeb)
+      const job = {link:'https://jobs.lever.co/acme/789', platform:'Lever', company:'Acme', title:'Dev'}
+      const save = () => call(alice,'/saved-jobs',job)
+      const [one,two] = await Promise.all([save(),save()])
+      assert.equal(one.status,200)
+      assert.ok(one.data.id)
+      assert.equal(one.data.id,two.data.id)
+      assert.deepEqual((await call(bob,'/saved-jobs')).data,[])
+      assert.equal((await call(alice,'/jobs/check',job)).data.history.saved_id,one.data.id)
+      const path = '/saved-jobs/'+one.data.id+'/apply'
+      const body = {submitted:'2026-01-01T00:00:00Z',confirmed:true}
+      assert.equal((await call(bob,path,body)).status,404)
+      const [first,retry] = await Promise.all([call(alice,path,body),call(alice,path,body)])
+      assert.equal(first.status,200)
+      assert.ok(first.data.id)
+      assert.equal(first.data.id,retry.data.id)
+      const history = await events(first.data.id)
+      assert.equal(history.length,1)
+      assert.equal(history[0].source,'chrome-extension')
+      assert.equal((await call(alice,'/jobs/check',job)).data.history.application_id,first.data.id)
+      await pg(aliceWeb,'POST','/rpc/revoke_chrome_grants',{})
+      assert.equal((await call(alice,'/saved-jobs')).status,401)
+      assert.equal((await call(bob,'/saved-jobs')).status,200)
+    })
   },
 })

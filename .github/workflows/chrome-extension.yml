@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
@@ -31,7 +31,7 @@ jobs:
           unzip -q .output/*-chrome.zip -d .output/tested
           node tests/smoke.mjs .output/tested
           sha256sum .output/*-chrome.zip > .output/SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: chrome-preview-${{ github.sha }}
           include-hidden-files: true
