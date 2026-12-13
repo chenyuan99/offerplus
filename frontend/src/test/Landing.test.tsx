@@ -1,36 +1,21 @@
-import React from 'react';
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { it, expect } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { Landing } from '../components/Landing';
 
-describe('Landing', () => {
-  const renderLanding = () => {
-    return render(
-      <HelmetProvider>
-        <BrowserRouter>
-          <Landing />
-        </BrowserRouter>
-      </HelmetProvider>
-    );
-  };
-
-  it('renders the hero section', () => {
-    renderLanding();
-    expect(screen.getByText('Track Your Job Applications with Ease')).toBeInTheDocument();
-  });
-
-  it('renders the features section', () => {
-    renderLanding();
-    expect(screen.getByText('Application Tracking')).toBeInTheDocument();
-    expect(screen.getByText('Resume Management')).toBeInTheDocument();
-    expect(screen.getByText('Progress Insights')).toBeInTheDocument();
-  });
-
-  it('renders the navigation buttons', () => {
-    renderLanding();
-    expect(screen.getByText('Get started')).toBeInTheDocument();
-    expect(screen.getByText('Log in')).toBeInTheDocument();
-  });
+//= openspec/changes/redesign-homepage/specs/redesign-homepage/spec.md#requirement-product-preview
+//# The homepage SHALL show a filterable sample tracker and a visible registration action on a 320 by 640 screen.
+it('filters the sample without losing the registration and sign-in links', () => {
+  render(<HelmetProvider><MemoryRouter><Landing /></MemoryRouter></HelmetProvider>);
+  expect(screen.getByText('Sample data')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Offer' }));
+  expect(screen.queryByText('Juniper Labs')).toBeNull();
+  expect(screen.getByText('Atlas Studio')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'All' }));
+  expect(screen.getByText('Juniper Labs')).toBeVisible();
+  expect(screen.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/register');
+  expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login');
+  expect(screen.getByRole('link', { name: 'H-1B research' })).toHaveAttribute('href', '/h1b');
+  expect(screen.getByRole('link', { name: 'MCP integration' })).toHaveAttribute('href', '/docs/mcp');
 });
