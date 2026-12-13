@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { H1BFilters } from '../../types/h1b';
 import { useH1BStatistics } from '../../hooks/useH1BStatistics';
 
@@ -17,21 +18,16 @@ export function H1BStatisticsComponent({
     enableCache
   });
 
-  // Handle errors
-  if (error && onError) {
-    onError(error);
-  }
-  if (loading || !statistics) {
+  useEffect(() => {
+    if (error) onError?.(error);
+  }, [error, onError]);
+
+  if (loading) return <p role="status">Loading statistics…</p>;
+  if (error || !statistics) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
-        {['total', 'approved', 'salary', 'employers'].map(metric => (
-          <div key={metric} className="bg-white rounded-lg shadow-xs border border-gray-200 p-6">
-            <div className="animate-pulse">
-              <div className="h-4 bg-gray-200 rounded-sm w-3/4 mb-2"></div>
-              <div className="h-8 bg-gray-200 rounded-sm w-1/2"></div>
-            </div>
-          </div>
-        ))}
+      <div role="alert" className="flex flex-wrap items-center gap-3 text-gray-700">
+        Statistics unavailable.
+        <button type="button" onClick={refresh} className="underline">Retry statistics</button>
       </div>
     );
   }
@@ -51,29 +47,10 @@ export function H1BStatisticsComponent({
 
   return (
     <div className="space-y-4">
-      {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-          <div className="flex items-center">
-            <svg aria-hidden="true" className="w-5 h-5 text-red-400 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <p className="text-sm text-red-700">
-              Error loading statistics: {error}
-            </p>
-            <button
-              onClick={refresh}
-              className="ml-auto text-sm text-red-600 hover:text-red-800 underline"
-            >
-              Retry
-            </button>
-          </div>
-        </div>
-      )}
-      
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
       {/* Total Applications */}
       <div className="bg-white rounded-lg shadow-xs border border-gray-200 p-6">
-        <div className="flex items-center">
+        <div className="flex min-w-0 flex-wrap items-center gap-y-2">
           <div className="shrink-0">
             <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center">
               <svg aria-hidden="true" className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -81,7 +58,7 @@ export function H1BStatisticsComponent({
               </svg>
             </div>
           </div>
-          <div className="ml-4">
+          <div className="ml-4 min-w-0 max-w-full wrap-anywhere">
             <p className="text-sm font-medium text-gray-600 uppercase tracking-wide">Total Applications</p>
             <p className="text-2xl font-bold text-gray-900">{formatNumber(statistics.totalApplications)}</p>
           </div>
@@ -90,7 +67,7 @@ export function H1BStatisticsComponent({
 
       {/* Average Salary */}
       <div className="bg-white rounded-lg shadow-xs border border-gray-200 p-6">
-        <div className="flex items-center">
+        <div className="flex min-w-0 flex-wrap items-center gap-y-2">
           <div className="shrink-0">
             <div className="w-8 h-8 bg-green-100 rounded-lg flex items-center justify-center">
               <svg aria-hidden="true" className="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -98,7 +75,7 @@ export function H1BStatisticsComponent({
               </svg>
             </div>
           </div>
-          <div className="ml-4">
+          <div className="ml-4 min-w-0 max-w-full wrap-anywhere">
             <p className="text-sm font-medium text-gray-600 uppercase tracking-wide">Average Salary</p>
             <p className="text-2xl font-bold text-gray-900">{formatCurrency(statistics.averageSalary)}</p>
           </div>
@@ -107,7 +84,7 @@ export function H1BStatisticsComponent({
 
       {/* Certification Rate */}
       <div className="bg-white rounded-lg shadow-xs border border-gray-200 p-6">
-        <div className="flex items-center">
+        <div className="flex min-w-0 flex-wrap items-center gap-y-2">
           <div className="shrink-0">
             <div className="w-8 h-8 bg-yellow-100 rounded-lg flex items-center justify-center">
               <svg aria-hidden="true" className="w-5 h-5 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -115,7 +92,7 @@ export function H1BStatisticsComponent({
               </svg>
             </div>
           </div>
-          <div className="ml-4">
+          <div className="ml-4 min-w-0 max-w-full wrap-anywhere">
             <p className="text-sm font-medium text-gray-600 uppercase tracking-wide">Certification Rate</p>
             <p className="text-2xl font-bold text-gray-900">{statistics.certificationRate}%</p>
           </div>
@@ -124,7 +101,7 @@ export function H1BStatisticsComponent({
 
       {/* Top Employer */}
       <div className="bg-white rounded-lg shadow-xs border border-gray-200 p-6">
-        <div className="flex items-center">
+        <div className="flex min-w-0 flex-wrap items-center gap-y-2">
           <div className="shrink-0">
             <div className="w-8 h-8 bg-purple-100 rounded-lg flex items-center justify-center">
               <svg aria-hidden="true" className="w-5 h-5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -132,7 +109,7 @@ export function H1BStatisticsComponent({
               </svg>
             </div>
           </div>
-          <div className="ml-4">
+          <div className="ml-4 min-w-0 max-w-full wrap-anywhere">
             <p className="text-sm font-medium text-gray-600 uppercase tracking-wide">Top Employer</p>
             <p className="text-lg font-bold text-gray-900 truncate" title={statistics.topEmployers[0]?.name || 'N/A'}>
               {statistics.topEmployers[0]?.name || 'N/A'}

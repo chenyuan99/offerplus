@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { H1BRecord, SortConfig, PaginatedData } from '../../types/h1b';
 
 interface H1BTableProps {
@@ -19,6 +19,19 @@ export function H1BTable({
   loading = false
 }: Readonly<H1BTableProps>) {
   const [selectedRecord, setSelectedRecord] = useState<H1BRecord | null>(null);
+
+  const details = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = details.current;
+    if (!dialog || !selectedRecord) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [selectedRecord]);
+
+  function sortOrder(key: string) {
+    if (sortConfig.column !== key) return undefined;
+    return sortConfig.direction === 'asc' ? 'ascending' : 'descending';
+  }
 
   const handleSort = (column: string) => {
     const direction = sortConfig.column === column && sortConfig.direction === 'asc' ? 'desc' : 'asc';
@@ -115,63 +128,20 @@ export function H1BTable({
         <table className="min-w-full divide-y divide-gray-200">
           <thead className="bg-gray-50">
             <tr>
-              <th
-                className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
-                onClick={() => handleSort('case_number')}
-              >
-                <div className="flex items-center space-x-1">
-                  <span>Case Number</span>
-                  {getSortIcon('case_number')}
-                </div>
-              </th>
-              <th
-                className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
-                onClick={() => handleSort('employer_name')}
-              >
-                <div className="flex items-center space-x-1">
-                  <span>Employer</span>
-                  {getSortIcon('employer_name')}
-                </div>
-              </th>
-              <th
-                className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
-                onClick={() => handleSort('job_title')}
-              >
-                <div className="flex items-center space-x-1">
-                  <span>Job Title</span>
-                  {getSortIcon('job_title')}
-                </div>
-              </th>
-              <th
-                className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
-                onClick={() => handleSort('case_status')}
-              >
-                <div className="flex items-center space-x-1">
-                  <span>Status</span>
-                  {getSortIcon('case_status')}
-                </div>
-              </th>
-              <th
-                className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
-                onClick={() => handleSort('wage_rate_of_pay_from')}
-              >
-                <div className="flex items-center space-x-1">
-                  <span>Salary</span>
-                  {getSortIcon('wage_rate_of_pay_from')}
-                </div>
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Location
-              </th>
-              <th
-                className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
-                onClick={() => handleSort('decision_date')}
-              >
-                <div className="flex items-center space-x-1">
-                  <span>Decision Date</span>
-                  {getSortIcon('decision_date')}
-                </div>
-              </th>
+              {[
+                ['case_number', 'Case Number'], ['employer_name', 'Employer'], ['job_title', 'Job Title'],
+                ['case_status', 'Status'], ['wage_rate_of_pay_from', 'Salary'], ['', 'Location'],
+                ['decision_date', 'Decision Date'],
+              ].map(([key, label]) => (
+                <th key={label} scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-600"
+                  aria-sort={sortOrder(key)}>
+                  {key ? (
+                    <button type="button" className="flex items-center gap-1 whitespace-nowrap py-1" onClick={() => handleSort(key)}>
+                      {label} {getSortIcon(key)}
+                    </button>
+                  ) : label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
@@ -182,7 +152,10 @@ export function H1BTable({
                 onClick={() => setSelectedRecord(record)}
               >
                 <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                  {record.case_number}
+                  <button type="button" className="text-[#861F41] underline" onClick={event => {
+                    event.stopPropagation();
+                    setSelectedRecord(record);
+                  }}>{record.case_number}</button>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                   <div className="max-w-xs truncate" title={record.employer_name}>
@@ -218,11 +191,11 @@ export function H1BTable({
 
       {/* Pagination */}
       <div className="bg-white px-4 py-3 flex items-center justify-between border-t border-gray-200 sm:px-6">
-        <div className="flex-1 flex justify-between items-center">
-          <div className="flex items-center space-x-2">
+        <div className="min-w-0 flex-1 flex flex-wrap gap-3 justify-between items-center">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm text-gray-700">Show</span>
             <select
-              value={data.pageSize}
+              aria-label="Results per page" value={data.pageSize}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
               className="border border-gray-300 rounded-sm px-2 py-1 text-sm"
             >
@@ -235,7 +208,7 @@ export function H1BTable({
             </span>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => onPageChange(data.currentPage - 1)}
               disabled={!data.hasPreviousPage}
@@ -261,8 +234,9 @@ export function H1BTable({
 
       {/* Modal for detailed view */}
       {selectedRecord && (
-        <div className="fixed inset-0 bg-gray-600/50 overflow-y-auto h-full w-full z-50">
-          <div className="relative top-20 mx-auto p-5 border w-11/12 md:w-3/4 lg:w-1/2 shadow-lg rounded-md bg-white">
+        <dialog ref={details} aria-label="Application details" onCancel={() => setSelectedRecord(null)}
+          className="m-auto max-h-[85dvh] w-11/12 max-w-2xl overflow-y-auto rounded-lg bg-white text-gray-900 backdrop:bg-black/50">
+          <div className="p-5 wrap-anywhere">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-medium text-gray-900">Application Details</h3>
               <button
@@ -322,7 +296,7 @@ export function H1BTable({
               </div>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );

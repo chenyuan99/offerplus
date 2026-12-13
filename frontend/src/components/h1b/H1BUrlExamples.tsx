@@ -63,7 +63,7 @@ export function H1BUrlExamples() {
 
   return (
     <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center space-x-2">
           <svg aria-hidden="true" className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.102m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
@@ -90,8 +90,8 @@ export function H1BUrlExamples() {
               key={example.name}
               className="bg-white rounded-md p-3 border border-blue-200 hover:bg-blue-50 transition-colors"
             >
-              <div className="flex items-center justify-between">
-                <a href={createH1BFilterUrl(example.filters)} className="flex-1 rounded-sm focus-visible:ring-2 focus-visible:ring-blue-500">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <a href={createH1BFilterUrl(example.filters)} className="min-w-0 flex-1 wrap-anywhere rounded-sm focus-visible:ring-2 focus-visible:ring-blue-500">
                   <div className="font-medium text-gray-900 text-sm">{example.name}</div>
                   <div className="text-xs text-gray-600 mt-1">{example.description}</div>
                   <div className="text-xs text-blue-600 mt-1 font-mono">
