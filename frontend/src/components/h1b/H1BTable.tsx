@@ -235,7 +235,7 @@ export function H1BTable({
       {/* Modal for detailed view */}
       {selectedRecord && (
         <dialog ref={details} aria-label="Application details" onCancel={() => setSelectedRecord(null)}
-          className="m-auto max-h-[85dvh] w-11/12 max-w-2xl overflow-y-auto rounded-lg bg-white text-gray-900 backdrop:bg-black/50">
+          className="m-auto max-h-[85dvh] w-11/12 max-w-2xl overflow-y-auto rounded-lg bg-white text-gray-900 backdrop:bg-gray-600/50">
           <div className="p-5 wrap-anywhere">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-medium text-gray-900">Application Details</h3>

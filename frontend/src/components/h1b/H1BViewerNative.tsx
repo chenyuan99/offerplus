@@ -117,7 +117,7 @@ export function H1BViewerNative() {
         <button type="button" aria-expanded={showStats} className="min-h-10 px-2 underline" onClick={() => setShowStats(!showStats)}>
           Overall statistics
         </button>
-        <span role="status">{message}</span>
+        <output>{message}</output>
         {!loading && !error && totalRecords > 0 && (
           <div className="ml-auto">
             <H1BExportButton data={data} filters={urlFilters} totalRecords={totalRecords} onExportAll={exportAllData} />
@@ -131,7 +131,7 @@ export function H1BViewerNative() {
           <button type="button" onClick={refresh} className="mt-2 font-semibold underline">Retry</button>
         </div>
       )}
-      {loading && <p role="status" className="py-6 text-center">Loading filings…</p>}
+      {loading && <output className="block py-6 text-center">Loading filings…</output>}
       {!loading && !error && paginatedData && (
         <H1BTable data={paginatedData} sortConfig={sortConfig} onSort={handleSort}
           onPageChange={handlePageChange} onPageSizeChange={handlePageSizeChange} />

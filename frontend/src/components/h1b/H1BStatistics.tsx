@@ -22,11 +22,11 @@ export function H1BStatisticsComponent({
     if (error) onError?.(error);
   }, [error, onError]);
 
-  if (loading) return <p role="status">Loading statistics…</p>;
+  if (loading) return <output>Loading statistics…</output>;
   if (error || !statistics) {
     return (
       <div role="alert" className="flex flex-wrap items-center gap-3 text-gray-700">
-        Statistics unavailable.
+        <span>Statistics unavailable.</span>
         <button type="button" onClick={refresh} className="underline">Retry statistics</button>
       </div>
     );
