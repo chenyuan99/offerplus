@@ -28,14 +28,14 @@ function TrackerPreview() {
         <h2 className="text-lg font-bold tracking-tight sm:text-xl">Applications</h2>
         <span className="text-xs font-medium text-gray-600">Sample data</span>
       </div>
-      <div className="mt-4 flex flex-wrap gap-1 border-b border-gray-200 pb-3" role="group" aria-label="Filter sample applications">
+      <fieldset className="mt-4 flex flex-wrap gap-1 border-b border-gray-200 pb-3" aria-label="Filter sample applications">
         {['All', 'Interview', 'Offer'].map(stage => (
           <button key={stage} type="button" aria-pressed={stage === filter} onClick={() => setFilter(stage)}
             className={`min-h-10 rounded-lg px-3 text-sm font-medium ${stage === filter ? 'bg-[#861F41]/10 text-[#861F41]' : 'text-gray-600 hover:bg-gray-50'}`}>
             {stage}
           </button>
         ))}
-      </div>
+      </fieldset>
       <ul className="min-h-60 divide-y divide-gray-200" aria-live="polite">
         {visible.map(row => (
           <li key={row.company} className="flex min-h-20 items-center gap-3 py-3">
