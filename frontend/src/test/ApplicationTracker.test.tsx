@@ -1,9 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { ApplicationForm } from '../components/ApplicationForm';
+import { CompanyLogo } from '../components/CompanyLogo';
 import { Dashboard } from '../pages/Dashboard';
 import { displayDate, website } from '../utils/applicationTracker';
+
+afterEach(() => vi.unstubAllEnvs());
 
 const { create, order } = vi.hoisted(() => ({ create: vi.fn(), order: vi.fn() }));
 vi.mock('../services/api', () => ({ applicationsService: { create } }));
@@ -66,4 +69,60 @@ it('keeps date-only values in the same day and handles missing or malformed link
   expect(website('Atlas')).toBeUndefined();
   expect(website(null)).toBeUndefined();
   expect(website('https://example.org/jobs')?.hostname).toBe('example.org');
+});
+
+//= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-employer-logos
+//# The dashboard SHALL use the employer website or name for the logo and show employer initials if the image is unavailable.
+it('looks up name-only employers and uses their initials when the logo is missing', async () => {
+  vi.stubEnv('NEXT_PUBLIC_LOGO_DEV_TOKEN', 'test-key');
+  const employers = [
+    ['Google', 'G'], ['LG Ad Solutions', 'LG'], ['The Voleon Group', 'VG'],
+    ['Huxley', 'H'], ['Waymo', 'W'],
+  ];
+  order.mockResolvedValue({ data: employers.map(([name], id) => ({
+    id, company_name: name, company_link: null, job_title: 'Engineer', status: 'applied',
+    date_applied: '2026-08-01',
+  })) });
+  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  for (const [name, initials] of employers) {
+    const image = await screen.findByRole('img', { name: name + ' logo' });
+    const url = new URL(image.getAttribute('src') ?? '');
+    expect(url.origin).toBe('https://img.logo.dev');
+    expect(url.pathname).toBe('/name/' + encodeURIComponent(name));
+    expect(url.searchParams.get('fallback')).toBe('404');
+    fireEvent.error(image);
+    expect(screen.getByText(initials)).toBeVisible();
+  }
+  expect(screen.queryByText('CO')).toBeNull();
+});
+
+it('uses the employer domain, ignores shared hosts and retries on a changed website', () => {
+  vi.stubEnv('NEXT_PUBLIC_LOGO_DEV_TOKEN', 'test-key');
+  const { rerender } = render(<CompanyLogo companyName="A & B" companyLink="https://www.linkedin.com/company/ab?private=1" />);
+  const image = screen.getByRole('img');
+  expect(image.getAttribute('src')).toContain('/name/A%20%26%20B?');
+  expect(image.getAttribute('src')).not.toContain('private');
+  fireEvent.error(image);
+  expect(screen.getByText('AB')).toBeVisible();
+  rerender(<CompanyLogo companyName="A & B" companyLink="https://careers.example.co.uk/job?private=1" />);
+  const url = new URL(screen.getByRole('img').getAttribute('src') ?? '');
+  expect(url.pathname).toBe('/example.co.uk');
+  expect(url.searchParams.has('private')).toBe(false);
+});
+
+it('shows initials without a configured key and avoids requests for unknown employers', () => {
+  vi.stubEnv('NEXT_PUBLIC_LOGO_DEV_TOKEN', '');
+  const { rerender } = render(<CompanyLogo companyName="Waymo" />);
+  expect(screen.getByText('W')).toBeVisible();
+  vi.stubEnv('NEXT_PUBLIC_LOGO_DEV_TOKEN', 'test-key');
+  rerender(<CompanyLogo companyName="" />);
+  expect(screen.queryByRole('img')).toBeNull();
+});
+
+it('handles website imports without a scheme and keeps query parameters out of logo requests', () => {
+  vi.stubEnv('NEXT_PUBLIC_LOGO_DEV_TOKEN', 'test-key');
+  render(<CompanyLogo companyName="Google" companyLink="www.google.com/jobs?private=1" />);
+  const src = screen.getByRole('img').getAttribute('src');
+  expect(src).toContain('img.logo.dev/google.com?');
+  expect(src).not.toContain('private');
 });

@@ -1,9 +1,4 @@
-export const getCompanyLogo = (domain: string, size: number = 40): string => {
-  // Use Logo.dev API - add token via environment variable
-  const token = import.meta.env.NEXT_PUBLIC_LOGO_DEV_TOKEN || '';
-  const tokenParam = token ? `?token=${token}` : '';
-  return `https://img.logo.dev/${domain}${tokenParam}`;
-};
+import { website } from './applicationTracker';
 
 export const getCompanyDomain = (hostname: string): string => {
   // Extract main domain from hostname (e.g., nvidia.com from www.nvidia.com)
@@ -13,6 +8,32 @@ export const getCompanyDomain = (hostname: string): string => {
 // Exact host or subdomain match; substring checks would accept e.g. linkedin.com.evil.example
 const isHostOrSubdomain = (hostname: string, domain: string): boolean =>
   hostname === domain || hostname.endsWith(`.${domain}`);
+
+const recruitingHosts = [
+  'linkedin.com', 'greenhouse.io', 'lever.co', 'myworkdayjobs.com', 'eightfold.ai',
+  'ashbyhq.com', 'smartrecruiters.com', 'indeed.com', 'workable.com',
+];
+
+function logoHost(link?: string) {
+  if (!link) return undefined;
+  const url = website(link) ?? website(`https://${link}`);
+  if (!url?.hostname.includes('.') || url.username || url.password) return undefined;
+  return url.hostname.replace(/^(?:www|jobs|careers)\./, '');
+}
+
+export function getCompanyLogo(name: string, link: string | undefined, size: number) {
+  const token = import.meta.env.NEXT_PUBLIC_LOGO_DEV_TOKEN;
+  if (!token) return undefined;
+
+  const host = logoHost(link);
+  const shared = host && recruitingHosts.some(site => isHostOrSubdomain(host, site));
+  const params = new URLSearchParams({ token, size: String(size * 2), fallback: '404' });
+  if (host && !shared) return `https://img.logo.dev/${host}?${params}`;
+
+  // Only send the employer name. Imported links can contain private query parameters.
+  if (!name || name === host || /[:?@#]/.test(name) || !/[\p{L}\p{N}]/u.test(name)) return undefined;
+  return `https://img.logo.dev/name/${encodeURIComponent(name)}?${params}`;
+}
 
 const toTitleCase = (slug: string): string =>
   slug.replace(/[-_.]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
