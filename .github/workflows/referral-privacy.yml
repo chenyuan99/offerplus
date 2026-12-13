@@ -34,6 +34,7 @@ jobs:
       - name: Verify the database contract twice in a disposable database
         working-directory: supabase/tests/referrals
         run: |
+          set -o pipefail
           sudo systemctl start postgresql
           sudo -u postgres createdb referral_test
           cat setup.sql schema.sql schema.sql isolation.sql | sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d referral_test

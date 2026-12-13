@@ -16,3 +16,11 @@ CREATE TABLE public.applications (
 INSERT INTO public.applications(user_id) SELECT id FROM auth.users;
 SELECT set_config('test.a', (SELECT user_id::text FROM applications WHERE id = 1), true);
 SELECT set_config('test.b', (SELECT user_id::text FROM applications WHERE id = 2), true);
+
+-- Test-only helpers for switching the simulated JWT and retaining A's known ID.
+CREATE FUNCTION auth.test_actor(actor text) RETURNS void LANGUAGE sql AS $$
+  SELECT set_config('request.jwt.claim.sub', coalesce(current_setting('test.' || actor, true), ''), true)
+$$;
+CREATE FUNCTION auth.test_contact() RETURNS uuid LANGUAGE sql STABLE AS $$
+  SELECT current_setting('test.contact')::uuid
+$$;

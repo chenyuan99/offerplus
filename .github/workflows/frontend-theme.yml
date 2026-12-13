@@ -43,8 +43,10 @@ jobs:
           export REFERRAL_TEST_MARKER="$(node -p 'crypto.randomUUID()')"
           export REFERRAL_REFERENCE_FILE="$RUNNER_TEMP/synthetic-reference"
           printf '%s\n' "$REFERRAL_TEST_MARKER" > "$REFERRAL_REFERENCE_FILE"
+          export REFERRAL_ARTIFACT_DIR="$(mktemp -d "$RUNNER_TEMP/review.XXXXXXXX")"
           result=0
-          node --test --test-concurrency=1 scripts/*.test.mjs > "$RUNNER_TEMP/browser.log" 2>&1 || result=$?
-          python3 -I ../scripts/privacy/guard.py --artifacts dist "$RUNNER_TEMP/browser.log"
-          cat "$RUNNER_TEMP/browser.log"
+          node --test --test-concurrency=1 scripts/*.test.mjs > "$REFERRAL_ARTIFACT_DIR/browser.log" 2>&1 || result=$?
+          cp -R dist "$REFERRAL_ARTIFACT_DIR/"
+          python3 -I ../scripts/privacy/guard.py --artifacts
+          cat "$REFERRAL_ARTIFACT_DIR/browser.log"
           exit "$result"

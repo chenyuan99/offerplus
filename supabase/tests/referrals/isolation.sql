@@ -1,6 +1,6 @@
 -- The actor roles are unprivileged. Never run assertions as the schema owner.
 SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub', current_setting('test.a'), true);
+SELECT auth.test_actor('a');
 INSERT INTO referral_contacts(employer, channel, contact_value, notes)
 VALUES ('Example Robotics', 'email', gen_random_uuid()::text || '@example.invalid', 'original');
 --= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-selective-save
@@ -19,7 +19,7 @@ SELECT set_config('test.request', (SELECT id::text FROM referral_requests), true
 
 --= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-read-isolation
 --# Only the owner SHALL see stored contacts and requests, including search results and counts.
-SELECT set_config('request.jwt.claim.sub', current_setting('test.b'), true);
+SELECT auth.test_actor('b');
 INSERT INTO referral_contacts(employer, channel, contact_value)
 VALUES ('Example Robotics', 'email', gen_random_uuid()::text || '@example.invalid');
 INSERT INTO referral_requests(contact_id, application_id) SELECT id, 2 FROM referral_contacts;
@@ -27,7 +27,7 @@ DO $$
 BEGIN
     IF (SELECT count(*) FROM referral_contacts WHERE employer ILIKE 'example%') <> 1
        OR (SELECT count(*) FROM referral_requests) <> 1
-       OR EXISTS (SELECT FROM referral_contacts WHERE id = current_setting('test.contact')::uuid)
+       OR EXISTS (SELECT FROM referral_contacts WHERE id = auth.test_contact())
        OR EXISTS (SELECT FROM referral_requests WHERE id = current_setting('test.request')::uuid)
     THEN RAISE EXCEPTION 'P3 owner isolation failed'; END IF;
 END $$;
@@ -37,7 +37,7 @@ END $$;
 DO $$
 DECLARE
     a uuid := current_setting('test.a')::uuid;
-    target uuid := current_setting('test.contact')::uuid;
+    target uuid := auth.test_contact();
     own_id uuid := (SELECT id FROM referral_contacts);
 BEGIN
     BEGIN
@@ -83,7 +83,7 @@ BEGIN
 END $$;
 
 SET LOCAL ROLE anon;
-SELECT set_config('request.jwt.claim.sub', '', true);
+SELECT auth.test_actor(NULL);
 DO $$
 DECLARE
     relation text;
@@ -107,19 +107,19 @@ END $$;
 --= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-session-and-deletion
 --# The manager SHALL clear session data on exit and remove only the confirmed contact and its linked requests.
 SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub', current_setting('test.a'), true);
+SELECT auth.test_actor('a');
 DO $$
 BEGIN
     IF (SELECT notes FROM referral_contacts) IS DISTINCT FROM 'original'
        OR (SELECT stage FROM referral_requests) IS DISTINCT FROM 'draft'
     THEN RAISE EXCEPTION 'P4 owner data changed'; END IF;
-    UPDATE referral_contacts SET notes = 'reviewed';
+    UPDATE referral_contacts SET notes = 'reviewed' WHERE id = auth.test_contact();
     IF NOT FOUND THEN RAISE EXCEPTION 'P4 owner edit denied'; END IF;
-    DELETE FROM referral_contacts WHERE id = current_setting('test.contact')::uuid;
+    DELETE FROM referral_contacts WHERE id = auth.test_contact();
     IF NOT FOUND OR EXISTS (SELECT FROM referral_requests)
     THEN RAISE EXCEPTION 'P5 contact cascade failed'; END IF;
 END $$;
-SELECT set_config('request.jwt.claim.sub', current_setting('test.b'), true);
+SELECT auth.test_actor('b');
 DO $$
 BEGIN
     IF (SELECT count(*) FROM referral_contacts) <> 1 OR (SELECT count(*) FROM referral_requests) <> 1

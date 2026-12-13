@@ -19,9 +19,9 @@ class PublicationTests(unittest.TestCase):
         self.work = self.root / 'work'
         self.work.mkdir()
         self.remote = self.root / 'receiver.git'
-        self.secret = 'Résumé ' + uuid4().hex
+        self.synthetic_marker = 'Résumé ' + uuid4().hex
         self.reference = self.root / 'reference'
-        self.reference.write_text(self.secret + '\n')
+        self.reference.write_text(self.synthetic_marker + '\n')
         self.env = dict(PATH=os.environ['PATH'], HOME=str(self.root),
                         GIT_CONFIG_NOSYSTEM='1', GIT_ALLOW_PROTOCOL='file',
                         REFERRAL_REFERENCE_FILE=str(self.reference))
@@ -53,7 +53,7 @@ class PublicationTests(unittest.TestCase):
         self.assertEqual(result.returncode, int(blocked))
         output = result.stdout + result.stderr
         self.assertIn('blocked' if blocked else 'passed', output)
-        self.assertNotIn(self.secret.split()[-1], output)
+        self.assertNotIn(self.synthetic_marker.split()[-1], output)
         self.assertNotIn(str(self.root), output)
 
     #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-clean-checkout
@@ -68,8 +68,8 @@ class PublicationTests(unittest.TestCase):
     ## The publication guard SHALL reject staged referral exports and private markers without printing their contents.
     def test_force_added_export_renamed_file_and_comment(self):
         (self.work / '.gitignore').write_text('*.md\n')
-        for name, value in [('referrals.md', 'ignored'), ('renamed.json', self.secret),
-                            ('seed.sql', self.secret), ('code.py', '# ' + self.secret)]:
+        for name, value in [('referrals.md', 'ignored'), ('renamed.json', self.synthetic_marker),
+                            ('seed.sql', self.synthetic_marker), ('code.py', '# ' + self.synthetic_marker)]:
             with self.subTest(name=name):
                 (self.work / name).write_text(value)
                 self.git('add', '-f', name)
@@ -90,26 +90,26 @@ class PublicationTests(unittest.TestCase):
     #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-outgoing-history
     ## The publication guard SHALL check every outgoing commit, path, blob and annotated tag before transfer.
     def test_add_then_delete(self):
-        self.commit(self.secret)
+        self.commit(self.synthetic_marker)
         self.commit('clean')
         self.assertFalse(self.git('diff', self.base, 'HEAD').stdout)
         self.assert_blocked_push('main')
 
     def test_message_and_annotated_tag(self):
-        self.git('tag', '-a', 'release', '-m', self.secret)
+        self.git('tag', '-a', 'release', '-m', self.synthetic_marker)
         self.assert_blocked_push('release')
-        self.commit('clean change', self.secret)
+        self.commit('clean change', self.synthetic_marker)
         self.assert_blocked_push('main')
 
     def test_filename_only(self):
-        self.git('mv', 'sample.txt', self.secret)
+        self.git('mv', 'sample.txt', self.synthetic_marker)
         self.git('commit', '-qm', 'rename')
         self.assert_blocked_push('main')
 
     def test_new_branch_includes_intermediate_commits(self):
         self.env['REFERRAL_REVIEWED_BASE'] = self.base
         self.git('switch', '-qc', 'topic')
-        self.commit(self.secret)
+        self.commit(self.synthetic_marker)
         self.commit('clean')
         self.assert_blocked_push('topic')
 
@@ -135,11 +135,11 @@ class PublicationTests(unittest.TestCase):
     #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-private-matching
     ## The private check SHALL compare normalized and URL-encoded values against an external reference set and reject missing or invalid inputs.
     def test_encoded_match_and_untrusted_references(self):
-        self.commit(quote(self.secret.upper()))
+        self.commit(quote(self.synthetic_marker.upper()))
         self.check_guard('--history')
-        self.commit(quote(self.secret).replace('%20', '+'))
-        self.check_guard('--public-range', self.base, self.git('rev-parse', 'HEAD').stdout.strip(), blocked=False)
-        self.check_guard('--artifacts', self.work / 'sample.txt')
+        (self.work / 'sample.txt').write_text(quote(self.synthetic_marker).replace('%20', '+'))
+        self.git('add', 'sample.txt')
+        self.check_guard('--staged')
         self.reference.write_text('')
         self.check_guard('--staged')
         self.env['REFERRAL_REFERENCE_FILE'] = 'sample.txt'
@@ -152,7 +152,7 @@ class PublicationTests(unittest.TestCase):
     def test_hidden_branch_and_shallow_clone(self):
         self.check_guard('--history', blocked=False)
         self.git('switch', '-qc', 'other')
-        self.commit(self.secret)
+        self.commit(self.synthetic_marker)
         self.git('switch', '-q', 'main')
         self.check_guard('--history')
         self.git('clone', '--depth=1', '-b', 'main', self.remote.as_uri(), str(self.root/'shallow'))
@@ -163,14 +163,22 @@ class PublicationTests(unittest.TestCase):
     ## The artifact check SHALL flag private markers in exported build output and diagnostics and reject unreadable targets.
     def test_artifacts_and_scan_failures(self):
         out = self.root / 'artifacts'
+        self.check_guard('--artifacts')
+        self.env['REFERRAL_ARTIFACT_DIR'] = str(self.work)
+        self.check_guard('--artifacts')
+        self.env['REFERRAL_ARTIFACT_DIR'] = str(out)
+        self.check_guard('--artifacts')
         out.mkdir()
-        self.check_guard('--artifacts', out)
+        self.check_guard('--artifacts')
         for name in ['bundle.js', 'app.js.map', 'build.log', 'trace.json', 'page.html', 'review.txt']:
             target = out / name
-            target.write_text(self.secret)
-            self.check_guard('--artifacts', out)
+            target.write_text(self.synthetic_marker)
+            self.check_guard('--artifacts')
             target.write_text('clean')
-        self.check_guard('--artifacts', out, blocked=False)
-        self.check_guard('--artifacts', out / 'absent')
+        self.check_guard('--artifacts', blocked=False)
+        link = out / 'redirect'
+        link.symlink_to(self.work)
+        self.check_guard('--artifacts')
+        link.unlink()
         (out / 'archive').write_bytes(b'\0')
-        self.check_guard('--artifacts', out)
+        self.check_guard('--artifacts')

@@ -32,6 +32,10 @@ def git(*args):
     ).stdout
 
 
+def checkout():
+    return Path(git('rev-parse', '--show-toplevel').decode().strip()).resolve()
+
+
 def normalize(value):
     for _ in range(2):
         value = unquote(value)
@@ -41,7 +45,7 @@ def normalize(value):
 #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-private-matching
 ## The private check SHALL compare normalized and URL-encoded values against an external reference set and reject missing or invalid inputs.
 def references(path):
-    root = Path(git('rev-parse', '--show-toplevel').decode().strip()).resolve()
+    root = checkout()
     if not path.is_absolute() or path.is_symlink():
         raise Blocked('reference-location')
     target = path.resolve(strict=True)
@@ -148,6 +152,18 @@ def history(needles):
 
 #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-artifacts
 ## The artifact check SHALL flag private markers in exported build output and diagnostics and reject unreadable targets.
+def scan_artifacts(needles):
+    # No caller-selected filenames. Only walk a dedicated export outside Git.
+    root = Path(os.environ['REFERRAL_ARTIFACT_DIR'])
+    if not root.is_absolute() or root.is_symlink() or not root.is_dir():
+        raise Blocked('artifact-location')
+    root = root.resolve(strict=True)
+    repo = checkout()
+    if root.is_relative_to(repo) or repo.is_relative_to(root):
+        raise Blocked('artifact-location')
+    artifacts(root, needles)
+
+
 def artifacts(path, needles):
     check(path.name.encode(), needles, filename=True)
     if path.is_symlink():
@@ -158,7 +174,7 @@ def artifacts(path, needles):
             raise Blocked('empty-target')
         for child in children:
             artifacts(child, needles)
-    elif path.is_file() and path.stat().st_size <= LIMIT:
+    elif path.is_file() and path.stat().st_nlink == 1 and path.stat().st_size <= LIMIT:
         check(path.read_bytes(), needles)
     else:
         raise Blocked('manual-review')
@@ -170,7 +186,7 @@ def main():
     mode.add_argument('--staged', action='store_true')
     mode.add_argument('--pre-push', action='store_true')
     mode.add_argument('--history', action='store_true')
-    mode.add_argument('--artifacts', type=Path, nargs='+')
+    mode.add_argument('--artifacts', action='store_true')
     mode.add_argument('--public-range', nargs=2, metavar=('BASE', 'TIP'))
     args = parser.parse_args()
     #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-clean-checkout
@@ -185,8 +201,7 @@ def main():
         return
     needles = references(Path(os.environ['REFERRAL_REFERENCE_FILE']))
     if args.artifacts:
-        for target in args.artifacts:
-            artifacts(target, needles)
+        scan_artifacts(needles)
     elif args.pre_push:
         outgoing(needles)
     elif args.history:

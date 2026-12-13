@@ -15,4 +15,4 @@
 
 ## 2. Browser verification
 
-- [ ] 2.1 Run the Chromium network, history and storage checks in a Playwright environment.
+- [x] 2.1 Run the Chromium network, history and storage checks in a Playwright environment.
