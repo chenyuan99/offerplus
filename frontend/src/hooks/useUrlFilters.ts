@@ -106,10 +106,11 @@ export function useUrlFilters(options: UseUrlFiltersOptions = {}): UseUrlFilters
 
   // Clear all filters
   const clearFilters = useCallback(() => {
+    if (debounceTimeout) clearTimeout(debounceTimeout);
     const clearedFilters = getDefaultFilters();
     setFilters(clearedFilters);
     setSearchParams(new URLSearchParams(), { replace: true });
-  }, [setSearchParams]);
+  }, [setSearchParams, debounceTimeout]);
 
   // Set filters from URL (useful for programmatic updates)
   const setFiltersFromUrl = useCallback((urlFilters: Partial<H1BFilters>) => {

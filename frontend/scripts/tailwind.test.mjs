@@ -14,7 +14,7 @@ test('PostCSS compiles the application stylesheet and migrated utilities', async
   const source = await readFile(from, 'utf8');
   const { css } = await postcss(plugins).process(source, { from });
   assert.doesNotMatch(css, /@(?:import ['"]tailwindcss|tailwind)\b/);
-  for (const selector of ['.flex', '.shrink-0', '.grow', '.shadow-xs', '.outline-hidden', '.bg-black\\/50', '.bg-gray-600\\/50']) {
+  for (const selector of ['.flex', '.shrink-0', '.grow', '.shadow-xs', '.outline-hidden', '.bg-black\\/50', '.backdrop\\:bg-gray-600\\/50::backdrop']) {
     assert.ok(css.includes(`${selector} {`), `Missing generated utility: ${selector}`);
   }
 });

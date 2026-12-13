@@ -55,28 +55,7 @@ export class H1BNativeFilterService {
       // Execute query with timeout protection
       const { data, error, count } = await query;
 
-      if (error) {
-        console.error('Error fetching filtered applications:', error);
-        
-        // Handle specific timeout or table not found errors gracefully
-        if (error.message.includes('timeout') || 
-            error.message.includes('canceling statement') ||
-            error.message.includes('relation') ||
-            error.message.includes('does not exist')) {
-          console.warn('Database issue detected, returning empty result:', error.message);
-          return {
-            data: [],
-            totalRecords: 0,
-            totalPages: 0,
-            currentPage: validatedPageNumber,
-            pageSize: validatedPageSize,
-            hasNextPage: false,
-            hasPreviousPage: false
-          };
-        }
-        
-        throw new Error(`Failed to fetch filtered applications: ${error.message}`);
-      }
+      if (error) throw new Error(error.message);
 
       // Calculate pagination metadata
       const totalRecords = count || 0;

@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { H1BFilters, H1BRecord, PaginatedData, H1BStatistics, SortConfig } from '../types/h1b';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { H1BFilters, H1BRecord, PaginatedData, SortConfig } from '../types/h1b';
 import { H1BNativeFilterService, H1BFilterOptions } from '../services/h1bNativeFilterService';
 
 interface UseH1BNativeFiltersOptions {
@@ -13,7 +13,6 @@ interface UseH1BNativeFiltersReturn {
   // Data
   data: H1BRecord[];
   paginatedData: PaginatedData<H1BRecord> | null;
-  statistics: H1BStatistics | null;
   uniqueValues: {
     employers: string[];
     statuses: string[];
@@ -61,17 +60,17 @@ export function useH1BNativeFilters(options: UseH1BNativeFiltersOptions = {}): U
 
   // State
   const [paginatedData, setPaginatedData] = useState<PaginatedData<H1BRecord> | null>(null);
-  const [statistics, setStatistics] = useState<H1BStatistics | null>(null);
+  const request = useRef(0);
   const [uniqueValues, setUniqueValues] = useState({
     employers: [] as string[],
     statuses: [] as string[],
     jobTitles: [] as string[]
   });
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(autoFetch);
   const [error, setError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialPageSize);
-  const [debounceTimeout, setDebounceTimeout] = useState<NodeJS.Timeout | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [sortConfig, setSortConfig] = useState<SortConfig>({
     column: 'id',
     direction: 'desc'
@@ -95,6 +94,8 @@ export function useH1BNativeFilters(options: UseH1BNativeFiltersOptions = {}): U
     size: number = pageSize,
     sort: SortConfig = sortConfig
   ) => {
+    clearTimeout(timer.current);
+    const id = ++request.current;
     try {
       setLoading(true);
       setError(null);
@@ -112,21 +113,14 @@ export function useH1BNativeFilters(options: UseH1BNativeFiltersOptions = {}): U
         sortOrder: sort.direction
       };
 
-      // Fetch paginated data and statistics in parallel
-      const [paginatedResult, statisticsResult] = await Promise.all([
-        H1BNativeFilterService.getFilteredApplications(filtersToUse, options),
-        H1BNativeFilterService.getFilteredStatistics(filtersToUse)
-      ]);
-
-      setPaginatedData(paginatedResult);
-      setStatistics(statisticsResult);
-
+      const result = await H1BNativeFilterService.getFilteredApplications(filtersToUse, options);
+      if (id === request.current) setPaginatedData(result);
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Failed to fetch H1B data';
-      setError(errorMessage);
-      console.error('H1B native filters error:', err);
+      if (id !== request.current) return;
+      setPaginatedData(null);
+      setError(err instanceof Error ? err.message : 'Could not load filings');
     } finally {
-      setLoading(false);
+      if (id === request.current) setLoading(false);
     }
   }, [filters, currentPage, pageSize, sortConfig]);
 
@@ -137,16 +131,12 @@ export function useH1BNativeFilters(options: UseH1BNativeFiltersOptions = {}): U
     size: number = pageSize,
     sort: SortConfig = sortConfig
   ) => {
-    if (debounceTimeout) {
-      clearTimeout(debounceTimeout);
-    }
-
-    const timeout = setTimeout(() => {
-      fetchData(filtersToUse, page, size, sort);
-    }, debounceMs);
-
-    setDebounceTimeout(timeout);
-  }, [debounceTimeout, debounceMs, fetchData, pageSize, sortConfig]);
+    clearTimeout(timer.current);
+    request.current++;
+    setLoading(true);
+    setError(null);
+    timer.current = setTimeout(() => { void fetchData(filtersToUse, page, size, sort); }, debounceMs);
+  }, [debounceMs, fetchData, pageSize, sortConfig]);
 
   // Load unique values for dropdowns
   const loadUniqueValues = useCallback(async () => {
@@ -251,20 +241,15 @@ export function useH1BNativeFilters(options: UseH1BNativeFiltersOptions = {}): U
     }
   }, []); // Only run on mount
 
-  // Cleanup timeout on unmount
-  useEffect(() => {
-    return () => {
-      if (debounceTimeout) {
-        clearTimeout(debounceTimeout);
-      }
-    };
-  }, [debounceTimeout]);
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    request.current++;
+  }, []);
 
   return {
     // Data
     data,
     paginatedData,
-    statistics,
     uniqueValues,
 
     // State
