@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { web, fields, type Message, type Checks, type Snapshot, type Listing } from '../../src/contracts.ts'
+import { apiOrigin, web, fields, type Message, type Checks, type Snapshot, type Listing } from '../../src/contracts.ts'
 import './style.css'
 
 const states: Record<string, string> = {
@@ -59,6 +59,15 @@ function Results({ checks, job }: Readonly<{ checks: Checks; job: Listing }>) {
         <dd>{summary}</dd>
       </div>
     </dl>
+  )
+}
+
+function AccountLink() {
+  if (!apiOrigin()) return <small>Offline preview</small>
+  return (
+    <a href={web + '/saved-jobs'} target="_blank" rel="noreferrer">
+      Saved jobs ↗
+    </a>
   )
 }
 
@@ -166,10 +175,9 @@ function Popup() {
         <strong>
           Offers<span>+</span>
         </strong>
-        <a href={web + '/saved-jobs'} target="_blank" rel="noreferrer">
-          Saved jobs ↗
-        </a>
+        <AccountLink />
       </header>
+      {!apiOrigin() && <p>Review job details locally. Install the connected build to sign in and save jobs.</p>}
       {job && snapshot && (
         <>
           <small>
@@ -200,7 +208,7 @@ function Popup() {
             Listing sponsorship <b>{job.sponsorship}</b>
           </p>
           {checks && <Results checks={checks} job={job} />}
-          {snapshot.connected ? (
+          {snapshot.connected && (
             <section>
               <button disabled={busy || !valid} onClick={() => act(() => execute('check'))}>
                 {checks ? 'Refresh checks' : 'Check job'}
@@ -252,7 +260,8 @@ function Popup() {
                 Disconnect
               </button>
             </section>
-          ) : (
+          )}
+          {!snapshot.connected && apiOrigin() && (
             <>
               <p>
                 Check or save shares the title, employer, site and link with OfferPlus. The description stays

@@ -15,14 +15,19 @@ npm run zip
 npm run smoke
 ```
 
-Load `.output/chrome-mv3` as an unpacked extension. The default preview uses the reserved `preview.invalid` host for the intercepted Chrome test fixture. Capture and editing work offline. Account operations require a configured pilot build. CI tests the contents of the generated ZIP and saves its checksum alongside it.
+Load `.output/chrome-mv3` as an unpacked extension. The popup identifies offline builds and omits sign-in and account links. The default preview uses the reserved `preview.invalid` host for the intercepted Chrome test fixture. Capture and editing work offline. Account operations require a configured pilot build. CI tests the contents of the generated ZIP and saves its checksum alongside it.
 
 ## Connect a private pilot
 
 1. Test migrations on a representative database before merging to develop. The extension migration requires the existing application events, employer cooldowns and H-1B tables. Run `supabase/functions/agent-api/integration/run.sh` from the repo root with Docker and Deno available.
 2. Deploy the Agent API and web changes together. The Edge Function authenticates the web session against Supabase Auth, exchanges a single-use PKCE code and verifies short-lived hashed grants on extension operations. Existing API keys remain separate. Verify the gateway accepts opaque bearer credentials and the function rejects unauthenticated calls.
-3. Set `OFFERPLUS_API_ORIGIN` to the project's HTTPS Supabase origin and `OFFERPLUS_WEB_ORIGIN` to the web origin serving this release. Run `npm run zip`. Install the unpacked build in a test profile. Record its ID from Chrome's extensions page. A store build has its own ID.
-4. Set both the web build variable `NEXT_PUBLIC_CHROME_REDIRECTS` and the Edge Function variable `CHROME_REDIRECTS` to a comma-separated list of exact approved callbacks of the form `https://<extension-id>.chromiumapp.org/offerplus`. Use the development ID only in staging. Use the assigned store ID in production. Missing configuration disables access. Never put API keys or credentials in the extension.
+3. Unpack a tested preview into `extension/.output/tested` so its manifest is at `.output/tested/manifest.json`. Run the following from `extension/`. Use the Supabase project that serves the web app. The default website is `https://www.offerplus.io`. For a different site, build the preview with `OFFERPLUS_WEB_ORIGIN` first.
+
+   ```sh
+   OFFERPLUS_API_ORIGIN=https://PROJECT_REF.supabase.co node prepare-pilot.mjs
+   ```
+
+4. Set `NEXT_PUBLIC_CHROME_REDIRECTS` in the web deployment and `CHROME_REDIRECTS` on the Agent API to the exact callback printed by the command. Preserve any other approved entries using a comma-separated list. Rebuild the web app and verify the function picked up its configuration. Load `.output/pilot` unpacked and confirm Chrome's ID matches the callback. Reuse the same output directory for updates to preserve its public key and ID. Treat this as a private pilot. Use the assigned store ID for distribution. Never include Supabase credentials in the extension.
 5. Open a job, select **Connect OfferPlus**, sign in if prompted and approve access. Reopen the popup if Chrome closed it. Verify checks, bookmark and confirmed application history with two test accounts. Test disconnect and web revocation at `/saved-jobs`.
 
 ## Data use and rollback

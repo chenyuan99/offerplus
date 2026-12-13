@@ -1,4 +1,4 @@
-import { fields, validMessage, web, type Message, type Snapshot } from './contracts.ts'
+import { apiOrigin, fields, validMessage, web, type Message, type Snapshot } from './contracts.ts'
 type Session = { access: string; expires_at: string }
 const random = () => crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '')
 const store = () => chrome.storage.session
@@ -6,10 +6,13 @@ const current = async () => (await store().get('session')).session as Session | 
 async function forget(access: string) {
   if ((await current())?.access === access) await store().remove('session')
 }
+function requireApi() {
+  const origin = apiOrigin()
+  if (!origin) throw new Error('Offline preview. Install the connected build to sign in.')
+  return origin
+}
 async function request(path: string, body: unknown, access?: string) {
-  const origin = chrome.runtime.getManifest().host_permissions?.[0]?.slice(0, -2)
-  if (!origin || origin.endsWith('.invalid'))
-    throw new Error('Preview build. Configure the OfferPlus API to connect.')
+  const origin = requireApi()
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   if (access) headers.Authorization = 'Bearer ' + access
   const response = await fetch(origin + '/functions/v1/agent-api' + path, {
@@ -38,6 +41,7 @@ export function validateCallback(result: string, redirect: string, state: string
   return code
 }
 async function connect() {
+  requireApi()
   const verifier = random(),
     state = random()
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
@@ -54,7 +58,10 @@ async function connect() {
   if (!result) throw new Error('Connection cancelled.')
   const code = validateCallback(result, redirect_uri, state)
   const session = await request('/auth/extension/exchange', { code, verifier, redirect_uri })
-  await store().set({ session })
+  const expires = Date.parse(session?.expires_at)
+  if (!/^ext_[a-f0-9]{64}$/.test(session?.access) || !Number.isFinite(expires) || expires <= Date.now())
+    throw new Error('OfferPlus did not return a valid session. Try connecting again.')
+  await store().set({ session: { access: session.access, expires_at: session.expires_at } })
 }
 
 async function capture(): Promise<Snapshot> {

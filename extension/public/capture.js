@@ -20,6 +20,27 @@
     return postings.length === 1 ? postings[0] : null
   }
 
+  // LinkedIn can update the selected ID before replacing the tab title.
+  // This property lives in Chrome's isolated world for the current document.
+  function currentTabTitle(id) {
+    const key = Symbol.for('offerplus.linkedin.tab')
+    const label = document.title.replace(/^\(\d+\)\s*/, '').trim()
+    if (document[key]?.label !== label) document[key] = { id, label }
+    return document[key].id === id ? label : ''
+  }
+
+  function linkedInFallback(id, existing) {
+    if (!/^\d+$/.test(id)) return {}
+    const parts = currentTabTitle(id).split('|').map(clean)
+    const [title, company, site] = parts
+    if (parts.length !== 3 || site !== 'LinkedIn' || !title || !company) return {}
+    if (/^(jobs|job search|search results|linkedin)$/i.test(title)) return {}
+    // Never combine a stale header with a different job's company.
+    const matches = (value, expected) => !clean(value) || clean(value).toLowerCase() === expected.toLowerCase()
+    if (!matches(existing.title, title) || !matches(existing.company, company)) return {}
+    return { title, company }
+  }
+
   function linkedIn(url) {
     const externalId =
       url.searchParams.get('currentJobId') || /\/view\/(?:[^/]*-)?(\d+)\/?$/.exec(url.pathname)?.[1]
@@ -120,9 +141,15 @@
   const posting = structuredPosting()
   const listing = readListing(url, posting)
   const structuredId = clean(String(posting?.identifier?.value ?? ''))
+  const fallback = listing.platform === 'LinkedIn'
+    ? linkedInFallback(listing.externalId, {
+        title: listing.title || posting?.title,
+        company: listing.company || posting?.hiringOrganization?.name,
+      })
+    : {}
   return {
-    title: choose(listing.title, posting?.title),
-    company: choose(listing.company, posting?.hiringOrganization?.name),
+    title: choose(listing.title || fallback.title, posting?.title),
+    company: choose(listing.company || fallback.company, posting?.hiringOrganization?.name),
     platform: listing.platform,
     link: canonicalLink(url, structuredId),
     externalId: clean(listing.externalId || structuredId),

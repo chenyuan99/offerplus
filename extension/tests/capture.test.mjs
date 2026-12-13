@@ -114,3 +114,34 @@ test('canonical links discard adjacent secrets and preserve selected posting ide
   const linkedIn = capture('https://www.linkedin.com/jobs/view/software-engineer-1234/', '')
   assert.equal(linkedIn.link, 'https://www.linkedin.com/jobs/view/1234')
 })
+
+const results = 'https://www.linkedin.com/jobs/search-results/?currentJobId=123&keywords=Backend&trackingId=private'
+const tabTitle = '<title>(4) Engineer (Full Stack or Back End) | Example Inc | LinkedIn</title>'
+test('LinkedIn split view uses the job-specific tab title without reading neighboring cards', () => {
+  const job = capture(results, tabTitle + '<h1>Backend jobs</h1><a href="/jobs/view/456/">Other job</a>')
+  assert.equal(job.title, 'Engineer (Full Stack or Back End)')
+  assert.equal(job.company, 'Example Inc')
+  assert.equal(job.externalId, '123')
+  assert.equal(job.link, 'https://www.linkedin.com/jobs/view/123')
+})
+
+test('LinkedIn fills a missing field only when the visible detail agrees with the tab', () => {
+  const heading = '<h1 class="top-card-layout__title">Engineer (Full Stack or Back End)</h1>'
+  assert.equal(capture(results, tabTitle + heading).company, 'Example Inc')
+  const changed = capture(results, tabTitle + heading.replace('Engineer', 'Designer'))
+  assert.equal(changed.title, 'Designer (Full Stack or Back End)')
+  assert.equal(changed.company, '')
+})
+
+test('LinkedIn ignores stale, ambiguous and generic page titles', () => {
+  for (const title of ['Backend jobs | LinkedIn', 'Jobs | Example | LinkedIn', 'Dev | A | B | LinkedIn']) {
+    const job = capture(results, '<title>' + title + '</title>')
+    assert.equal(job.title, '')
+    assert.equal(job.company, '')
+  }
+  assert.equal(capture('https://www.linkedin.com/jobs/search-results/', tabTitle).company, '')
+  assert.equal(capture('https://example.test/jobs/view/123', tabTitle).company, '')
+  const job = capture(results, tabTitle + schema({ title: 'Different' }))
+  assert.equal(job.title, 'Different')
+  assert.equal(job.company, 'Example')
+})

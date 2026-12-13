@@ -31,6 +31,15 @@ jobs:
           unzip -q .output/*-chrome.zip -d .output/tested
           node tests/smoke.mjs --packaged
           sha256sum .output/*-chrome.zip > .output/SHA256SUMS
+      - name: Check the connected build and its stable Chrome callback
+        env:
+          OFFERPLUS_API_ORIGIN: https://pilot.test
+          PILOT_DIRECTORY: .output/pilot
+        run: |
+          PILOT_CALLBACK=$(node prepare-pilot.mjs)
+          export PILOT_CALLBACK
+          test "$PILOT_CALLBACK" = "$(node prepare-pilot.mjs)"
+          node tests/smoke.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: chrome-preview-${{ github.sha }}

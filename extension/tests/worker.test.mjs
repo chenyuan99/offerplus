@@ -116,3 +116,73 @@ test('changing accounts while reading drops the previous response', async () => 
   assert.match(result.error, /Account changed/)
   assert.equal(result.value, undefined)
 })
+
+test('offline preview rejects Connect before opening a consent window', async () => {
+  const worker = setup()
+  chrome.runtime.getManifest = () => ({ host_permissions: ['https://preview.invalid/*'] })
+  let opened = false
+  chrome.identity = { launchWebAuthFlow: () => { opened = true } }
+  const result = await worker.send({ type: 'connect' })
+  assert.match(result.error, /Offline preview/)
+  assert.equal(opened, false)
+})
+
+test('connected build binds consent to the PKCE exchange and stores only a valid session', async () => {
+  const worker = setup()
+  const expires_at = new Date(Date.now() + 3600000).toISOString()
+  const access = 'ext_' + 'b'.repeat(64)
+  let stored, challenge, response = {}
+  chrome.storage.session.set = async (value) => { stored = value }
+  chrome.identity = {
+    getRedirectURL: (path) => {
+      assert.equal(path, 'offerplus')
+      return redirect
+    },
+    launchWebAuthFlow: async ({url, interactive}) => {
+      assert.equal(interactive, true)
+      const consent = new URL(url)
+      assert.equal(consent.origin + consent.pathname, 'https://www.offerplus.io/extension/connect')
+      const params = consent.searchParams
+      assert.equal(params.get('redirect_uri'), redirect)
+      assert.match(params.get('state'), /^[a-f0-9]{64}$/)
+      challenge = params.get('challenge')
+      return redirect + '?code=fixture&state=' + params.get('state')
+    },
+  }
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, 'https://example.test/functions/v1/agent-api/auth/extension/exchange')
+    const {code, verifier, redirect_uri} = JSON.parse(options.body)
+    assert.equal(code, 'fixture')
+    assert.equal(redirect_uri, redirect)
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
+    assert.equal(Buffer.from(digest).toString('base64url'), challenge)
+    return Response.json(response)
+  }
+  assert.match((await worker.send({type: 'connect'})).error, /valid session/)
+  assert.equal(stored, undefined)
+  for (const expiry of ['invalid', new Date(0).toISOString()]) {
+    response = { access, expires_at: expiry }
+    assert.match((await worker.send({type: 'connect'})).error, /valid session/)
+    assert.equal(stored, undefined)
+  }
+  response = { access, expires_at, extra: 'ignored' }
+  assert.equal((await worker.send({type: 'connect'})).error, undefined)
+  assert.deepEqual(stored, {session: {access, expires_at}})
+})
+
+test('denied consent never calls the API or changes an existing session', async () => {
+  const worker = setup()
+  const before = await chrome.storage.session.get('session')
+  let exchanged = false
+  globalThis.fetch = async () => { exchanged = true }
+  chrome.identity = {
+    getRedirectURL: () => redirect,
+    launchWebAuthFlow: async ({ url }) => {
+      const state = new URL(url).searchParams.get('state')
+      return redirect + '?state=' + state + '&error=denied'
+    },
+  }
+  assert.match((await worker.send({ type: 'connect' })).error, /cancelled/)
+  assert.equal(exchanged, false)
+  assert.deepEqual(await chrome.storage.session.get('session'), before)
+})
