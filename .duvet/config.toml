@@ -215,3 +215,21 @@ comment-style = { meta = "--=", content = "--#" }
 pattern = "supabase/functions/agent-api/integration/chrome.sql"
 type = "test"
 comment-style = { meta = "--=", content = "--#" }
+
+[[specification]]
+source = "openspec/changes/restore-registration/specs/registration/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/vite.config.ts"
+
+[[source]]
+pattern = "frontend/src/pages/RegisterPage.tsx"
+
+[[source]]
+pattern = "frontend/src/test/Registration.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "frontend/scripts/registration.test.mjs"
+type = "test"

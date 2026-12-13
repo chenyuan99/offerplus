@@ -1,20 +1,34 @@
-import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
+import { Component } from 'react';
 import Auth from '../components/auth/Auth';
 
+//= openspec/changes/restore-registration/specs/registration/spec.md#requirement-registration-recovery
+//# The registration page SHALL keep a sign-in link and a retry action available if the form fails to render.
+class RegistrationForm extends Component {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return <Auth view="sign_up" />;
+
+    return (
+      <div className="space-y-4 text-center">
+        <p role="alert" className="text-gray-900">We couldn’t load the registration form.</p>
+        <button
+          type="button"
+          className="rounded-md bg-[#861F41] px-4 py-2 font-medium text-white hover:bg-[#621531]"
+          onClick={() => this.setState({ failed: false })}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+}
+
 export default function RegisterPage() {
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    // Check if user is already logged in
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
-        navigate('/');
-      }
-    });
-  }, [navigate]);
-
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
@@ -34,7 +48,7 @@ export default function RegisterPage() {
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-4 shadow-sm sm:rounded-lg sm:px-10">
-          <Auth view="sign_up" />
+          <RegistrationForm />
         </div>
       </div>
     </div>
