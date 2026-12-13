@@ -24,7 +24,7 @@ const expires = (seconds: number) => new Date(Date.now() + seconds * 1000).toISO
 
 export async function pkce(verifier: string) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
-  return btoa(String.fromCharCode(...bytes))
+  return btoa(String.fromCodePoint(...bytes))
     .replaceAll('+', '-')
     .replaceAll('/', '_')
     .replaceAll('=', '')

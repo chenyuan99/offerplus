@@ -2,9 +2,9 @@ import { defineConfig } from 'wxt'
 
 const api = new URL(process.env.OFFERPLUS_API_ORIGIN ?? 'https://preview.invalid')
 if (api.protocol !== 'https:' || api.pathname !== '/' || api.username || api.password)
-  throw Error('Expected HTTPS API origin')
+  throw new Error('Expected HTTPS API origin')
 const site = new URL(process.env.OFFERPLUS_WEB_ORIGIN ?? 'https://www.offerplus.io')
-if (site.protocol !== 'https:') throw Error('Expected HTTPS website')
+if (site.protocol !== 'https:') throw new Error('Expected HTTPS website')
 export default defineConfig({
   manifest: {
     name: 'OfferPlus · Job assistant',

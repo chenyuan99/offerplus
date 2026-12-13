@@ -9,7 +9,7 @@ async function forget(access: string) {
 async function request(path: string, body: unknown, access?: string) {
   const origin = chrome.runtime.getManifest().host_permissions?.[0]?.slice(0, -2)
   if (!origin || origin.endsWith('.invalid'))
-    throw Error('Preview build. Configure the OfferPlus API to connect.')
+    throw new Error('Preview build. Configure the OfferPlus API to connect.')
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   if (access) headers.Authorization = 'Bearer ' + access
   const response = await fetch(origin + '/functions/v1/agent-api' + path, {
@@ -20,10 +20,10 @@ async function request(path: string, body: unknown, access?: string) {
     credentials: 'omit',
     signal: AbortSignal.timeout(15000),
   })
-  if (access && (await current())?.access !== access) throw Error('Account changed. Reopen OfferPlus.')
+  if (access && (await current())?.access !== access) throw new Error('Account changed. Reopen OfferPlus.')
   if (response.status === 401 && access) await forget(access)
   if (!response.ok)
-    throw Error(
+    throw new Error(
       response.status === 401
         ? 'Session expired. Reconnect OfferPlus.'
         : 'Request not confirmed. Review the listing and retry.',
@@ -34,14 +34,14 @@ export function validateCallback(result: string, redirect: string, state: string
   const url = new URL(result)
   const code = url.searchParams.get('code')
   if (url.origin + url.pathname !== redirect || url.searchParams.get('state') !== state || !code)
-    throw Error('Connection cancelled.')
+    throw new Error('Connection cancelled.')
   return code
 }
 async function connect() {
   const verifier = random(),
     state = random()
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-  const challenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
+  const challenge = btoa(String.fromCodePoint(...new Uint8Array(digest)))
     .replaceAll('+', '-')
     .replaceAll('/', '_')
     .replaceAll('=', '')
@@ -51,7 +51,7 @@ async function connect() {
     url: web + '/extension/connect?' + params,
     interactive: true,
   })
-  if (!result) throw Error('Connection cancelled.')
+  if (!result) throw new Error('Connection cancelled.')
   const code = validateCallback(result, redirect_uri, state)
   const session = await request('/auth/extension/exchange', { code, verifier, redirect_uri })
   await store().set({ session })
@@ -59,13 +59,13 @@ async function connect() {
 
 async function capture(): Promise<Snapshot> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
-  if (tab?.id === undefined) throw Error('Open an HTTPS job listing.')
+  if (tab?.id === undefined) throw new Error('Open an HTTPS job listing.')
   const [injection] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     files: ['capture.js'],
   })
   const listing = injection?.result
-  if (!listing) throw Error('Open an HTTPS job listing.')
+  if (!listing) throw new Error('Open an HTTPS job listing.')
   const session = await current()
   const connected = Boolean(session && Date.parse(session.expires_at) > Date.now())
   if (session && !connected) await forget(session.access)
@@ -75,7 +75,7 @@ async function capture(): Promise<Snapshot> {
 async function verify(key: string, link: string) {
   const snapshot = await capture()
   if (key !== snapshot.key || link !== snapshot.listing.link)
-    throw Error('Listing or account changed. Reopen OfferPlus.')
+    throw new Error('Listing or account changed. Reopen OfferPlus.')
 }
 
 //= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-data-minimization-and-recovery
@@ -84,7 +84,7 @@ async function run(msg: Message) {
   if (msg.type === 'capture') return capture()
   if (msg.type === 'connect') return connect()
   const session = await current()
-  if (!session) throw Error('Connect OfferPlus first.')
+  if (!session) throw new Error('Connect OfferPlus first.')
   if (msg.type === 'disconnect') {
     try {
       await request('/auth/extension/revoke', {}, session.access)
@@ -93,7 +93,7 @@ async function run(msg: Message) {
     }
     return
   }
-  if (!('job' in msg)) throw Error('Unknown action')
+  if (!('job' in msg)) throw new Error('Unknown action')
   await verify(msg.key, msg.job.link)
   const job = fields(msg.job)
   if (msg.type === 'record') {

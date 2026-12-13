@@ -46,7 +46,7 @@ function fixture() {
       if (path.endsWith('/posting_history')) return rows({ possible_id: 8 })
       if (path.endsWith('/record_posting')) return rows(null)
       if (path.endsWith('/save_posting')) return rows({ id: 'saved' })
-      throw Error('unexpected route')
+      throw new Error('unexpected route')
     },
   }
   function call(path: string, body: unknown, token = 'signed-in') {

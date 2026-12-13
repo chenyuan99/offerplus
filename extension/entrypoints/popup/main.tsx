@@ -84,9 +84,9 @@ function Popup() {
         reset()
         setSnapshot((prev) => prev && { ...prev, connected: false })
       }
-      throw Error(reply.error)
+      throw new Error(reply.error)
     }
-    if (!reply) throw Error('Result unconfirmed. Retry safely.')
+    if (!reply) throw new Error('Result unconfirmed. Retry safely.')
     return reply.value
   }
   async function act(fn: () => Promise<void>) {
@@ -151,7 +151,7 @@ function Popup() {
       }
     } else if (type === 'save') {
       const result = await send<{ id: string }>({ type, ...payload })
-      if (!result.id) throw Error('Save unconfirmed. Retry.')
+      if (!result.id) throw new Error('Save unconfirmed. Retry.')
       setSaved(result.id)
     } else {
       const submitted = new Date(date + 'T00:00:00').toISOString()
@@ -274,7 +274,7 @@ function Popup() {
           )}
         </>
       )}
-      {busy && <p role="status">Working…</p>}
+      {busy && <output>Working…</output>}
       {error && <p role="alert">{error}</p>}
       {!job && !busy && <button onClick={() => act(refresh)}>Try again</button>}
     </main>

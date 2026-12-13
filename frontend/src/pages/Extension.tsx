@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, type User } from '../lib/supabase'
-import Login from './auth/Login'
+
+// Only deployment configuration supplies the navigation target. The request
+// selects an exact registered callback and cannot supply a new destination.
+export function registeredCallback(requested: string | null, configured: string) {
+  const approved = configured.split(',').map(value => value.trim())
+  return approved.find(value => /^https:\/\/[a-p]{32}\.chromiumapp\.org\/offerplus$/.test(value) && value === requested)
+}
+
 
 const card = 'max-w-xl mx-auto bg-white rounded-xl border border-gray-200 p-6 mt-8 space-y-5 text-gray-900'
 const button = 'bg-[#861F41] text-white rounded-lg px-4 py-2 disabled:opacity-50'
@@ -17,11 +24,11 @@ export function ConnectExtension() {
     return () => subscription.unsubscribe()
   }, [])
   const params = new URLSearchParams(location.search)
-  const redirect_uri = params.get('redirect_uri') ?? ''
+  const redirect_uri = registeredCallback(params.get('redirect_uri'), import.meta.env.NEXT_PUBLIC_CHROME_REDIRECTS ?? '')
   const state = params.get('state') ?? ''
   const challenge = params.get('challenge') ?? ''
   if (
-    !/^https:\/\/[a-p]{32}\.chromiumapp\.org\/offerplus$/.test(redirect_uri) ||
+    !redirect_uri ||
     !/^[a-f0-9]{64}$/.test(state) ||
     !/^[\w-]{43}$/.test(challenge)
   )
@@ -31,16 +38,22 @@ export function ConnectExtension() {
     return (
       <>
         <p>Sign in, then return to this window to approve the extension.</p>
-        <Login />
+        <a className={button} href="/login" target="_blank" rel="noreferrer">Sign in to OfferPlus ↗</a>
       </>
     )
+  const callback = new URL(redirect_uri)
+  callback.searchParams.set('state', state)
+  function finish(key: 'code' | 'error', value: string) {
+    callback.searchParams.set(key, value)
+    window.location.replace(callback.href)
+  }
   async function approve() {
     setBusy(true)
     try {
       const {
         data: { session },
       } = await supabase.auth.getSession()
-      if (!session || session.user.id !== user?.id) throw Error()
+      if (!session || session.user.id !== user?.id) throw new Error()
       const response = await fetch(
         import.meta.env.NEXT_PUBLIC_SUPABASE_URL + '/functions/v1/agent-api/auth/extension/authorize',
         {
@@ -49,9 +62,9 @@ export function ConnectExtension() {
           body: JSON.stringify({ redirect_uri, challenge }),
         },
       )
-      if (!response.ok) throw Error()
+      if (!response.ok) throw new Error()
       const { code } = await response.json()
-      location.replace(redirect_uri + '?' + new URLSearchParams({ state, code }))
+      finish('code', code)
     } catch {
       setError('Unable to connect. Verify the registered extension or try signing in again.')
       setBusy(false)
@@ -76,7 +89,7 @@ export function ConnectExtension() {
       <button
         className="ml-4"
         disabled={busy}
-        onClick={() => location.replace(redirect_uri + '?' + new URLSearchParams({ state, error: 'denied' }))}
+        onClick={() => finish('error', 'denied')}
       >
         Cancel
       </button>
@@ -140,7 +153,7 @@ export function SavedJobs() {
       <button className={button} onClick={revoke}>
         Disconnect all Chrome sessions
       </button>
-      <p role="status">{notice}</p>
+      <output>{notice}</output>
     </section>
   )
 }

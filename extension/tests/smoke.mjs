@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
 
-const dir = resolve(process.argv[2] || '.output/chrome-mv3')
+const dir = process.argv.includes('--packaged') ? resolve('.output/tested') : resolve('.output/chrome-mv3')
 const manifest = JSON.parse(readFileSync(dir + '/manifest.json', 'utf8'))
 assert.equal(manifest.manifest_version, 3)
 assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'identity', 'scripting', 'storage'])
