@@ -118,3 +118,15 @@ test('sign-in in another tab resumes consent and sends only an approved code and
   await waitFor(() => expect(replace).toHaveBeenCalledWith(callback + '?state=' + state + '&code=' + code))
   expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ redirect_uri: callback, challenge })
 })
+
+test('cancelling consent returns state to the approved callback without exchanging any credentials', async () => {
+  const replace = consent(callback)
+  const request = vi.fn()
+  vi.stubGlobal('fetch', request)
+  const update = auth.onAuthStateChange.mock.calls[0][0]
+  act(() => update('SIGNED_IN', { user: { id: 'one', email: 'one@example.test' } }))
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(replace).toHaveBeenCalledWith(callback + '?state=' + state + '&error=denied')
+  expect(request).not.toHaveBeenCalled()
+  expect(auth.getSession).not.toHaveBeenCalled()
+})

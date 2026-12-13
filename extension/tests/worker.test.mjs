@@ -169,3 +169,20 @@ test('connected build binds consent to the PKCE exchange and stores only a valid
   assert.equal((await worker.send({type: 'connect'})).error, undefined)
   assert.deepEqual(stored, {session: {access, expires_at}})
 })
+
+test('denied consent never calls the API or changes an existing session', async () => {
+  const worker = setup()
+  const before = await chrome.storage.session.get('session')
+  let exchanged = false
+  globalThis.fetch = async () => { exchanged = true }
+  chrome.identity = {
+    getRedirectURL: () => redirect,
+    launchWebAuthFlow: async ({ url }) => {
+      const state = new URL(url).searchParams.get('state')
+      return redirect + '?state=' + state + '&error=denied'
+    },
+  }
+  assert.match((await worker.send({ type: 'connect' })).error, /cancelled/)
+  assert.equal(exchanged, false)
+  assert.deepEqual(await chrome.storage.session.get('session'), before)
+})
