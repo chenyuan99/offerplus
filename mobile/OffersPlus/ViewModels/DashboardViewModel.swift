@@ -14,6 +14,14 @@ class DashboardViewModel: ObservableObject {
     @Published private(set) var saving = false
     @Published private(set) var loaded = false
 
+    var needsRetry: Bool { !loaded && applications.isEmpty }
+
+    func didAdd(_ application: Application) {
+        clearFilters()
+        applications.insert(application, at: 0)
+        cacheActiveApplicationsForWidget()
+    }
+
     func clearFilters() {
         statusFilter = nil
         searchText = ""

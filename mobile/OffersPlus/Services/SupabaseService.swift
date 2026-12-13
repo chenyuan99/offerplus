@@ -66,7 +66,7 @@ class AuthState: ObservableObject {
         defer { openingLink = false }
         do {
             guard let code = LoginMethod.emailCode(in: url) else { throw URLError(.badURL) }
-            try await supabase.auth.exchangeCodeForSession(authCode: code)
+            _ = try await supabase.auth.exchangeCodeForSession(authCode: code)
             UserDefaults.standard.removeObject(forKey: pendingLinkKey)
             linkError = nil
         } catch {

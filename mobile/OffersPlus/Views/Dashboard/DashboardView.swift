@@ -21,7 +21,7 @@ struct DashboardView: View {
                         ProgressView()
                             .frame(maxWidth: .infinity)
                             .listRowSeparator(.hidden)
-                    } else if !vm.loaded {
+                    } else if vm.needsRetry {
                         Button("Retry loading applications") { Task { await vm.load() } }
                     } else if vm.applications.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
@@ -112,7 +112,7 @@ struct DashboardView: View {
                             showingAddSheet = true
                         } label: {
                             Label("Add application", systemImage: "plus")
-                        }
+                        }.disabled(vm.isLoading)
                         Menu {
                             Button("Sign out", role: .destructive) {
                                 Task {
@@ -128,8 +128,7 @@ struct DashboardView: View {
             }
             .sheet(isPresented: $showingAddSheet) {
                 AddApplicationView { newApp in
-                    vm.clearFilters()
-                    vm.applications.insert(newApp, at: 0)
+                    vm.didAdd(newApp)
                 }
             }
             .sheet(item: $selectedApp) { app in

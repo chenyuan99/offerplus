@@ -7,7 +7,10 @@ final class ApplicationService {
     var rows: [Application] = []
     var fail = false
 
-    func fetchAll() async throws -> [Application] { rows }
+    func fetchAll() async throws -> [Application] {
+        if fail { throw URLError(.notConnectedToInternet) }
+        return rows
+    }
 
     func delete(id: Int) async throws {
         if fail { throw URLError(.notConnectedToInternet) }
@@ -38,15 +41,22 @@ struct TrackerTests {
         precondition(LoginMethod.github.available(email: "", password: ""))
         precondition(!LoginMethod.password.available(email: "user@example.org", password: ""))
         precondition(LoginMethod.email.available(email: "user@example.org", password: ""))
-        let callback = "com.riseworks.offersplus://login-callback"
-        func code(_ url: String) -> String? {
-            URL(string: url).flatMap(LoginMethod.emailCode)
-        }
-        precondition(code(callback + "?code=sample") == "sample")
-        precondition(code(callback + "?code=") == nil)
-        precondition(code(callback + "?code=a&code=b") == nil)
-        precondition(code("com.riseworks.offersplus://another-host?code=a") == nil)
-        precondition(code("https://login-callback?code=a") == nil)
+        guard let callback = LoginMethod.callback,
+              var components = URLComponents(url: callback, resolvingAgainstBaseURL: false)
+        else { preconditionFailure("Invalid sign-in callback configuration") }
+        let sample = URLQueryItem(name: "code", value: "sample")
+        components.queryItems = [sample]
+        precondition(components.url.flatMap(LoginMethod.emailCode) == sample.value)
+        components.queryItems = [URLQueryItem(name: "code", value: "")]
+        precondition(components.url.flatMap(LoginMethod.emailCode) == nil)
+        components.queryItems = [sample, sample]
+        precondition(components.url.flatMap(LoginMethod.emailCode) == nil)
+        components.queryItems = [sample]
+        components.host = "another-host"
+        precondition(components.url.flatMap(LoginMethod.emailCode) == nil)
+        components.host = callback.host
+        components.scheme = "https"
+        precondition(components.url.flatMap(LoginMethod.emailCode) == nil)
     }
 
     //= openspec/changes/improve-ios-tracker/specs/improve-ios-tracker/spec.md#requirement-tracker-actions
@@ -58,6 +68,13 @@ struct TrackerTests {
         precondition(vm.loaded && vm.applications.isEmpty)
         let role = Application(id: 1, user_id: nil, job_title: "Engineer", status: .interview,
                                date_applied: "2026-01-05", created_at: "", updated_at: "")
+        let offline = DashboardViewModel()
+        service.fail = true
+        await offline.load()
+        precondition(offline.needsRetry)
+        offline.didAdd(role)
+        precondition(!offline.needsRetry && offline.filtered.first?.id == role.id)
+        service.fail = false
         service.rows = [role]
         await vm.load()
         vm.statusFilter = .rejected
