@@ -8,7 +8,7 @@
 // Applications Table Types
 // ============================================================================
 
-export type ApplicationStatus = 'applied' | 'in_progress' | 'rejected' | 'offer' | 'accepted' | 'oa' | 'vo';
+export type ApplicationStatus = 'applied' | 'in_progress' | 'interview' | 'rejected' | 'offer' | 'accepted' | 'oa' | 'vo';
 
 export interface Application {
   id: number;

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
 import type { Application, ApplicationStatus } from '../types/supabase';
@@ -6,8 +6,12 @@ import { supabase } from '../lib/supabase';
 import { CooldownTracker } from '../components/CooldownTracker';
 import { getCompanyLogo, getCompanyDomain, extractCompanyNameFromUrl } from '../utils/companyLogo';
 
+import { displayDate, stages, website } from '../utils/applicationTracker';
+
 const ITEMS_PER_PAGE = 10;
 
+//= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-application-list
+//# The dashboard SHALL expose Edit for each role on phones and count pending applications separately from offers received.
 export function Dashboard() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,13 +50,10 @@ export function Dashboard() {
     }
   };
 
-  const syncGmail = async () => {
+  const refreshApplications = async () => {
     setSyncing(true);
     try {
       await fetchApplications();
-    } catch (err) {
-      setError('Failed to sync with Gmail');
-      console.error('Error syncing with Gmail:', err);
     } finally {
       setSyncing(false);
     }
@@ -69,7 +70,7 @@ export function Dashboard() {
 
     const totalApplications = applications.length;
     const activeApplications = applications.filter(
-      (app) => app.status !== 'rejected' && app.status !== 'offer'
+      (app) => ['applied', 'in_progress', 'oa', 'vo', 'interview'].includes(app.status)
     ).length;
 
     return {
@@ -78,7 +79,7 @@ export function Dashboard() {
       applied: statusCounts['applied'] || 0,
       oa: statusCounts['oa'] || 0,
       vo: statusCounts['vo'] || 0,
-      offer: statusCounts['offer'] || 0,
+      offer: (statusCounts.offer || 0) + (statusCounts.accepted || 0),
       rejected: statusCounts['rejected'] || 0
     };
   };
@@ -98,22 +99,25 @@ export function Dashboard() {
     .filter((app) => {
       const matchesSearch =
         app.job_title.toLowerCase().includes(search.toLowerCase()) ||
-        app.company_link.toLowerCase().includes(search.toLowerCase());
+        app.company_name?.toLowerCase().includes(search.toLowerCase()) ||
+        app.company_link?.toLowerCase().includes(search.toLowerCase());
       const matchesStatus = !statusFilter || app.status === statusFilter;
       return matchesSearch && matchesStatus;
     })
     .sort((a, b) => new Date(b.date_applied).getTime() - new Date(a.date_applied).getTime());
 
   const totalPages = Math.ceil(filteredApplications.length / ITEMS_PER_PAGE);
+  const page = Math.min(currentPage, Math.max(1, totalPages));
   const paginatedApplications = filteredApplications.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
+    (page - 1) * ITEMS_PER_PAGE,
+    page * ITEMS_PER_PAGE
   );
 
   const stats = calculateStats();
 
   const getStatusColor = (status: ApplicationStatus) => {
     switch (status) {
+      case 'accepted':
       case 'offer':
         return 'bg-green-100 text-green-800';
       case 'rejected':
@@ -130,10 +134,12 @@ export function Dashboard() {
   return (
     <div className="min-h-screen bg-gray-50 py-8 sm:py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Page Header */}
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold text-gray-900">Job Applications</h1>
-          <p className="mt-2 text-gray-600">Track and manage your job applications</p>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-4xl">Applications</h1>
+          <button type="button" onClick={() => navigate('/add-application')}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#861F41] px-4 font-medium text-white hover:bg-[#621531]">
+            <Plus aria-hidden="true" className="size-4" /><span>Add<span className="hidden sm:inline"> application</span></span>
+          </button>
         </div>
 
         {/* Error Alert */}
@@ -144,18 +150,21 @@ export function Dashboard() {
           </div>
         )}
 
-        <CooldownTracker />
+        <details className="mb-4">
+          <summary className="cursor-pointer py-2 font-medium text-[#861F41]">Employer cooldowns</summary>
+          <CooldownTracker />
+        </details>
 
         {/* Stats Section */}
         {showStats && applications.length > 0 && (
           <div className="mb-8">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-4">
+            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2">
               <StatCard label="Total" value={stats.total} color="gray" />
               <StatCard label="Active" value={stats.active} color="blue" />
               <StatCard label="Applied" value={stats.applied} color="purple" />
               <StatCard label="OA" value={stats.oa} color="indigo" />
               <StatCard label="VO" value={stats.vo} color="yellow" />
-              <StatCard label="Offers" value={stats.offer} color="green" />
+              <StatCard label="Offers received" value={stats.offer} color="green" />
               <StatCard label="Rejected" value={stats.rejected} color="red" />
             </div>
           </div>
@@ -168,9 +177,10 @@ export function Dashboard() {
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
               <input
                 type="text"
+                aria-label="Search by job title or company"
                 placeholder="Search by job title or company..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
                 className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41]"
               />
             </div>
@@ -183,14 +193,14 @@ export function Dashboard() {
             <button
               onClick={() => setShowStats(!showStats)}
               className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
-              title="Toggle Statistics"
+              aria-label="Toggle statistics" aria-expanded={showStats}
             >
               <BarChart3 className="h-5 w-5" />
               <span className="hidden sm:inline">Stats</span>
             </button>
 
             <button
-              onClick={syncGmail}
+              onClick={refreshApplications}
               disabled={syncing}
               className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 disabled:opacity-50 transition-colors"
               title="Reload applications from the database"
@@ -199,86 +209,19 @@ export function Dashboard() {
               <span className="text-sm font-medium">{syncing ? 'Refreshing…' : 'Refresh'}</span>
             </button>
 
-            <button
-              onClick={() => navigate('/add-application')}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-[#861F41] text-white rounded-md hover:bg-[#621531] transition-colors font-medium"
-            >
-              <Plus className="h-5 w-5" />
-              <span>Add</span>
-            </button>
+
           </div>
         </div>
 
-        {/* Applications Table */}
+        {/* Application list */}
         <div className="bg-white rounded-lg shadow-sm overflow-hidden">
           {paginatedApplications.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full divide-y divide-gray-200">
-                <thead className="bg-gray-50 border-b border-gray-200">
-                  <tr>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                      Company & Position
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                      Status
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                      Applied On
-                    </th>
-                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200">
-                  {paginatedApplications.map((app) => (
-                    <tr key={app.id} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center">
-                          <CompanyLogo companyLink={app.company_link} />
-                          <div className="ml-4">
-                            <div className="text-sm font-medium text-gray-900">
-                              {app.company_link ? (
-                                <a href={app.company_link} target="_blank" rel="noopener noreferrer" className="hover:text-[#861F41] transition-colors">
-                                  {app.company_name || extractCompanyNameFromUrl(app.company_link)}
-                                </a>
-                              ) : app.company_name || 'Company'}
-                            </div>
-                            <div className="text-sm text-gray-600">
-                              {app.job_link ? (
-                                <a href={app.job_link} target="_blank" rel="noopener noreferrer" className="hover:text-[#861F41] transition-colors">
-                                  {app.job_title}
-                                </a>
-                              ) : app.job_title}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap">
-                        <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${getStatusColor(app.status)}`}>
-                          {app.status.replace('_', ' ').charAt(0).toUpperCase() + app.status.replace('_', ' ').slice(1)}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                        {new Date(app.date_applied).toLocaleDateString('en-US', {
-                          month: 'short',
-                          day: 'numeric',
-                          year: 'numeric'
-                        })}
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm">
-                        <button
-                          onClick={() => navigate(`/edit/${app.id}`)}
-                          className="text-[#861F41] font-medium hover:text-[#621531] transition-colors"
-                        >
-                          Edit
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="divide-y divide-gray-200">
+              {paginatedApplications.map(app => (
+                <ApplicationRow key={app.id} app={app} tone={getStatusColor(app.status)}
+                  edit={() => navigate(`/edit/${app.id}`)} />
+              ))}
+            </ul>
           ) : search || statusFilter ? (
             <div className="p-12 text-center">
               <p className="text-gray-600 mb-4">
@@ -287,7 +230,7 @@ export function Dashboard() {
               <button
                 onClick={() => {
                   setSearch('');
-                  if (statusFilter) navigate('/');
+                  if (statusFilter) navigate('/dashboard');
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-[#861F41] text-white rounded-md hover:bg-[#621531] transition-colors font-medium"
               >
@@ -310,10 +253,10 @@ export function Dashboard() {
 
         {/* Pagination */}
         {totalPages > 1 && (
-          <div className="mt-6 flex justify-between items-center">
+          <div className="mt-6 flex flex-wrap justify-between items-center">
             <button
-              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
+              onClick={() => setCurrentPage(Math.max(1, page - 1))}
+              disabled={page === 1}
               className="flex items-center gap-1 px-4 py-2 text-gray-700 disabled:text-gray-400 disabled:cursor-not-allowed hover:bg-gray-100 rounded-md transition-colors"
             >
               <ChevronLeft className="h-5 w-5" />
@@ -321,12 +264,12 @@ export function Dashboard() {
             </button>
 
             <span className="text-sm text-gray-600">
-              Page <span className="font-semibold">{currentPage}</span> of <span className="font-semibold">{totalPages}</span>
+              Page <span className="font-semibold">{page}</span> of <span className="font-semibold">{totalPages}</span>
             </span>
 
             <button
               onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
+              disabled={page === totalPages}
               className="flex items-center gap-1 px-4 py-2 text-gray-700 disabled:text-gray-400 disabled:cursor-not-allowed hover:bg-gray-100 rounded-md transition-colors"
             >
               <span>Next</span>
@@ -336,6 +279,37 @@ export function Dashboard() {
         )}
       </div>
     </div>
+  );
+}
+
+interface RowProps {
+  app: Application;
+  tone: string;
+  edit: () => void;
+}
+
+function ApplicationRow({ app, tone, edit }: Readonly<RowProps>) {
+  const company = website(app.company_link);
+  const job = website(app.job_link);
+  const name = app.company_name || extractCompanyNameFromUrl(app.company_link ?? '') || 'Company';
+  return (
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-4 md:grid-cols-[minmax(0,1fr)_8rem_10rem_auto] md:px-6">
+      <div className="flex min-w-0 items-start gap-3">
+        <CompanyLogo companyLink={company?.href ?? ''} />
+        <div className="min-w-0 wrap-anywhere">
+          <p className="font-semibold text-gray-900">
+            {company ? <a href={company.href} target="_blank" rel="noopener noreferrer" className="hover:underline">{name}</a> : name}
+          </p>
+          <p className="text-sm text-gray-600">
+            {job ? <a href={job.href} target="_blank" rel="noopener noreferrer" className="hover:underline">{app.job_title}</a> : app.job_title}
+          </p>
+        </div>
+      </div>
+      <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{stages[app.status] ?? 'Unknown'}</span>
+      <p className="text-sm text-gray-600"><span className="sr-only">Applied </span>{displayDate(app.date_applied)}</p>
+      <button type="button" onClick={edit} aria-label={`Edit ${app.job_title} at ${name}`}
+        className="col-start-2 row-start-1 min-h-11 px-2 font-medium text-[#861F41] hover:underline md:col-auto md:row-auto">Edit</button>
+    </li>
   );
 }
 
@@ -406,7 +380,7 @@ function StatCard({ label, value, color }: Readonly<StatCardProps>) {
   };
 
   return (
-    <div className={`${colorClasses[color]} border rounded-lg p-4`}>
+    <div className={`${colorClasses[color]} border rounded-lg p-2 sm:p-4`}>
       <p className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-1">{label}</p>
       <p className={`${textClasses[color]} text-2xl font-bold`}>{value}</p>
     </div>

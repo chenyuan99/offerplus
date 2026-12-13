@@ -1,34 +1,30 @@
 import React, { useState } from 'react';
 import { applicationsService } from '../services/api';
-import type { ApplicationInsert, ApplicationStatus } from '../types/supabase';
+import type { ApplicationInsert } from '../types/supabase';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
 
-// Values must match the statuses the agent API and Dashboard use.
-const STATUS_CHOICES: { value: ApplicationStatus; label: string }[] = [
-  { value: 'applied', label: 'Applied' },
-  { value: 'oa', label: 'OA' },
-  { value: 'vo', label: 'VO' },
-  { value: 'offer', label: 'Offer' },
-  { value: 'rejected', label: 'Rejected' }
-];
-
-type ApplicationFormData = Pick<ApplicationInsert, 'company_name' | 'job_title' | 'status' | 'notes'>;
+import { stages, today } from '../utils/applicationTracker';
 
 interface ApplicationFormProps {
   onSuccess?: () => void;
 }
 
+//= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-application-capture
+//# The web form SHALL save the chosen application date and optional job and company URLs.
 export function ApplicationForm({ onSuccess }: Readonly<ApplicationFormProps>) {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [formData, setFormData] = useState<ApplicationFormData>({
+  const [formData, setFormData] = useState<ApplicationInsert>(() => ({
+    date_applied: today(),
+    job_link: '',
+    company_link: '',
     company_name: '',
     job_title: '',
     status: 'applied',
     notes: ''
-  });
+  }));
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -44,12 +40,7 @@ export function ApplicationForm({ onSuccess }: Readonly<ApplicationFormProps>) {
     setError(null);
 
     try {
-      await applicationsService.create({
-        ...formData,
-        job_link: '',
-        company_link: '',
-        date_applied: new Date().toISOString()
-      });
+      await applicationsService.create(formData);
       if (onSuccess) {
         onSuccess();
       } else {
@@ -108,13 +99,29 @@ export function ApplicationForm({ onSuccess }: Readonly<ApplicationFormProps>) {
             onChange={handleChange}
             className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41] sm:text-sm"
           >
-            {STATUS_CHOICES.map(({ value, label }) => (
+            {Object.entries(stages).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
               </option>
             ))}
           </select>
         </div>
+
+        <div>
+          <label htmlFor="date_applied" className="block text-sm font-medium text-gray-700">Applied on *</label>
+          <input required type="date" id="date_applied" name="date_applied" value={formData.date_applied}
+            onChange={handleChange} className="mt-1 w-full min-w-0 rounded-md border border-gray-300 px-3 py-2" />
+        </div>
+        {(['job_link', 'company_link'] as const).map(name => (
+          <div key={name}>
+            <label htmlFor={name} className="block text-sm font-medium text-gray-700">
+              {name === 'job_link' ? 'Job posting URL' : 'Company website'} (optional)
+            </label>
+            <input type="url" id={name} name={name} value={formData[name]} onChange={handleChange}
+              pattern="https?://.+" placeholder="https://" title="Use an http or https URL"
+              className="mt-1 w-full rounded-md border border-gray-300 px-3 py-2" />
+          </div>
+        ))}
 
         <div>
           <label htmlFor="notes" className="block text-sm font-medium text-gray-700 mb-1">
@@ -138,7 +145,7 @@ export function ApplicationForm({ onSuccess }: Readonly<ApplicationFormProps>) {
         </div>
       )}
 
-      <div className="pt-6 border-t border-gray-200 flex justify-end gap-3">
+      <div className="pt-6 border-t border-gray-200 flex flex-wrap justify-end gap-3">
         <button
           type="button"
           onClick={() => window.history.back()}
