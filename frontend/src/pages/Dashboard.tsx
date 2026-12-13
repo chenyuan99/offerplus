@@ -54,7 +54,6 @@ export function Dashboard() {
     setSyncing(true);
     try {
       await fetchApplications();
-
     } finally {
       setSyncing(false);
     }
@@ -292,7 +291,7 @@ interface RowProps {
 function ApplicationRow({ app, tone, edit }: Readonly<RowProps>) {
   const company = website(app.company_link);
   const job = website(app.job_link);
-  const name = app.company_name || extractCompanyNameFromUrl(company?.href ?? '') || 'Company';
+  const name = app.company_name || extractCompanyNameFromUrl(app.company_link ?? '') || 'Company';
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-4 md:grid-cols-[minmax(0,1fr)_8rem_10rem_auto] md:px-6">
       <div className="flex min-w-0 items-start gap-3">

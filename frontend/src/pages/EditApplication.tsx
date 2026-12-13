@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { ApplicationStatus } from '../types/supabase';
-import { stages, today } from '../utils/applicationTracker';
+import { stages, today, website } from '../utils/applicationTracker';
 
 export function EditApplication() {
   const { id } = useParams<{ id: string }>();
@@ -35,11 +35,13 @@ export function EditApplication() {
 
         if (error) throw error;
         
+        const company = website(data.company_link);
+        const importedName = company ? undefined : data.company_link;
         setFormData({
           job_title: data.job_title || '',
-          company_name: data.company_name || '',
+          company_name: data.company_name || importedName || '',
           job_link: data.job_link || '',
-          company_link: data.company_link || '',
+          company_link: company ? data.company_link : '',
           status: data.status || 'applied',
           date_applied: data.date_applied ? data.date_applied.slice(0, 10) : today(),
           notes: data.notes || ''

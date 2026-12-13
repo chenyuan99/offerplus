@@ -52,6 +52,15 @@ it('persists date, status and both links', async () => {
   }));
 });
 
+it('preserves imported employer text without turning it into a link', async () => {
+  order.mockResolvedValue({ data: [{
+    id: 42, status: 'applied', company_link: 'Atlas Software', job_title: 'Analyst', date_applied: '2026-01-01',
+  }] });
+  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  expect(await screen.findByRole('button', { name: 'Edit Analyst at Atlas Software' })).toBeVisible();
+  expect(screen.getByText('Atlas Software').closest('a')).toBeNull();
+});
+
 it('keeps date-only values in the same day and handles missing or malformed links', () => {
   expect(displayDate('2026-01-01')).toBe('Jan 1, 2026');
   expect(website('Atlas')).toBeUndefined();
