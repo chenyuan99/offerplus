@@ -24,7 +24,7 @@ function historyText(history: Checks['history']) {
 }
 //= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-independent-job-checks
 //# The extension SHALL present cooldowns, historical filings and sponsorship language as independent evidence and identify unavailable checks.
-function Results({ checks, job }: { checks: Checks; job: Listing }) {
+function Results({ checks, job }: Readonly<{ checks: Checks; job: Listing }>) {
   const { history, cooldown, filings } = checks
   const id = history.application_id || history.possible_id
   const summary = filings.employer
@@ -220,15 +220,14 @@ function Popup() {
               )}
               {confirming && (
                 <div>
-                  <label>
-                    When did you submit on the employer’s site?
-                    <input
-                      type="date"
-                      max={dateInput()}
-                      value={date}
-                      onChange={(e) => setDate(e.target.value)}
-                    />
-                  </label>
+                  <label htmlFor="submission-date">When did you submit on the employer’s site?</label>
+                  <input
+                    id="submission-date"
+                    type="date"
+                    max={dateInput()}
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                  />
                   <button
                     disabled={!date || busy || date > dateInput()}
                     onClick={() => act(() => execute('record'))}

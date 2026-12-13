@@ -153,7 +153,7 @@ function requireScopes(granted: string[], ...needed: string[]) {
 //# The system SHALL bind extension access to the consenting account and enforce the approved scopes and session lifetime on each operation.
 export async function extensionRequest(req: Request, rest: Rest, path: string, config: ExtensionConfig) {
   if (!config.redirects.length) throw new ApiError(503, 'Extension access disabled')
-  const bearer = req.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1] ?? ''
+  const bearer = /^Bearer (.+)$/.exec(req.headers.get('Authorization') ?? '')?.[1] ?? ''
   const op = req.method + ' ' + path
   if (op === 'POST /auth/extension/authorize') return authorize(rest, config, bearer, await parse(req))
   if (op === 'POST /auth/extension/exchange') return exchange(rest, config, await parse(req))

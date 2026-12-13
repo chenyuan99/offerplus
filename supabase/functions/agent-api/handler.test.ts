@@ -186,6 +186,12 @@ Deno.test('unknown routes and non-numeric ids return 404', async () => {
   assert.equal((await call('GET', '/applications/abc')).status, 404)
   assert.equal((await call('GET', '/profiles')).status, 404)
   assert.equal((await call('PUT', '/applications/1')).status, 404)
+  assert.equal((await call('GET', '/applications/1/restore')).status, 404)
+  assert.equal((await call('DELETE', '/applications/1/events')).status, 404)
+  assert.equal((await call('POST', '/applications/1/events')).status, 404)
+  assert.equal((await call('GET', '/applications/1/')).status, 200)
+  assert.equal((await call('GET', '/cooldowns/1/clear')).status, 404)
+  assert.equal((await call('GET', '/saved-jobs')).status, 503)
 })
 
 //= openspec/changes/add-employer-cooldowns/specs/employer-cooldowns/spec.md#requirement-repeatable-updates

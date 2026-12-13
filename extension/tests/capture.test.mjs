@@ -93,3 +93,24 @@ test('preserve distinct generic job codes and schema identifiers without leaking
     assert.equal(second.link, 'https://example.test/job?' + field + '=b')
   }
 })
+
+test('sponsorship tolerates malformed markup and honors an explicit denial', () => {
+  const url = 'https://example.test/job'
+  for (const [description, expected] of [
+    ['<p>We provide <b>H-1B</b> sponsorship.</p>', 'Explicit support'],
+    ['Visa sponsorship is available elsewhere. We cannot sponsor this role.', 'Denied'],
+    ['We are unable to offer immigration sponsorship.', 'Denied'],
+    ['Sponsorship is unavailable.', 'Denied'],
+    ['<'.repeat(60000) + ' Hybrid role', 'Not stated'],
+  ]) {
+    assert.equal(capture(url, schema({ description })).sponsorship, expected)
+  }
+})
+
+test('canonical links discard adjacent secrets and preserve selected posting identifiers', () => {
+  const url = 'https://example.test/job?email=1&token=2&session=3&slot=4&slot=5&id=6#apply'
+  const job = capture(url, schema({ identifier: { value: '4' } }))
+  assert.equal(job.link, 'https://example.test/job?id=6&slot=4')
+  const linkedIn = capture('https://www.linkedin.com/jobs/view/software-engineer-1234/', '')
+  assert.equal(linkedIn.link, 'https://www.linkedin.com/jobs/view/1234')
+})

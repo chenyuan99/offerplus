@@ -55,7 +55,7 @@ export function ConnectExtension() {
       const {
         data: { session },
       } = await supabase.auth.getSession()
-      if (!session || session.user.id !== user?.id) throw new Error()
+      if (!session || session.user.id !== user?.id) throw new Error('Account changed during authorization')
       const response = await fetch(
         import.meta.env.NEXT_PUBLIC_SUPABASE_URL + '/functions/v1/agent-api/auth/extension/authorize',
         {
@@ -64,7 +64,7 @@ export function ConnectExtension() {
           body: JSON.stringify({ redirect_uri, challenge }),
         },
       )
-      if (!response.ok) throw new Error()
+      if (!response.ok) throw new Error('Extension authorization failed')
       const { code } = await response.json()
       finish('code', code)
     } catch {

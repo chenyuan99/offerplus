@@ -94,71 +94,77 @@ async function resumeAnalysis(req: Request, rest: Rest, caller: Caller) {
   return analyzeResume(resume, description)
 }
 
+async function handleExtension(req: Request, rest: Rest, path: string, config?: ExtensionConfig) {
+  if (!config) return json({ error: 'Extension disabled' }, 503)
+  try {
+    const response = json(await extensionRequest(req, rest, path, config))
+    response.headers.set('Cache-Control', 'no-store')
+    return response
+  } catch (e) {
+    if (e instanceof ApiError) return json({ error: e.message }, e.status)
+    return json({ error: 'Extension request failed' }, 502)
+  }
+}
+
+const notFound = () => json({ error: 'Not found' }, 404)
+
+async function applicationRoute(req: Request, url: URL, path: string, apps: ReturnType<typeof applicationsFor>) {
+  if (path === '/applications') {
+    if (req.method === 'POST') return json(await apps.create(await readBody(req)), 201)
+    if (req.method !== 'GET') return notFound()
+    return json(await apps.list({
+      status: url.searchParams.get('status'),
+      search: url.searchParams.get('search'),
+      limit: url.searchParams.get('limit'),
+    }))
+  }
+  const match = /^\/applications\/(\d{1,15})(\/restore|\/events)?$/.exec(path)
+  if (!match) return notFound()
+  const id = Number(match[1])
+  const sub = match[2] ?? ''
+  switch (req.method + sub) {
+    case 'GET': return json(await apps.get(id))
+    case 'PATCH': return json(await apps.update(id, await readBody(req)))
+    case 'DELETE': return json(await apps.remove(id))
+    case 'POST/restore': return json(await apps.restore(id))
+    case 'GET/events': return json(await apps.events(id))
+    default: return notFound()
+  }
+}
+
+async function agentRoute(req: Request, url: URL, path: string, rest: Rest, caller: Caller) {
+  const cooldowns = cooldownsFor(rest, caller)
+  switch (req.method + ' ' + path) {
+    case 'POST /resume/analyze': return json(await resumeAnalysis(req, rest, caller))
+    case 'GET /cooldowns': return json(await cooldowns.list())
+    case 'POST /cooldowns': return json(await cooldowns.upsert(await readBody(req)), 201)
+    case 'GET /cooldowns/eligibility': return json(await cooldowns.eligibility(url.searchParams.get('company')))
+  }
+  const clear = /^\/cooldowns\/(\d{1,15})\/clear$/.exec(path)
+  if (clear && req.method === 'POST') {
+    return json(await cooldowns.clear(Number(clear[1]), await readBody(req)))
+  }
+  return applicationRoute(req, url, path, applicationsFor(rest, caller))
+}
+
 export async function handle(req: Request, rest: Rest, config?: ExtensionConfig): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
 
   const url = new URL(req.url)
   const path = url.pathname.replace(/^\/(functions\/v1\/)?agent-api/, '').replace(/\/$/, '')
   if (/^\/(auth\/extension|saved-jobs|jobs\/check|h1b\/employer-summary)(\/|$)/.test(path)) {
-    if (!config) return json({ error: 'Extension disabled' }, 503)
-    try {
-      const response = json(await extensionRequest(req, rest, path, config))
-      response.headers.set('Cache-Control', 'no-store')
-      return response
-    } catch (e) {
-      if (e instanceof ApiError) return json({ error: e.message }, e.status)
-      return json({ error: 'Extension request failed' }, 502)
-    }
+    return handleExtension(req, rest, path, config)
   }
 
-  if (/^Bearer\s+ext_/i.test(req.headers.get('Authorization') ?? '')) {
+  const authorization = req.headers.get('Authorization')
+  if (/^Bearer\s+ext_/i.test(authorization ?? '')) {
     return json({ error: 'Extension token outside its scope' }, 401)
   }
-  const caller = await authenticate(rest, req.headers.get('Authorization'))
+  const caller = await authenticate(rest, authorization)
   if (!caller) return json({ error: 'Invalid or missing token' }, 401)
 
-  const apps = applicationsFor(rest, caller)
-  const match = /^\/applications\/(\d{1,15})(\/restore|\/events)?$/.exec(path)
-  const id = match ? Number(match[1]) : null
-  const sub = match?.[2]
-
-  const cooldowns = cooldownsFor(rest, caller)
   try {
-    if (path === '/resume/analyze' && req.method === 'POST') {
-      return json(await resumeAnalysis(req, rest, caller))
-    }
-    if (path === '/cooldowns') {
-      if (req.method === 'GET') return json(await cooldowns.list())
-      if (req.method === 'POST') return json(await cooldowns.upsert(await readBody(req)), 201)
-    }
-    if (path === '/cooldowns/eligibility' && req.method === 'GET') {
-      return json(await cooldowns.eligibility(url.searchParams.get('company')))
-    }
-    const cooldownMatch = /^\/cooldowns\/(\d{1,15})\/clear$/.exec(path)
-    if (cooldownMatch && req.method === 'POST') {
-      return json(await cooldowns.clear(Number(cooldownMatch[1]), await readBody(req)))
-    }
-    if (path === '/applications') {
-      if (req.method === 'GET') {
-        return json(await apps.list({
-          status: url.searchParams.get('status'),
-          search: url.searchParams.get('search'),
-          limit: url.searchParams.get('limit'),
-        }))
-      }
-      if (req.method === 'POST') return json(await apps.create(await readBody(req)), 201)
-    }
-
-    if (id !== null && !sub) {
-      if (req.method === 'GET') return json(await apps.get(id))
-      if (req.method === 'PATCH') return json(await apps.update(id, await readBody(req)))
-      if (req.method === 'DELETE') return json(await apps.remove(id))
-    }
-
-    if (id !== null && sub === '/restore' && req.method === 'POST') return json(await apps.restore(id))
-    if (id !== null && sub === '/events' && req.method === 'GET') return json(await apps.events(id))
-
-    return json({ error: 'Not found' }, 404)
+    return await agentRoute(req, url, path, rest, caller)
   } catch (e) {
     if (e instanceof ApiError) return json({ error: e.message }, e.status)
     // Do not include errors or data from resume analysis in logs.
