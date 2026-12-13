@@ -4,7 +4,8 @@ import { Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCir
 import type { Application, ApplicationStatus } from '../types/supabase';
 import { supabase } from '../lib/supabase';
 import { CooldownTracker } from '../components/CooldownTracker';
-import { getCompanyLogo, getCompanyDomain, extractCompanyNameFromUrl } from '../utils/companyLogo';
+import { CompanyLogo } from '../components/CompanyLogo';
+import { extractCompanyNameFromUrl } from '../utils/companyLogo';
 
 import { displayDate, stages, website } from '../utils/applicationTracker';
 
@@ -288,14 +289,17 @@ interface RowProps {
   edit: () => void;
 }
 
+//= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-employer-logos
+//# The dashboard SHALL use the employer website or name for the logo and show employer initials if the image is unavailable.
 function ApplicationRow({ app, tone, edit }: Readonly<RowProps>) {
   const company = website(app.company_link);
   const job = website(app.job_link);
-  const name = app.company_name || extractCompanyNameFromUrl(app.company_link ?? '') || 'Company';
+  const employer = app.company_name?.trim() || extractCompanyNameFromUrl(app.company_link ?? '').trim();
+  const name = employer || 'Company';
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-4 md:grid-cols-[minmax(0,1fr)_8rem_10rem_auto] md:px-6">
       <div className="flex min-w-0 items-start gap-3">
-        <CompanyLogo companyLink={company?.href ?? ''} />
+        <CompanyLogo companyName={employer} companyLink={app.company_link} className="shrink-0" />
         <div className="min-w-0 wrap-anywhere">
           <p className="font-semibold text-gray-900">
             {company ? <a href={company.href} target="_blank" rel="noopener noreferrer" className="hover:underline">{name}</a> : name}
@@ -310,45 +314,6 @@ function ApplicationRow({ app, tone, edit }: Readonly<RowProps>) {
       <button type="button" onClick={edit} aria-label={`Edit ${app.job_title} at ${name}`}
         className="col-start-2 row-start-1 min-h-11 px-2 font-medium text-[#861F41] hover:underline md:col-auto md:row-auto">Edit</button>
     </li>
-  );
-}
-
-interface CompanyLogoProps {
-  companyLink: string;
-}
-
-function CompanyLogo({ companyLink }: Readonly<CompanyLogoProps>) {
-  const [imageError, setImageError] = useState(false);
-
-  if (!companyLink) {
-    return (
-      <div className="shrink-0 h-10 w-10 rounded-full bg-gray-200 flex items-center justify-center">
-        <span className="text-xs font-semibold text-gray-600">CO</span>
-      </div>
-    );
-  }
-
-  const domain = getCompanyDomain(new URL(companyLink).hostname);
-  const initials = new URL(companyLink).hostname.substring(0, 2).toUpperCase();
-  const logoUrl = getCompanyLogo(domain, 40);
-
-  return (
-    <div className="shrink-0 h-10 w-10">
-      {!imageError ? (
-        <img
-          className="h-10 w-10 rounded-full object-cover bg-gray-100"
-          width={40}
-          height={40}
-          src={logoUrl}
-          alt="Company logo"
-          onError={() => setImageError(true)}
-        />
-      ) : (
-        <div className="h-10 w-10 rounded-full bg-gray-200 flex items-center justify-center">
-          <span className="text-xs font-semibold text-gray-600">{initials}</span>
-        </div>
-      )}
-    </div>
   );
 }
 

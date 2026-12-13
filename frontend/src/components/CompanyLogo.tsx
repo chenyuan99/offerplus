@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { getCompanyLogo, getCompanyDomain } from '../utils/companyLogo';
+import { useState } from 'react';
+import { getCompanyLogo } from '../utils/companyLogo';
 
 interface CompanyLogoProps {
   companyName: string;
@@ -8,44 +8,29 @@ interface CompanyLogoProps {
   className?: string;
 }
 
+function initials(name: string) {
+  const words = name.replace(/^the\s+/i, '').match(/[\p{L}\p{N}]+/gu) ?? [];
+  const first = words[0];
+  if (!first) return '?';
+  if (first.length === 2 && first === first.toUpperCase()) return first;
+  return (Array.from(first)[0] + (Array.from(words[1] ?? '')[0] ?? '')).toUpperCase();
+}
+
 export function CompanyLogo({ companyName, companyLink, size = 40, className = '' }: Readonly<CompanyLogoProps>) {
-  const [hasError, setHasError] = useState(false);
-
-  let domain = companyName.toLowerCase();
-  if (companyLink) {
-    try {
-      domain = getCompanyDomain(new URL(companyLink).hostname);
-    } catch {
-      domain = companyName.toLowerCase();
-    }
-  }
-
-  const logoUrl = getCompanyLogo(domain, size);
-
-  const handleError = () => {
-    setHasError(true);
-  };
-
-  if (hasError) {
-    return (
-      <div
-        className={`rounded-full bg-gray-100 flex items-center justify-center ${className}`}
-        style={{ width: size, height: size }}
-      >
-        <span className="text-xl font-medium text-gray-500">
-          {companyName.charAt(0).toUpperCase()}
-        </span>
-      </div>
-    );
-  }
+  const name = companyName.trim();
+  const src = getCompanyLogo(name, companyLink, size);
+  const [failedSource, setFailedSource] = useState<string>();
 
   return (
-    <img
-      src={logoUrl}
-      alt={`${companyName} logo`}
-      onError={handleError}
-      className={`rounded-full object-contain bg-gray-50 ${className}`}
-      style={{ width: size, height: size }}
-    />
+    <span className={`inline-flex items-center justify-center overflow-hidden rounded-full bg-gray-200 font-semibold text-gray-700 ${className}`}
+      style={{ width: size, height: size, fontSize: size * 0.35 }}>
+      {src && src !== failedSource ? (
+        <img key={src} src={src} width={size} height={size} alt={`${name} logo`}
+          className="size-full bg-white object-contain" referrerPolicy="strict-origin"
+          onError={() => setFailedSource(src)} />
+      ) : (
+        <span aria-hidden="true">{initials(name)}</span>
+      )}
+    </span>
   );
 }
