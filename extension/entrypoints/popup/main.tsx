@@ -229,7 +229,7 @@ function Popup() {
                   Save job
                 </button>
               ) : (
-                <small role="status">Saved ✓</small>
+                <output><small>Saved ✓</small></output>
               )}
               {saved && !checks && <p>Check the job before recording an application.</p>}
               {saved && checks && !checks.history.application_id && !checks.history.state && !confirming && (
