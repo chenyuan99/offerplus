@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, parsePath, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationForm } from '../components/ApplicationForm';
@@ -47,13 +47,17 @@ function openTracker(url: string, state?: { notice: string }) {
 //= openspec/changes/animate-application-loading/specs/tracker-loading/spec.md#requirement-loading-applications
 //# The web and iOS trackers SHALL pair the waiting owl with loading text while fetching applications and remove the loader on success or failure.
 it('shows the hourglass only during the initial fetch and leaves loaded rows in place on refresh', async () => {
+  let finish!: (value: { data: typeof row[] }) => void;
+  db.list.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
   openTracker('/dashboard');
   expect(screen.getByRole('status')).toHaveTextContent('Loading applications…');
-  expect(owl('waiting')).toHaveClass('owl-motion');
+  expect(owl('waiting')).toBeNull();
+  await waitFor(() => expect(owl('waiting')).toHaveClass('owl-motion'));
   expect(owl('waiting')).toHaveAttribute('aria-hidden', 'true');
   expect(owl('calm')).toBeNull();
 
-  expect(await screen.findByText('Engineer')).toBeVisible();
+  await act(async () => finish({ data: [row] }));
+  expect(screen.getByText('Engineer')).toBeVisible();
   expect(screen.queryByText('Loading applications…')).toBeNull();
   expect(owl('waiting')).toBeNull();
   await act(async () => {

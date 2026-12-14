@@ -432,6 +432,17 @@ source = "openspec/changes/expand-owlffer-motion/specs/extended-motion/spec.md"
 format = "markdown"
 
 [[specification]]
+source = "openspec/changes/add-owlffer-loader/specs/loader-feedback/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/components/OwlfferLoader.tsx"
+
+[[source]]
+pattern = "frontend/src/test/OwlfferLoader.test.tsx"
+type = "test"
+
+[[specification]]
 source = "openspec/changes/introduce-owlffer-motion/specs/mascot-motion/spec.md"
 format = "markdown"
 
