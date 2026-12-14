@@ -1,3 +1,4 @@
+import { OwlfferLoader } from '../components/OwlfferLoader';
 import { Owlffer } from '../components/Owlffer';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
@@ -14,7 +15,7 @@ interface Company {
 
 
 //= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-search-results
-//# Company, job and H-1B searches SHALL pair empty results with a searching pose and suppress it on loading or failure.
+//# Company, job and H-1B searches SHALL pair empty results with a searching pose and withhold the empty message on loading or failure.
 export function Companies() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -80,13 +81,14 @@ export function Companies() {
     company.name.toLowerCase().includes(search.toLowerCase())
   );
 
+  //= openspec/changes/animate-search-loading/specs/search-loading/spec.md#requirement-pending-searches
+  //# Job postings, companies, company details, internships and H-1B filings SHALL label pending requests immediately and delay the searching pose for at least 250 milliseconds.
+  //= openspec/changes/animate-search-loading/specs/search-loading/spec.md#requirement-search-completion
+  //# Company, job and filing searches SHALL show the empty message without replaying the searching animation immediately after a visible loader.
   if (isLoading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[#861F41] mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading companies...</p>
-        </div>
+        <OwlfferLoader mood="searching" message="Loading companies…" size="large" />
       </div>
     );
   }

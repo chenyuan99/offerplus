@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { OwlfferLoader } from '../components/OwlfferLoader';
+import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -35,7 +36,7 @@ export function CompanyDetail() {
         if (fetchError) throw fetchError;
 
         setApplications((data || []) as ApplicationRecord[]);
-      } catch (error: any) {
+      } catch (error) {
         console.error('Error loading applications:', error);
         setError('Failed to load applications. Please try again later.');
       } finally {
@@ -46,13 +47,12 @@ export function CompanyDetail() {
     void loadApplications();
   }, [companyName]);
 
-  if (isLoading) {
+  //= openspec/changes/animate-search-loading/specs/search-loading/spec.md#requirement-pending-searches
+  //# Job postings, companies, company details, internships and H-1B filings SHALL label pending requests immediately and delay the searching pose for at least 250 milliseconds.
+  if (companyName && isLoading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[#861F41] mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading company details...</p>
-        </div>
+        <OwlfferLoader mood="searching" message="Loading company details…" size="large" />
       </div>
     );
   }

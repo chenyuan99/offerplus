@@ -291,6 +291,23 @@ source = "openspec/changes/integrate-owlffer-milestones/specs/transition-feedbac
 format = "markdown"
 
 [[specification]]
+source = "openspec/changes/animate-search-loading/specs/search-loading/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/pages/CompanyDetail.tsx"
+
+[[source]]
+pattern = "frontend/src/pages/Internship.tsx"
+
+[[source]]
+pattern = "frontend/src/hooks/useH1BNativeFilters.ts"
+
+[[source]]
+pattern = "frontend/src/test/SearchLoading.test.tsx"
+type = "test"
+
+[[specification]]
 source = "openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md"
 format = "markdown"
 
