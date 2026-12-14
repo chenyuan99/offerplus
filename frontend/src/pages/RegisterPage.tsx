@@ -1,3 +1,4 @@
+import { Owlffer } from '../components/Owlffer';
 import { Component } from 'react';
 import Auth from '../components/auth/Auth';
 
@@ -28,11 +29,14 @@ class RegistrationForm extends Component {
   }
 }
 
+//= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-account-feedback
+//# Login and registration SHALL greet visitors and show mail on the email instructions screen and after a successful login link request.
 export default function RegisterPage() {
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
+        <div className="flex justify-center"><Owlffer mood="hello" size={64} /></div>
+        <h2 className="mt-4 text-center text-3xl font-extrabold text-gray-900">
           Create a new account
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">

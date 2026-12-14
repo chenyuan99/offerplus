@@ -1,3 +1,4 @@
+import { Owlffer } from '../components/Owlffer'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, type User } from '../lib/supabase'
@@ -106,24 +107,28 @@ type Saved = {
   job_url: string
   application_id: number | null
 }
+//= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-saved-jobs
+//# Saved jobs SHALL show the calm pose only for a successfully loaded empty list.
 export function SavedJobs() {
   const [rows, setRows] = useState<Saved[]>()
+  const [loadFailed, setLoadFailed] = useState(false)
   const [notice, setNotice] = useState('')
   useEffect(() => {
-    let live = true
+    let latest = 0
     async function refresh() {
+      const request = ++latest
       const { data, error } = await supabase
         .from('saved_jobs')
         .select('id,company_name,job_title,job_url,application_id')
         .order('created_at', { ascending: false })
-      if (!live) return
-      if (error) setNotice('Could not load saved jobs. Try refreshing.')
-      else setRows(data ?? [])
+      if (request !== latest) return
+      setLoadFailed(Boolean(error || !data))
+      if (!error && data) setRows(data)
     }
     void refresh()
     window.addEventListener('focus', refresh)
     return () => {
-      live = false
+      latest++
       window.removeEventListener('focus', refresh)
     }
   }, [])
@@ -136,8 +141,14 @@ export function SavedJobs() {
     <section className={card}>
       <Link to="/dashboard">← Dashboard</Link>
       <h1 className="text-2xl font-bold">Saved jobs</h1>
-      {!rows && !notice && <p>Loading…</p>}
-      {rows?.length === 0 && <p>Save a listing with OfferPlus for Chrome to see it here.</p>}
+      {loadFailed && <p role="alert">Could not load saved jobs. Try refreshing.</p>}
+      {!rows && !loadFailed && <p>Loading…</p>}
+      {!loadFailed && rows?.length === 0 && (
+        <div className="flex flex-col items-center gap-3 py-4 text-center">
+          <Owlffer mood="calm" size={72} />
+          <p>Save a listing with OfferPlus for Chrome to see it here.</p>
+        </div>
+      )}
       {rows?.map((row) => (
         <article key={row.id} className="border-t border-gray-200 pt-4">
           <a className="text-[#861F41] font-semibold" href={row.job_url} rel="noreferrer" target="_blank">
