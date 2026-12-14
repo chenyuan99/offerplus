@@ -21,10 +21,17 @@ struct DashboardView: View {
                     .padding(.vertical, 12)
 
                 List {
+                    //= openspec/changes/animate-application-loading/specs/tracker-loading/spec.md#requirement-loading-applications
+                    //# The web and iOS trackers SHALL pair the waiting owl with loading text while fetching applications and remove the loader on success or failure.
                     if vm.isLoading {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                            .listRowSeparator(.hidden)
+                        VStack(spacing: 12) {
+                            OwlfferView(mood: .waiting, size: 72)
+                            Text("Loading applications…")
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical)
+                        .listRowSeparator(.hidden)
                     } else if vm.needsRetry {
                         Button("Retry loading applications") { Task { await vm.load() } }
                     } else if vm.showFirstApplication {

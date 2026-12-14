@@ -44,6 +44,26 @@ function openTracker(url: string, state?: { notice: string }) {
   </MemoryRouter>);
 }
 
+//= openspec/changes/animate-application-loading/specs/tracker-loading/spec.md#requirement-loading-applications
+//# The web and iOS trackers SHALL pair the waiting owl with loading text while fetching applications and remove the loader on success or failure.
+it('shows the hourglass only during the initial fetch and leaves loaded rows in place on refresh', async () => {
+  openTracker('/dashboard');
+  expect(screen.getByRole('status')).toHaveTextContent('Loading applications…');
+  expect(owl('waiting')).toHaveClass('owl-motion');
+  expect(owl('waiting')).toHaveAttribute('aria-hidden', 'true');
+  expect(owl('calm')).toBeNull();
+
+  expect(await screen.findByText('Engineer')).toBeVisible();
+  expect(screen.queryByText('Loading applications…')).toBeNull();
+  expect(owl('waiting')).toBeNull();
+  await act(async () => {
+    fireEvent.focus(window);
+    expect(owl('waiting')).toBeNull();
+    expect(screen.getByText('Engineer')).toBeVisible();
+  });
+  expect(db.list).toHaveBeenCalledTimes(2);
+});
+
 //= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-welcome-and-empty-state
 //# The website SHALL greet visitors and reserve the calm owl for a successfully loaded, empty, unfiltered tracker.
 describe('Empty tracker', () => {
@@ -52,6 +72,7 @@ describe('Empty tracker', () => {
     openTracker('/dashboard');
     expect(owl('calm')).toBeNull();
     expect(await screen.findByText('Add your first application')).toBeVisible();
+    expect(owl('waiting')).toBeNull();
     expect(owl('calm')).toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Engineer' } });
     expect(owl('calm')).toBeNull();
@@ -80,6 +101,7 @@ describe('Empty tracker', () => {
     openTracker('/dashboard');
     expect(await screen.findByText('Failed to fetch applications')).toBeVisible();
     expect(owl('calm')).toBeNull();
+    expect(owl('waiting')).toBeNull();
     expect(screen.queryByText('Add your first application')).toBeNull();
   });
 });
@@ -132,7 +154,8 @@ describe('Application feedback', () => {
   it('celebrates a confirmed transition once, even across a dashboard refresh', async () => {
     db.list.mockResolvedValue({ data: [{ ...row, status: 'offer' }] });
     await editApplication('offer');
-    expect(await screen.findByRole('status')).toHaveTextContent('You got the offer!');
+    await screen.findByText('Applications');
+    expect(screen.getByRole('status')).toHaveTextContent('You got the offer!');
     expect(db.matchStatus).toHaveBeenCalledWith('status', 'applied');
     expect(owl('celebration')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss confirmation' }));
@@ -149,7 +172,8 @@ describe('Application feedback', () => {
     db.read.mockResolvedValue({ data: { ...row, status: previous } });
     db.write.mockResolvedValue({ data: { status } });
     await editApplication(status);
-    expect(await screen.findByRole('status')).toHaveTextContent(message);
+    await screen.findByText('Applications');
+    expect(screen.getByRole('status')).toHaveTextContent(message);
     expect(owl(mood)).toBeInTheDocument();
     expect(owl('celebration')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss confirmation' }));

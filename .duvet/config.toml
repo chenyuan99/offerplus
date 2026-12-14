@@ -452,3 +452,7 @@ pattern = "mobile/Shared/OwlfferView.swift"
 [[source]]
 pattern = "mobile/Tests/OwlfferTests.swift"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/animate-application-loading/specs/tracker-loading/spec.md"
+format = "markdown"

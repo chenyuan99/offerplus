@@ -95,13 +95,15 @@ export function Dashboard() {
     };
   };
 
+  //= openspec/changes/animate-application-loading/specs/tracker-loading/spec.md#requirement-loading-applications
+  //# The web and iOS trackers SHALL pair the waiting owl with loading text while fetching applications and remove the loader on success or failure.
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[#861F41] mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading applications...</p>
-        </div>
+        <output className="flex flex-col items-center gap-4 text-gray-600">
+          <Owlffer mood="waiting" size={80} />
+          Loading applications…
+        </output>
       </div>
     );
   }
