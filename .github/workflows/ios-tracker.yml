@@ -19,11 +19,15 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify mascot playback and stills
+        run: |
+          swiftc Shared/OwlfferView.swift Tests/OwlfferTests.swift -o "$RUNNER_TEMP/owlffer"
+          "$RUNNER_TEMP/owlffer"
       - name: Test tracker and sign-in logic
         run: |
           swiftc OffersPlus/Models/Application.swift OffersPlus/Utils/CompanyNameExtractor.swift \
             OffersPlus/ViewModels/DashboardViewModel.swift OffersPlus/Views/Auth/LoginView.swift \
-            Tests/TrackerTests.swift -o "$RUNNER_TEMP/tracker"
+            Shared/OwlfferView.swift Tests/TrackerTests.swift -o "$RUNNER_TEMP/tracker"
           "$RUNNER_TEMP/tracker"
       - name: Build app and widget without signing
         run: |
