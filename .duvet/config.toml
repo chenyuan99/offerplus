@@ -228,6 +228,26 @@ pattern = "frontend/src/test/OwlfferDiscovery.test.tsx"
 type = "test"
 
 [[specification]]
+source = "openspec/changes/animate-account-loading/specs/account-loading/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/App.tsx"
+
+[[source]]
+pattern = "frontend/src/components/auth/ProtectedRoute.tsx"
+
+[[source]]
+pattern = "frontend/src/pages/auth/Callback.tsx"
+
+[[source]]
+pattern = "frontend/src/pages/Profile.tsx"
+
+[[source]]
+pattern = "frontend/src/test/AccountLoading.test.tsx"
+type = "test"
+
+[[specification]]
 source = "openspec/changes/improve-mobile-h1b/specs/improve-mobile-h1b/spec.md"
 format = "markdown"
 
