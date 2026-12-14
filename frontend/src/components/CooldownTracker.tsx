@@ -1,7 +1,33 @@
 import React, { useEffect, useState } from "react";
+import { Owlffer } from "./Owlffer";
 import { supabase } from "../lib/supabase";
 
 import { cooldownLabel, today, type Cooldown } from "../utils/cooldowns";
+
+//= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-cooldown-guidance
+//# The cooldown panel SHALL show at most one pose, prioritizing active or unknown expiry over expired records and withholding feedback on errors.
+function CooldownGuidance({ rows, date }: Readonly<{ rows: Cooldown[]; date: string }>) {
+  const started = rows.filter(row => !row.cleared_at && row.starts_on <= date);
+  if (started.length === 0) return null;
+  const waiting = started.some(row => !row.eligible_on || row.eligible_on > date);
+  return (
+    <div className="mt-3 flex items-center gap-3 text-sm text-gray-700">
+      <Owlffer mood={waiting ? "waiting" : "discovery"} size={48} />
+      <p>{waiting
+        ? "Some cooldowns are still active. Check each employer’s dates below."
+        : "A recorded cooldown has expired. Verify the employer’s policy before reapplying."}</p>
+    </div>
+  );
+}
+
+async function loadCooldowns() {
+  const { data, error } = await supabase
+    .from("employer_cooldowns")
+    .select("id,company_name,starts_on,eligible_on,reason,notes,cleared_at")
+    .order("starts_on", { ascending: false });
+  if (error || !data) throw new Error("Cooldowns unavailable");
+  return data;
+}
 
 export function CooldownTracker() {
   const [rows, setRows] = useState<Cooldown[]>([]);
@@ -14,24 +40,19 @@ export function CooldownTracker() {
   const [reason, setReason] = useState("");
   const [notes, setNotes] = useState("");
   const [editing, setEditing] = useState(false);
-  async function refresh(isCurrent = () => true) {
-    try {
-      const { data, error } = await supabase
-        .from("employer_cooldowns")
-        .select("id,company_name,starts_on,eligible_on,reason,notes,cleared_at")
-        .order("starts_on", { ascending: false });
-      if (error) throw error;
-      if (isCurrent()) {
-        setRows(data || []);
+  const date = today();
+  function refresh(isCurrent = () => true) {
+    return loadCooldowns().then(
+      (records) => {
+        if (!isCurrent()) return;
+        setRows(records);
         setError("");
         setLoaded(true);
-      }
-    } catch {
-      if (isCurrent())
-        setError(
-          "Cooldowns unavailable. Verify employer eligibility before applying.",
-        );
-    }
+      },
+      () => {
+        if (isCurrent()) setError("Cooldowns unavailable. Verify employer eligibility before applying.");
+      },
+    );
   }
   useEffect(() => {
     let mounted = true;
@@ -135,13 +156,14 @@ export function CooldownTracker() {
       {loaded && rows.length === 0 && !error && (
         <p className="mt-3 text-sm text-gray-500">No cooldowns recorded.</p>
       )}
+      {!error && <CooldownGuidance rows={rows} date={date} />}
       <ul className="divide-y divide-gray-200">
         {rows.map((row) => (
           <li key={row.id} className="flex flex-wrap items-center gap-3 py-3">
             <div className="flex-1">
               <p className="font-medium">{row.company_name}</p>
               <p className="text-sm text-gray-700">
-                {cooldownLabel(row)} · {row.reason}
+                {cooldownLabel(row, date)} · {row.reason}
               </p>
               {row.notes && (
                 <p className="text-sm text-gray-500">{row.notes}</p>

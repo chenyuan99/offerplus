@@ -1,3 +1,4 @@
+import { Owlffer } from '../components/Owlffer';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Building2, AlertCircle } from 'lucide-react';
@@ -12,6 +13,8 @@ interface Company {
 }
 
 
+//= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-search-results
+//# Company, job and H-1B searches SHALL pair empty results with a searching pose and suppress it on loading or failure.
 export function Companies() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -33,7 +36,8 @@ export function Companies() {
 
         if (appsError) throw appsError;
 
-        if (!applicationsData || applicationsData.length === 0) {
+        if (!applicationsData) throw new Error('Could not load companies. Please try again later.');
+        if (applicationsData.length === 0) {
           setCompanies([]);
           return;
         }
@@ -119,7 +123,7 @@ export function Companies() {
         </div>
 
         {/* Companies Grid */}
-        {filteredCompanies.length > 0 ? (
+        {filteredCompanies.length > 0 && !error && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredCompanies.map((company) => (
               <Link
@@ -154,9 +158,10 @@ export function Companies() {
               </Link>
             ))}
           </div>
-        ) : (
+        )}
+        {!error && filteredCompanies.length === 0 && (
           <div className="text-center py-12">
-            <Building2 className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+            <div className="mb-4 flex justify-center"><Owlffer mood="searching" size={72} /></div>
             <p className="text-gray-600">
               {search ? 'No companies found matching your search.' : 'No companies found.'}
             </p>

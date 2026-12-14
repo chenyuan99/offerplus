@@ -1,3 +1,4 @@
+import { Owlffer } from '../components/Owlffer';
 import { useState, useEffect } from 'react';
 import { Search, Briefcase, AlertCircle, ExternalLink } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -15,6 +16,8 @@ interface JobPosting {
   sponsorship?: string;
 }
 
+//= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-search-results
+//# Company, job and H-1B searches SHALL pair empty results with a searching pose and suppress it on loading or failure.
 export function JobPostings() {
   const [postings, setPostings] = useState<JobPosting[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -40,9 +43,10 @@ export function JobPostings() {
         const { data, error: fetchError } = await query;
 
         if (fetchError) throw fetchError;
+        if (!data) throw new Error('Missing job postings');
 
-        setPostings((data || []) as JobPosting[]);
-      } catch (error: any) {
+        setPostings(data as JobPosting[]);
+      } catch (error) {
         console.error('Error loading job postings:', error);
         setError('Failed to load job postings. Please try again later.');
       } finally {
@@ -147,12 +151,14 @@ export function JobPostings() {
         </div>
 
         {/* Results Count */}
-        <div className="mb-4 text-sm text-gray-600">
-          Showing {filteredPostings.length} of {postings.length} job postings
-        </div>
+        {!error && (
+          <div className="mb-4 text-sm text-gray-600">
+            Showing {filteredPostings.length} of {postings.length} job postings
+          </div>
+        )}
 
         {/* Job Postings List */}
-        {filteredPostings.length > 0 ? (
+        {!error && filteredPostings.length > 0 && (
           <div className="space-y-4">
             {filteredPostings.map((posting) => (
               <div key={posting.id} className="bg-white rounded-lg shadow-sm hover:shadow-lg transition-shadow p-6">
@@ -217,9 +223,10 @@ export function JobPostings() {
               </div>
             ))}
           </div>
-        ) : (
+        )}
+        {!error && filteredPostings.length === 0 && (
           <div className="text-center py-12 bg-white rounded-lg">
-            <Briefcase className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+            <div className="mb-4 flex justify-center"><Owlffer mood="searching" size={72} /></div>
             <p className="text-gray-600">
               {search ? 'No job postings found matching your search.' : 'No job postings available.'}
             </p>
