@@ -77,7 +77,7 @@ function Popup() {
   const [job, setJob] = useState<Listing>()
   const [checks, setChecks] = useState<Checks>()
   const [saved, setSaved] = useState('')
-  const [justSaved, setJustSaved] = useState(false)
+  const [feedback, setFeedback] = useState<'saved' | 'wink' | 'calm'>('calm')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -86,7 +86,7 @@ function Popup() {
   function reset() {
     setChecks(undefined)
     setSaved('')
-    setJustSaved(false)
+    setFeedback('calm')
     setConfirming(false)
   }
   async function send<T>(message: Message): Promise<T> {
@@ -101,9 +101,9 @@ function Popup() {
     if (!reply) throw new Error('Result unconfirmed. Retry safely.')
     return reply.value
   }
-  async function act(fn: () => Promise<void>) {
+  async function act(fn: () => Promise<unknown>) {
     setBusy(true)
-    setJustSaved(false)
+    setFeedback('calm')
     setError('')
     try {
       await fn()
@@ -119,6 +119,13 @@ function Popup() {
     reset()
     setSnapshot(next)
     setJob(next.listing)
+    return next.connected
+  }
+  //= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-connection-feedback
+  //# The Chrome popup SHALL wink only after an explicit connection succeeds and a fresh capture confirms the session.
+  async function connect() {
+    await send({ type: 'connect' })
+    if (await refresh()) setFeedback('wink')
   }
   useEffect(() => {
     void act(refresh)
@@ -167,7 +174,7 @@ function Popup() {
       if (!result.id) throw new Error('Save unconfirmed. Retry.')
       if (rev !== revision.current) return
       setSaved(result.id)
-      setJustSaved(true)
+      setFeedback('saved')
     } else {
       const submitted = new Date(date + 'T00:00:00').toISOString()
       const result = await send<{ id: number }>({ type, ...payload, id: saved, submitted, confirmed: true })
@@ -181,7 +188,7 @@ function Popup() {
     <main>
       <header>
         <div className="brand">
-          <Owlffer mood={justSaved ? 'saved' : 'calm'} size={32} playOnce={justSaved} />
+          <Owlffer mood={feedback} size={32} playOnce={feedback !== 'calm'} />
           <strong>
             Offers<span>+</span>
           </strong>
@@ -280,12 +287,7 @@ function Popup() {
               </p>
               <button
                 disabled={busy}
-                onClick={() =>
-                  act(async () => {
-                    await send({ type: 'connect' })
-                    await refresh()
-                  })
-                }
+                onClick={() => act(connect)}
               >
                 Connect OfferPlus
               </button>
@@ -293,6 +295,7 @@ function Popup() {
           )}
         </>
       )}
+      {feedback === 'wink' && <output>OfferPlus connected.</output>}
       {busy && <output>Working…</output>}
       {error && <p role="alert">{error}</p>}
       {!job && !busy && <button onClick={() => act(refresh)}>Try again</button>}

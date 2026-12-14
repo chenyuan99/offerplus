@@ -1,27 +1,19 @@
-import { useEffect, useState } from 'react';
+import { Owlffer } from '../../components/Owlffer';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { FiMail, FiArrowLeft } from 'react-icons/fi';
+import { FiArrowLeft } from 'react-icons/fi';
 
+//= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-account-feedback
+//# Login and registration SHALL greet visitors and show mail on the email instructions screen and after a successful login link request.
 const CheckEmail = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
-
-  useEffect(() => {
-    // Get the email from location state or default to a generic message
-    const state = location.state as { email?: string } | undefined;
-    if (state?.email) {
-      setEmail(state.email);
-    }
-  }, [location.state]);
+  const email = typeof location.state?.email === 'string' ? location.state.email : '';
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8">
         <div className="text-center">
-          <div className="mx-auto flex items-center justify-center h-16 w-16 rounded-full bg-indigo-100">
-            <FiMail className="h-8 w-8 text-indigo-600" />
-          </div>
+          <div className="flex justify-center"><Owlffer mood="mail" size={64} /></div>
           <h2 className="mt-6 text-3xl font-extrabold text-gray-900">Check your email</h2>
           <p className="mt-2 text-sm text-gray-600">
             We've sent a magic link to <span className="font-medium">{email || 'your email address'}</span>

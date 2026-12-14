@@ -187,6 +187,32 @@ pattern = "frontend/scripts/tailwind.test.mjs"
 type = "test"
 
 [[specification]]
+source = "openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/pages/auth/Login.tsx"
+
+[[source]]
+pattern = "frontend/src/pages/auth/CheckEmail.tsx"
+
+[[source]]
+pattern = "frontend/src/pages/Extension.tsx"
+
+[[source]]
+pattern = "frontend/src/pages/JobPostings.tsx"
+
+[[source]]
+pattern = "frontend/src/pages/Companies.tsx"
+
+[[source]]
+pattern = "frontend/src/components/h1b/H1BTable.tsx"
+
+[[source]]
+pattern = "frontend/src/test/OwlfferDiscovery.test.tsx"
+type = "test"
+
+[[specification]]
 source = "openspec/changes/improve-mobile-h1b/specs/improve-mobile-h1b/spec.md"
 format = "markdown"
 

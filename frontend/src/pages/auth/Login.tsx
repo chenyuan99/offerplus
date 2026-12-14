@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { authService } from '../../services/authService';
-import { toast } from 'react-toastify';
+import { Owlffer } from '../../components/Owlffer';
 import { AlertCircle } from 'lucide-react';
 
+//= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-account-feedback
+//# Login and registration SHALL greet visitors and show mail on the email instructions screen and after a successful login link request.
 const Login = () => {
   const [email, setEmail] = useState('');
+  const [linkSent, setLinkSent] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -18,6 +21,7 @@ const Login = () => {
       return;
     }
 
+    setLinkSent(false);
     setIsLoading(true);
     setError(null);
 
@@ -28,9 +32,7 @@ const Login = () => {
         throw authError;
       }
 
-      toast.success('Check your email for the login link!');
-      // Optionally redirect to a page explaining to check their email
-      // navigate('/check-email', { state: { email } });
+      setLinkSent(true);
     } catch (error) {
       console.error('Login error:', error);
       setError(error instanceof Error ? error.message : 'Failed to send magic link');
@@ -43,7 +45,10 @@ const Login = () => {
     <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full space-y-8">
         <div>
-          <h2 className="mt-6 text-center text-3xl font-extrabold text-gray-900">
+          <div className="flex justify-center">
+            <Owlffer mood={linkSent ? 'mail' : 'hello'} size={64} />
+          </div>
+          <h2 className="mt-4 text-center text-3xl font-extrabold text-gray-900">
             Sign in to your account
           </h2>
           <p className="mt-2 text-center text-sm text-gray-600">
@@ -58,6 +63,9 @@ const Login = () => {
         </div>
         
         <div className="mt-8 bg-white py-8 px-4 shadow-sm sm:rounded-lg sm:px-10">
+          {linkSent && (
+            <output className="mb-4 block text-center text-sm text-gray-900">Check your email for the login link.</output>
+          )}
           {error && (
             <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
               <AlertCircle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
@@ -78,7 +86,10 @@ const Login = () => {
                   autoComplete="email"
                   required
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setLinkSent(false);
+                    setEmail(e.target.value);
+                  }}
                   className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md shadow-xs placeholder-gray-400 focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41] sm:text-sm"
                   placeholder="you@example.com"
                   disabled={isLoading}
