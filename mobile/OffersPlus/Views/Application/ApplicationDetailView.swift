@@ -6,10 +6,12 @@ struct ApplicationDetailView: View {
     @State private var isSaving = false
     @State private var error: String?
 
+    private let originalStatus: ApplicationStatus
     let onSave: (Application) -> Void
 
     init(application: Application, onSave: @escaping (Application) -> Void) {
         _application = State(initialValue: application)
+        originalStatus = application.status
         self.onSave = onSave
     }
 
@@ -60,11 +62,13 @@ struct ApplicationDetailView: View {
                     }
                 }
             }
+            .disabled(isSaving)
+            .interactiveDismissDisabled(isSaving)
             .navigationTitle(application.displayCompanyName)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { dismiss() }.disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { Task { await save() } }
@@ -75,6 +79,7 @@ struct ApplicationDetailView: View {
     }
 
     private func save() async {
+        guard !isSaving else { return }
         isSaving = true
         error = nil
         do {
@@ -84,8 +89,10 @@ struct ApplicationDetailView: View {
                 status: application.status,
                 notes: application.notes
             )
-            try await ApplicationService.shared.update(id: application.id, update)
-            onSave(application)
+            let saved = try await ApplicationService.shared.update(
+                id: application.id, from: originalStatus, update
+            )
+            onSave(saved)
             dismiss()
         } catch {
             self.error = error.localizedDescription

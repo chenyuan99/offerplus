@@ -30,6 +30,7 @@ struct TrackerTests {
     static func main() async {
         login()
         await tracker()
+        await feedback()
         print("Tracker and sign-in tests passed")
     }
 
@@ -102,5 +103,57 @@ struct TrackerTests {
         service.fail = false
         await vm.deleteConfirmed(role)
         precondition(vm.applications.isEmpty && service.rows.isEmpty)
+    }
+
+    //= openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md#requirement-welcome-and-first-application
+    //# The iOS app SHALL greet users at sign-in and show the calm mascot only on a successfully loaded empty tracker.
+    //= openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md#requirement-confirmed-progress
+    //# The iOS tracker SHALL acknowledge a confirmed creation with a wink unless rejected or unknown, and show discovery or celebration once on a confirmed edit into interview or offer.
+    static func feedback() async {
+        let service = ApplicationService.shared
+        let vm = DashboardViewModel()
+        service.rows = []
+        service.fail = true
+        await vm.load()
+        precondition(!vm.showFirstApplication && vm.notice == nil)
+        service.fail = false
+        await vm.load()
+        precondition(vm.showFirstApplication)
+        var role = Application(id: 10, user_id: nil, job_title: "Designer", status: .applied,
+                               date_applied: "2026-01-05", created_at: "", updated_at: "")
+        vm.didAdd(role)
+        precondition(vm.notice?.kind == .saved && vm.notice?.shouldPlayHaptic(reduceMotion: false) == false)
+        vm.dismissNotice()
+        precondition(vm.notice == nil)
+        vm.statusFilter = .rejected
+        precondition(vm.filtered.isEmpty && !vm.showFirstApplication)
+        vm.clearFilters()
+        role.status = .interview
+        vm.didSaveEdit(role)
+        precondition(vm.notice?.kind == .interview && vm.notice?.shouldPlayHaptic(reduceMotion: false) == false)
+        role.status = .offer
+        vm.didSaveEdit(role)
+        precondition(vm.notice?.kind == .offer)
+        precondition(vm.notice?.shouldPlayHaptic(reduceMotion: false) == true)
+        precondition(vm.notice?.shouldPlayHaptic(reduceMotion: true) == false)
+        vm.didSaveEdit(role)
+        precondition(vm.notice == nil)
+        service.rows = [role]
+        await vm.load()
+        precondition(vm.notice == nil)
+        await vm.reject(role)
+        precondition(vm.notice == nil && vm.lastRejection?.status == .offer)
+        await vm.undo()
+        precondition(vm.notice == nil && vm.applications.first?.status == .offer)
+        service.fail = true
+        await vm.reject(role)
+        precondition(vm.notice == nil)
+        service.fail = false
+        role.status = .rejected
+        vm.didSaveEdit(role)
+        precondition(vm.notice == nil)
+        let fresh = DashboardViewModel()
+        fresh.didAdd(role)
+        precondition(fresh.notice == nil)
     }
 }
