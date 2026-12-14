@@ -1,3 +1,5 @@
+import { useEffect, useMemo } from 'react';
+
 // Only record a short-lived intent. Never store an arbitrary redirect, contact or token.
 const key = 'offerplus.linkedin.referralReturn';
 
@@ -28,4 +30,10 @@ export function readCallbackDestination() {
     }
   }
   return '/dashboard';
+}
+
+export function useCallbackDestination() {
+  const destination = useMemo(readCallbackDestination, []);
+  useEffect(clearReferralReturn, []);
+  return destination;
 }

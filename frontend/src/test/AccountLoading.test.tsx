@@ -93,3 +93,11 @@ it('removes the curious pose as soon as the profile is ready', async () => {
   await checkLoader('Loading your profile…', 'curious');
   expect(screen.getByRole('heading', { name: 'My Profile' })).toBeVisible();
 });
+
+it('falls back to the protected dashboard for a destination absent from this build', async () => {
+  window.history.replaceState(null, '', '/unavailable-return-path');
+  render(<App />);
+  await advance(1);
+  expect(window.location.pathname).toBe('/login');
+  expect(new URLSearchParams(window.location.search).get('redirectTo')).toBe('/dashboard');
+});
