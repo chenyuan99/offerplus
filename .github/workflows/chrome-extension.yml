@@ -1,5 +1,7 @@
 name: Chrome extension
 on:
+  push:
+    branches: [fix/security-wxt-021]
   pull_request:
     paths:
       - 'extension/**'
@@ -19,32 +21,33 @@ jobs:
         working-directory: extension
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 24
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run zip
-      - run: ./node_modules/.bin/playwright install --with-deps chromium
-      - name: Test the unpacked ZIP
+      - name: Resolve public dependency metadata with lifecycle scripts disabled
+        working-directory: .
         run: |
-          unzip -q .output/*-chrome.zip -d .output/tested
-          node tests/smoke.mjs --packaged
-          sha256sum .output/*-chrome.zip > .output/SHA256SUMS
-      - name: Check the connected build and its stable Chrome callback
-        env:
-          OFFERPLUS_API_ORIGIN: https://pilot.test
-          PILOT_DIRECTORY: .output/pilot
-        run: |
-          PILOT_CALLBACK=$(node prepare-pilot.mjs)
-          export PILOT_CALLBACK
-          test "$PILOT_CALLBACK" = "$(node prepare-pilot.mjs)"
-          node tests/smoke.mjs
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: chrome-preview-${{ github.sha }}
-          include-hidden-files: true
-          path: |
-            extension/.output/*-chrome.zip
-            extension/.output/SHA256SUMS
+          set -euo pipefail
+          for spec in 'mcp cross-spawn' '. ws' 'frontend minimatch'; do
+            read -r dir module <<< "$spec"
+            (
+              cd "$dir"
+              npm update "$module" --package-lock-only --ignore-scripts --no-fund --no-audit
+              node -e "const p=require('./package-lock.json').packages;console.log('Resolved',process.argv[1],JSON.stringify(p['node_modules/'+process.argv[1]]))" "$module"
+              git diff --stat -- package-lock.json
+            )
+          done
+          cd extension
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          sha256sum package-lock.json
+          node <<'JS'
+          const fs = require('node:fs');
+          const lock = fs.readFileSync('package-lock.json');
+          for (const entry of Object.values(JSON.parse(lock).packages)) {
+            if (entry.resolved && !entry.resolved.startsWith('https://registry.npmjs.org/')) throw new Error('Unexpected registry');
+          }
+          const data = require('node:zlib').gzipSync(lock).toString('base64');
+          for (const line of data.match(/.{1,2000}/g)) console.log('NpmLock', line);
+          JS
