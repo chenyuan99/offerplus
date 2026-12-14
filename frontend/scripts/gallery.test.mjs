@@ -32,7 +32,11 @@ test('phone visitors can browse Owl’ffer by keyboard with or without motion', 
   assert.equal(await page.evaluate(() => document.querySelector('fieldset').getAnimations({ subtree: true }).length), 0);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByText('Reduced motion is on').waitFor();
-  await page.getByRole('radio', { name: 'Accepted' }).check();
+  // Selection follows the router commit. Check the radio after the preview updates.
+  const accepted = page.getByRole('radio', { name: 'Accepted' });
+  await accepted.click();
   await page.locator('figure [data-owlffer="accepted"]').waitFor();
+  assert.ok(await accepted.isChecked());
+  assert.equal(new URL(page.url()).searchParams.get('pose'), 'accepted');
   assert.equal(await page.evaluate(() => document.querySelector('main').getAnimations({ subtree: true }).length), 0);
 });
