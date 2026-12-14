@@ -29,6 +29,7 @@ import { Landing } from './components/Landing';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { supabase, type User as SupabaseUser } from './lib/supabase';
+import { useCallbackDestination } from './components/auth/referralReturn';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import { OwlfferLoader } from './components/OwlfferLoader';
 
@@ -37,6 +38,7 @@ const PublicRoute = ({ children }: { children: React.ReactNode }) => {
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<SupabaseUser | null>(null);
   const navigate = useNavigate();
+  const destination = useCallbackDestination();
 
   useEffect(() => {
     // Check for existing session
@@ -69,7 +71,7 @@ const PublicRoute = ({ children }: { children: React.ReactNode }) => {
   }
 
   if (user) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={destination} replace />;
   }
 
   return <>{children}</>;
@@ -204,6 +206,8 @@ function AppContent() {
                 </ProtectedRoute>
               }
             />
+            {/* A saved return path can outlive a feature rollout. */}
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
         </div>
       </main>

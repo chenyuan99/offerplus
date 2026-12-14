@@ -121,7 +121,7 @@ class AuthService {
    * ```
    */
   async signInWithProvider(
-    provider: 'google' | 'github' | 'discord'
+    provider: 'google' | 'github' | 'discord' | 'linkedin_oidc'
   ): Promise<AuthResponse> {
     try {
       const { data, error } = await supabase.auth.signInWithOAuth({

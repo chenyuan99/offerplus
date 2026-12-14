@@ -3,6 +3,7 @@ import { Auth as SupabaseAuth } from '@supabase/auth-ui-react';
 import { ThemeSupa } from '@supabase/auth-ui-shared';
 import { useNavigate } from 'react-router-dom';
 import { supabase, type Session } from '../../lib/supabase';
+import { LinkedInSignIn } from './LinkedInSignIn';
 import { useResolvedTheme } from '../../hooks/useThemePreference';
 
 interface AuthProps {
@@ -34,6 +35,7 @@ export default function Auth({ view = 'sign_in' }: Readonly<AuthProps>) {
   if (!session) {
     return (
       <div className="auth-container">
+        {(view === 'sign_up' || view === 'sign_in') && <LinkedInSignIn />}
         <SupabaseAuth
           supabaseClient={supabase}
           view={view}

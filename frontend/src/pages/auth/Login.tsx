@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { LinkedInSignIn } from '../../components/auth/LinkedInSignIn';
 import { authService } from '../../services/authService';
 import { Owlffer } from '../../components/Owlffer';
 import { AlertCircle } from 'lucide-react';
@@ -12,6 +13,8 @@ const Login = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const register = params.get('redirectTo') === '/referrals' ? '/register?redirectTo=%2Freferrals' : '/register';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,7 +57,8 @@ const Login = () => {
           <p className="mt-2 text-center text-sm text-gray-600">
             Or{' '}
             <button
-              onClick={() => navigate('/register')}
+              type="button"
+              onClick={() => navigate(register)}
               className="font-medium text-[#861F41] hover:text-[#621531] transition-colors"
             >
               create a new account
@@ -142,6 +146,7 @@ const Login = () => {
                 </button>
               </div>
             </div>
+            <LinkedInSignIn />
           </div>
         </div>
       </div>
