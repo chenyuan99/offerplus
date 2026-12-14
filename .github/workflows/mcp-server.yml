@@ -4,12 +4,18 @@ on:
   pull_request:
     paths:
       - 'mcp/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/websocket.test.mjs'
       - 'supabase/functions/_shared/resume-match.ts'
       - '.github/workflows/mcp-server.yml'
   push:
     branches: [develop, master]
     paths:
       - 'mcp/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/websocket.test.mjs'
       - 'supabase/functions/_shared/resume-match.ts'
       - '.github/workflows/mcp-server.yml'
 
@@ -31,3 +37,8 @@ jobs:
           cache-dependency-path: mcp/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm test
+      - name: Smoke test the root WebSocket dependency
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test scripts/websocket.test.mjs
