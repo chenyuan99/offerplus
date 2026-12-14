@@ -1,9 +1,9 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 import { MessageCircle } from 'lucide-react';
 import packageJson from '../../package.json';
 
-const BUILD_TIME = __BUILD_TIME__ || new Date().toISOString();
+declare const __BUILD_TIME__: string;
+const BUILD_TIME = typeof __BUILD_TIME__ === 'string' ? __BUILD_TIME__ : new Date().toISOString();
 const VERSION = packageJson.version;
 
 export function Footer() {
@@ -114,6 +114,11 @@ export function Footer() {
               About
             </h5>
             <ul className="space-y-3">
+              <li>
+                <Link to="/owlffer" className="text-base text-gray-500 hover:text-gray-900">
+                  Meet Owl’ffer
+                </Link>
+              </li>
               <li>
                 <Link to="/privacy" className="text-base text-gray-500 hover:text-gray-900">
                   Privacy
