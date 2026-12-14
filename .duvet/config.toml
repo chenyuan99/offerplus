@@ -330,3 +330,25 @@ type = "test"
 [[source]]
 pattern = "frontend/scripts/referral-privacy.test.mjs"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/introduce-owlffer-motion/specs/mascot-motion/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/components/Owlffer.tsx"
+
+[[source]]
+pattern = "frontend/src/test/Owlffer.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "frontend/scripts/owlffer.test.mjs"
+type = "test"
+
+[[source]]
+pattern = "mobile/Shared/OwlfferView.swift"
+
+[[source]]
+pattern = "mobile/Tests/OwlfferTests.swift"
+type = "test"

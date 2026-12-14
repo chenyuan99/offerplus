@@ -1,0 +1,38 @@
+/* The unanimated shapes are the representative poses. No script or timers. */
+@media (prefers-reduced-motion: no-preference) {
+  .owl-motion {
+    --owl-pass: 3.2s ease-in-out 1;
+  }
+  .owl-motion .owl-pose { animation: owl-breathe var(--owl-pass); }
+  .owl-motion .owl-eye { animation: owl-blink var(--owl-pass); }
+  .owl-motion .owl-spark { animation: owl-glint var(--owl-pass); }
+  .owl-motion[data-owlffer="curious"] .owl-face { animation: owl-look var(--owl-pass); }
+  .owl-motion[data-owlffer="discovery"] .owl-face { animation: owl-find var(--owl-pass); }
+  .owl-motion[data-owlffer="wink"] .owl-pose,
+  .owl-motion[data-owlffer="saved"] .owl-pose { animation: owl-nod var(--owl-pass); }
+  .owl-motion[data-owlffer="hello"] .owl-wing { animation: owl-wave var(--owl-pass); }
+  .owl-motion[data-owlffer="celebration"] .owl-pose { animation: owl-jump var(--owl-pass); }
+  .owl-motion[data-owlffer="celebration"] .owl-wing { animation: owl-cheer var(--owl-pass); }
+}
+@keyframes owl-breathe { 50% { transform: translateY(-12px); } }
+@keyframes owl-blink {
+  0%, 28%, 37%, 100% { transform: scaleY(1); }
+  32% { transform: scaleY(.18); }
+}
+@keyframes owl-glint {
+  0%, 80% { transform: scale(.1) rotate(-30deg); opacity: 0; }
+  29%, 57%, 100% { transform: scale(1); opacity: 1; }
+}
+@keyframes owl-look { 30%, 55% { transform: translate(-49px, -15px); } }
+@keyframes owl-find { 0%, 14% { transform: translate(54px, 53px); } 32% { transform: translate(-6px, -7px); } }
+@keyframes owl-nod { 15% { transform: translateY(30px); } 32%, 46% { transform: translateY(-20px) rotate(-5deg); } }
+@keyframes owl-wave {
+  16%, 40%, 64% { transform: rotate(-16deg); }
+  28%, 52%, 76% { transform: rotate(13deg); }
+}
+@keyframes owl-jump {
+  10%, 43%, 74% { transform: translateY(25px) scaleY(.96); }
+  26% { transform: translateY(-82px); }
+  56% { transform: translateY(-55px); }
+}
+@keyframes owl-cheer { 26%, 56% { transform: rotate(-12deg); } 43% { transform: rotate(10deg); } }

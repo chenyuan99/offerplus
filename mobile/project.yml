@@ -16,6 +16,7 @@ targets:
     platform: iOS
     sources:
       - OffersPlus
+      - Shared
     resources:
       - OffersPlus/Assets.xcassets
       - OffersPlus/PrivacyInfo.xcprivacy
@@ -40,6 +41,7 @@ targets:
     platform: iOS
     sources:
       - OffersPlusWidget
+      - Shared
     resources:
       - OffersPlus/Assets.xcassets
       - OffersPlusWidget/PrivacyInfo.xcprivacy

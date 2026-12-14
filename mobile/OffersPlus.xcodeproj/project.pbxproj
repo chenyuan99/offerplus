@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		11ACFFE00000000000000001 /* OwlfferView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11ACFFE00000000000000003 /* OwlfferView.swift */; };
+		11ACFFE00000000000000002 /* OwlfferView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11ACFFE00000000000000003 /* OwlfferView.swift */; };
 		187D20575C77ABEDC78EDBDD /* Config.swift in Sources */ = {isa = PBXBuildFile; fileRef = F58365299E7E79C7A71FB8BF /* Config.swift */; };
 		21F4F005258EAFC3154882C3 /* CompanyNameExtractor.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDE5466A5F0B637FDEAD2626 /* CompanyNameExtractor.swift */; };
 		25F32E3C2BA4D2EDFDE7F9F6 /* SupabaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 644C90518A25000688CB9875 /* SupabaseService.swift */; };
@@ -51,6 +53,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		11ACFFE00000000000000003 /* OwlfferView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/OwlfferView.swift; sourceTree = SOURCE_ROOT; };
 		00AFBB7257D4477ADC30C301 /* OffersPlusWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OffersPlusWidget.swift; sourceTree = "<group>"; };
 		04D6A8F8911F914EC28FCF9E /* DashboardViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardViewModel.swift; sourceTree = "<group>"; };
 		36885AA464B8B5A1A7306FC7 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
@@ -172,6 +175,7 @@
 			children = (
 				4ED72FC8577BDF8196912657 /* OffersPlus */,
 				07FB7DAACC3B5E9E2B4A1168 /* OffersPlusWidget */,
+				11ACFFE00000000000000003 /* OwlfferView.swift */,
 				F759A887DF4C6CFF46A882C5 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -294,6 +298,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				ED05587B4FA17F851DB7EBE4 /* OffersPlusWidget.swift in Sources */,
+				11ACFFE00000000000000002 /* OwlfferView.swift in Sources */,
 				9B3F313A7E77EBCEAA3E2328 /* OffersPlusWidgetBundle.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -310,6 +315,7 @@
 				187D20575C77ABEDC78EDBDD /* Config.swift in Sources */,
 				5CE77D65DA444A387C1FD21A /* DashboardView.swift in Sources */,
 				918496B4E56BA6892170186B /* DashboardViewModel.swift in Sources */,
+				11ACFFE00000000000000001 /* OwlfferView.swift in Sources */,
 				8051FEE76448E3A4855BFCE8 /* LoginView.swift in Sources */,
 				3D336E4AB7483B23C34EA874 /* OffersPlusApp.swift in Sources */,
 				9102FC9756B16209AA3BD397 /* StatsView.swift in Sources */,
