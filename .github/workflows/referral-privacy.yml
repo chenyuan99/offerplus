@@ -31,10 +31,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify the database contract twice in a disposable database
+      - name: Apply the referral migration twice in a disposable database
         working-directory: supabase/tests/referrals
         run: |
           set -o pipefail
           sudo systemctl start postgresql
           sudo -u postgres createdb referral_test
-          cat setup.sql schema.sql schema.sql isolation.sql | sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d referral_test
+          migration=../../migrations/20261214010000_referral_manager.sql
+          cat setup.sql "$migration" "$migration" isolation.sql | sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d referral_test

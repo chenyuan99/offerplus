@@ -9,6 +9,7 @@ async function generateSitemap() {
     'src/pages/**/*.tsx',
     '!src/pages/**/[*.tsx', // Exclude dynamic routes
     '!src/pages/_*.tsx',    // Exclude special pages
+    '!src/pages/Referrals.tsx', // Private address book
     '!src/pages/api',       // Exclude API routes
   ]);
 
