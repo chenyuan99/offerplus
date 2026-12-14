@@ -6,8 +6,10 @@ final class ApplicationService {
     static let shared = ApplicationService()
     var rows: [Application] = []
     var fail = false
+    var onFetch: (() -> Void)?
 
     func fetchAll() async throws -> [Application] {
+        onFetch?()
         if fail { throw URLError(.notConnectedToInternet) }
         return rows
     }
@@ -29,6 +31,7 @@ final class ApplicationService {
 struct TrackerTests {
     static func main() async {
         login()
+        await loading()
         await tracker()
         await feedback()
         await transitions()
@@ -59,6 +62,25 @@ struct TrackerTests {
         components.host = callback.host
         components.scheme = "https"
         precondition(components.url.flatMap(LoginMethod.emailCode) == nil)
+    }
+
+    //= openspec/changes/animate-application-loading/specs/tracker-loading/spec.md#requirement-loading-applications
+    //# The web and iOS trackers SHALL pair the waiting owl with loading text while fetching applications and remove the loader on success or failure.
+    static func loading() async {
+        let service = ApplicationService.shared
+        let vm = DashboardViewModel()
+        var fetches = 0
+        service.onFetch = {
+            fetches += 1
+            precondition(vm.isLoading && !vm.showFirstApplication)
+        }
+        defer { service.onFetch = nil }
+        service.fail = true
+        await vm.load()
+        precondition(!vm.isLoading && vm.needsRetry)
+        service.fail = false
+        await vm.load()
+        precondition(fetches == 2 && !vm.isLoading && vm.showFirstApplication)
     }
 
     //= openspec/changes/improve-ios-tracker/specs/improve-ios-tracker/spec.md#requirement-tracker-actions
