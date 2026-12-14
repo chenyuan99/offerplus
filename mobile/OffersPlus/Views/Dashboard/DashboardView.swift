@@ -3,6 +3,8 @@ import UIKit
 
 //= openspec/changes/improve-ios-tracker/specs/improve-ios-tracker/spec.md#requirement-tracker-actions
 //# The iOS tracker SHALL confirm deletion, support undo after rejection and distinguish empty lists from filtered results.
+//= openspec/changes/integrate-owlffer-milestones/specs/transition-feedback/spec.md#requirement-ios-transitions
+//# The iOS tracker SHALL show acceptance once on a confirmed edit to accepted, keep encouragement inside the rejection undo bar and reserve success haptics for offers.
 struct DashboardView: View {
     @EnvironmentObject var authState: AuthState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -82,11 +84,14 @@ struct DashboardView: View {
             .safeAreaInset(edge: .bottom) {
                 if let previous = vm.lastRejection {
                     HStack {
+                        if vm.showEncouragement && selectedApp == nil {
+                            OwlfferView(mood: .encouragement, size: 36).id(previous.id)
+                        }
                         Text("Rejected · \(previous.job_title) at \(previous.displayCompanyName)")
                             .font(.callout).lineLimit(2)
                         Spacer()
                         Button("Undo") { Task { await vm.undo() } }.disabled(vm.saving || vm.isLoading)
-                        Button { vm.lastRejection = nil } label: {
+                        Button { vm.dismissRejection() } label: {
                             Label("Dismiss", systemImage: "xmark").labelStyle(.iconOnly)
                         }
                     }.padding().background(.regularMaterial)
@@ -175,6 +180,9 @@ struct DashboardView: View {
             case .offer:
                 OwlfferView(mood: .celebration, size: 64)
                 Text("You got the offer!")
+            case .accepted:
+                OwlfferView(mood: .accepted, size: 64)
+                Text("Offer accepted. Congratulations!")
             }
             Spacer()
             Button { vm.dismissNotice() } label: {

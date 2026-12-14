@@ -31,6 +31,7 @@ struct TrackerTests {
         login()
         await tracker()
         await feedback()
+        await transitions()
         print("Tracker and sign-in tests passed")
     }
 
@@ -155,5 +156,43 @@ struct TrackerTests {
         let fresh = DashboardViewModel()
         fresh.didAdd(role)
         precondition(fresh.notice == nil)
+    }
+
+    //= openspec/changes/integrate-owlffer-milestones/specs/transition-feedback/spec.md#requirement-ios-transitions
+    //# The iOS tracker SHALL show acceptance once on a confirmed edit to accepted, keep encouragement inside the rejection undo bar and reserve success haptics for offers.
+    static func transitions() async {
+        let service = ApplicationService.shared
+        let vm = DashboardViewModel()
+        var role = Application(id: 11, user_id: nil, job_title: "Engineer", status: .offer,
+                               date_applied: "2026-01-05", created_at: "", updated_at: "")
+        service.rows = [role]
+        await vm.load()
+        role.status = .accepted
+        vm.didSaveEdit(role)
+        precondition(vm.notice?.kind == .accepted)
+        precondition(vm.notice?.shouldPlayHaptic(reduceMotion: false) == false)
+        vm.didSaveEdit(role)
+        precondition(vm.notice == nil)
+        role.status = .rejected
+        vm.didSaveEdit(role)
+        precondition(vm.notice == nil && vm.showEncouragement && vm.lastRejection?.status == .accepted)
+        vm.didSaveEdit(role)
+        precondition(!vm.showEncouragement && vm.lastRejection != nil)
+        service.rows = [role]
+        await vm.undo()
+        precondition(vm.notice == nil && !vm.showEncouragement && vm.lastRejection == nil)
+        precondition(vm.applications.first?.status == .accepted)
+
+        let accepted = service.rows[0]
+        await vm.reject(accepted)
+        precondition(vm.showEncouragement && vm.notice == nil)
+        await vm.load()
+        precondition(!vm.showEncouragement && vm.notice == nil && vm.lastRejection != nil)
+        service.fail = true
+        await vm.undo()
+        precondition(vm.error != nil && !vm.showEncouragement && vm.notice == nil && vm.lastRejection != nil)
+        service.fail = false
+        vm.dismissRejection()
+        precondition(vm.lastRejection == nil && !vm.showEncouragement)
     }
 }
