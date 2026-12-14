@@ -13,5 +13,10 @@ export default defineConfig({
     permissions: ['activeTab', 'scripting', 'identity', 'storage'],
     host_permissions: [api.origin + '/*'],
   },
-  vite: () => ({ define: { __WEB__: JSON.stringify(site.origin) } }),
+  vite: () => ({
+    // Resolve JSX for the shared artwork from this build's own installation.
+    esbuild: { jsx: 'automatic' },
+    resolve: { dedupe: ['react', 'react-dom'] },
+    define: { __WEB__: JSON.stringify(site.origin) },
+  }),
 })

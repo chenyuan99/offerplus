@@ -29,6 +29,10 @@ jobs:
             OffersPlus/ViewModels/DashboardViewModel.swift OffersPlus/Views/Auth/LoginView.swift \
             Shared/OwlfferView.swift Tests/TrackerTests.swift -o "$RUNNER_TEMP/tracker"
           "$RUNNER_TEMP/tracker"
+      - name: Test widget prompts
+        run: |
+          swiftc OffersPlusWidget/WidgetPrompt.swift Tests/WidgetPromptTests.swift -o "$RUNNER_TEMP/widgetprompt"
+          "$RUNNER_TEMP/widgetprompt"
       - name: Build app and widget without signing
         run: |
           xcodebuild -project OffersPlus.xcodeproj -scheme OffersPlus -configuration Debug \

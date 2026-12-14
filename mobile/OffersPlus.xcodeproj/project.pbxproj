@@ -26,6 +26,7 @@
 		9B3F313A7E77EBCEAA3E2328 /* OffersPlusWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A0AC939A884E5123A5C9D94 /* OffersPlusWidgetBundle.swift */; };
 		DE4F0F338E5F60D0B69138C4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = E16891E282D5685F3F03B48C /* Assets.xcassets */; };
 		ED05587B4FA17F851DB7EBE4 /* OffersPlusWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00AFBB7257D4477ADC30C301 /* OffersPlusWidget.swift */; };
+		11ACFFE00000000000000004 /* WidgetPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11ACFFE00000000000000005 /* WidgetPrompt.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -55,6 +56,7 @@
 /* Begin PBXFileReference section */
 		11ACFFE00000000000000003 /* OwlfferView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/OwlfferView.swift; sourceTree = SOURCE_ROOT; };
 		00AFBB7257D4477ADC30C301 /* OffersPlusWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OffersPlusWidget.swift; sourceTree = "<group>"; };
+		11ACFFE00000000000000005 /* WidgetPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetPrompt.swift; sourceTree = "<group>"; };
 		04D6A8F8911F914EC28FCF9E /* DashboardViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DashboardViewModel.swift; sourceTree = "<group>"; };
 		36885AA464B8B5A1A7306FC7 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
 		423635F35E676C7931983DDD /* StatsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsView.swift; sourceTree = "<group>"; };
@@ -95,6 +97,7 @@
 				92073922C13354A45DAE93E0 /* Info.plist */,
 				9B6A5609F4F4F67A659F3D77 /* OffersPlusWidget.entitlements */,
 				00AFBB7257D4477ADC30C301 /* OffersPlusWidget.swift */,
+				11ACFFE00000000000000005 /* WidgetPrompt.swift */,
 				6A0AC939A884E5123A5C9D94 /* OffersPlusWidgetBundle.swift */,
 			);
 			path = OffersPlusWidget;
@@ -298,6 +301,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				ED05587B4FA17F851DB7EBE4 /* OffersPlusWidget.swift in Sources */,
+				11ACFFE00000000000000004 /* WidgetPrompt.swift in Sources */,
 				11ACFFE00000000000000002 /* OwlfferView.swift in Sources */,
 				9B3F313A7E77EBCEAA3E2328 /* OffersPlusWidgetBundle.swift in Sources */,
 			);
