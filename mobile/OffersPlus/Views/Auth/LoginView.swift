@@ -46,7 +46,10 @@ struct LoginView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
-                Text("OfferPlus").font(.largeTitle.bold()).padding(.top, 36)
+                //= openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md#requirement-welcome-and-first-application
+                //# The iOS app SHALL greet users at sign-in and show the calm mascot only on a successfully loaded empty tracker.
+                OwlfferView(mood: .hello, size: 80)
+                Text("OfferPlus").font(.largeTitle.bold())
                 Text("Sign in to your application tracker")
                     .foregroundStyle(.secondary).padding(.bottom)
                 TextField("Email", text: $email)

@@ -144,12 +144,13 @@ class ApplicationService {
             .value
     }
 
-    func update(id: Int, _ payload: ApplicationUpdate) async throws {
-        try await supabase
-            .from("applications")
-            .update(payload)
-            .eq("id", value: id)
-            .execute()
+    func update(id: Int, from status: ApplicationStatus, _ payload: ApplicationUpdate) async throws -> Application {
+        let query = try supabase.from("applications").update(payload).eq("id", value: id)
+        // A concurrent web edit or a deleted row must not acknowledge an unsaved milestone.
+        if status != .unknown {
+            _ = query.eq("status", value: status.rawValue)
+        }
+        return try await query.select().single().execute().value
     }
 
     func changeStatus(id: Int, from old: ApplicationStatus, to new: ApplicationStatus) async throws {

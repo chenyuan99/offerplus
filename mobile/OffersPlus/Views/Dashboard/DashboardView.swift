@@ -1,9 +1,11 @@
 import SwiftUI
+import UIKit
 
 //= openspec/changes/improve-ios-tracker/specs/improve-ios-tracker/spec.md#requirement-tracker-actions
 //# The iOS tracker SHALL confirm deletion, support undo after rejection and distinguish empty lists from filtered results.
 struct DashboardView: View {
     @EnvironmentObject var authState: AuthState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var vm = DashboardViewModel()
     @State private var showingAddSheet = false
     @State private var selectedApp: Application?
@@ -23,8 +25,9 @@ struct DashboardView: View {
                             .listRowSeparator(.hidden)
                     } else if vm.needsRetry {
                         Button("Retry loading applications") { Task { await vm.load() } }
-                    } else if vm.applications.isEmpty {
+                    } else if vm.showFirstApplication {
                         VStack(alignment: .leading, spacing: 12) {
+                            OwlfferView(mood: .calm, size: 72)
                             Text("No applications yet").font(.headline)
                             Text("Add a role to track its progress here.")
                             Button("Add application") {
@@ -39,7 +42,10 @@ struct DashboardView: View {
                         }.padding(.vertical)
                     } else {
                         ForEach(vm.filtered) { app in
-                            Button { selectedApp = app } label: {
+                            Button {
+                                vm.dismissNotice()
+                                selectedApp = app
+                            } label: {
                                 ApplicationRow(application: app).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -62,6 +68,16 @@ struct DashboardView: View {
                 .listStyle(.plain)
                 .searchable(text: $vm.searchText, prompt: "Search company or title")
                 .refreshable { await vm.load() }
+            }
+            .safeAreaInset(edge: .top) {
+                if let notice = vm.notice, !showingAddSheet, selectedApp == nil {
+                    noticeBanner(notice).id(notice.id)
+                }
+            }
+            .onChange(of: vm.notice) { notice in
+                if notice?.shouldPlayHaptic(reduceMotion: reduceMotion) == true {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 if let previous = vm.lastRejection {
@@ -109,12 +125,14 @@ struct DashboardView: View {
                             Label("Refresh", systemImage: "arrow.clockwise")
                         }
                         Button {
+                            vm.dismissNotice()
                             showingAddSheet = true
                         } label: {
                             Label("Add application", systemImage: "plus")
                         }.disabled(vm.isLoading)
                         Menu {
                             Button("Sign out", role: .destructive) {
+                                vm.dismissNotice()
                                 Task {
                                     do { try await authState.signOut() }
                                     catch { vm.error = error.localizedDescription }
@@ -133,7 +151,7 @@ struct DashboardView: View {
             }
             .sheet(item: $selectedApp) { app in
                 ApplicationDetailView(application: app) { updated in
-                    vm.applyEdit(updated)
+                    vm.didSaveEdit(updated)
                 }
             }
             .alert("Error", isPresented: .constant(vm.error != nil)) {
@@ -143,5 +161,36 @@ struct DashboardView: View {
             }
         }
         .task { await vm.load() }
+    }
+
+    private func noticeBanner(_ notice: TrackerNotice) -> some View {
+        HStack(spacing: 12) {
+            switch notice.kind {
+            case .saved:
+                OwlfferView(mood: .wink, size: 44)
+                Text("Application saved")
+            case .interview:
+                OwlfferView(mood: .discovery, size: 48)
+                Text("Interview added")
+            case .offer:
+                OwlfferView(mood: .celebration, size: 64)
+                Text("You got the offer!")
+            }
+            Spacer()
+            Button { vm.dismissNotice() } label: {
+                Label("Dismiss feedback", systemImage: "xmark")
+                    .labelStyle(.iconOnly)
+                    .frame(width: 44, height: 44)
+            }
+        }
+        .font(.headline)
+        .padding(.leading)
+        .padding(.vertical, 6)
+        .background(.regularMaterial)
+        .task {
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled, vm.notice?.id == notice.id else { return }
+            vm.dismissNotice()
+        }
     }
 }

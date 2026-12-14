@@ -2,6 +2,16 @@ import Foundation
 import Combine
 import WidgetKit
 
+struct TrackerNotice: Identifiable, Equatable {
+    enum Kind { case saved, interview, offer }
+    let id = UUID()
+    let kind: Kind
+
+    func shouldPlayHaptic(reduceMotion: Bool) -> Bool {
+        kind == .offer && !reduceMotion
+    }
+}
+
 @MainActor
 class DashboardViewModel: ObservableObject {
     @Published var applications: [Application] = []
@@ -14,9 +24,28 @@ class DashboardViewModel: ObservableObject {
     @Published private(set) var saving = false
     @Published private(set) var loaded = false
 
-    var needsRetry: Bool { !loaded && applications.isEmpty }
+    @Published private(set) var notice: TrackerNotice?
 
+    var needsRetry: Bool { (!loaded || error != nil) && applications.isEmpty }
+
+    //= openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md#requirement-welcome-and-first-application
+    //# The iOS app SHALL greet users at sign-in and show the calm mascot only on a successfully loaded empty tracker.
+    var showFirstApplication: Bool {
+        loaded && !isLoading && error == nil && applications.isEmpty
+    }
+
+    func dismissNotice() {
+        notice = nil
+    }
+
+    //= openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md#requirement-confirmed-progress
+    //# The iOS tracker SHALL acknowledge a confirmed creation with a wink unless rejected or unknown, and show discovery or celebration once on a confirmed edit into interview or offer.
     func didAdd(_ application: Application) {
+        notice = nil
+        guard !applications.contains(where: { $0.id == application.id }) else { return }
+        if application.status != .rejected && application.status != .unknown {
+            notice = TrackerNotice(kind: .saved)
+        }
         clearFilters()
         applications.insert(application, at: 0)
         cacheActiveApplicationsForWidget()
@@ -51,6 +80,7 @@ class DashboardViewModel: ObservableObject {
 
     func load() async {
         guard !saving && !isLoading else { return }
+        notice = nil
         isLoading = true
         error = nil
         do {
@@ -86,6 +116,7 @@ class DashboardViewModel: ObservableObject {
 
     func deleteConfirmed(_ application: Application) async {
         guard !saving && !isLoading else { return }
+        notice = nil
         saving = true
         defer { saving = false }
         do {
@@ -98,7 +129,20 @@ class DashboardViewModel: ObservableObject {
         }
     }
 
-    func applyEdit(_ updated: Application) {
+    func didSaveEdit(_ updated: Application) {
+        notice = nil
+        guard let previous = applications.first(where: { $0.id == updated.id }) else { return }
+        applyEdit(updated)
+        guard previous.status != .unknown, previous.status != updated.status else { return }
+        switch updated.status {
+        case .interview: notice = TrackerNotice(kind: .interview)
+        case .offer: notice = TrackerNotice(kind: .offer)
+        default: break
+        }
+    }
+
+    // Rejection and undo share the row update without emitting editor milestones.
+    private func applyEdit(_ updated: Application) {
         guard let index = applications.firstIndex(where: { $0.id == updated.id }) else { return }
         let previous = applications[index]
         if previous.status != updated.status {
@@ -126,6 +170,7 @@ class DashboardViewModel: ObservableObject {
 
     private func change(_ application: Application, to status: ApplicationStatus) async {
         guard !saving && !isLoading else { return }
+        notice = nil
         saving = true
         defer { saving = false }
         do {

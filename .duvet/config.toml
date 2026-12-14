@@ -226,6 +226,13 @@ pattern = "supabase/functions/jobgpt-prompt/handler.test.ts"
 type = "test"
 
 [[specification]]
+source = "openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "mobile/OffersPlus/ViewModels/DashboardViewModel.swift"
+
+[[specification]]
 source = "openspec/changes/improve-ios-tracker/specs/improve-ios-tracker/spec.md"
 format = "markdown"
 
