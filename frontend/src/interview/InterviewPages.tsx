@@ -65,6 +65,7 @@ function ExercisePage({ problem }: Readonly<{ problem: Problem }>) {
 
 function usePageMetadata(page: StudyPage | undefined) {
   useEffect(() => {
+    document.documentElement.scrollTop = 0;
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]') ?? document.createElement('link');
     const description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
     document.title = (page?.title ?? 'Exercise unavailable') + ' | OfferPlus';

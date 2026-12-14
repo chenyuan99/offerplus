@@ -12,7 +12,7 @@ let warming: Promise<void> | undefined;
 async function initialize() {
   const { searchWasm } = await import('./searchWasm');
   if (!searchWasm) return;
-  const bytes = Uint8Array.from(atob(searchWasm), c => c.charCodeAt(0));
+  const bytes = Uint8Array.from(atob(searchWasm), c => c.codePointAt(0) ?? 0);
   const { instance } = await WebAssembly.instantiate(bytes);
   engine = instance.exports as unknown as Engine;
 }
@@ -32,6 +32,12 @@ function index(items: readonly Problem[]) {
 
 let current: ReturnType<typeof index> | undefined;
 
+// Index one UTF-16 unit at a time so astral characters occupy the same two
+// cells as they do in JavaScript substring searches.
+function write(buffer: Uint16Array, start: number, value: string) {
+  for (let i = 0; i < value.length; i++) buffer[start + i] = value[i].codePointAt(0) ?? 0;
+}
+
 function matchLocal(wasm: Engine, data: ReturnType<typeof index>, query: string) {
   const count = data.rows.length;
   const start = count + data.text.length;
@@ -39,10 +45,10 @@ function matchLocal(wasm: Engine, data: ReturnType<typeof index>, query: string)
   if (end > 32768) return;
   const buffer = new Uint16Array(wasm.memory.buffer, wasm.buffer(), end);
   if (!data.loaded) {
-    for (let i = 0; i < data.text.length; i++) buffer[count + i] = data.text.charCodeAt(i);
+    write(buffer, count, data.text);
     data.loaded = true;
   }
-  for (let i = 0; i < query.length; i++) buffer[start + i] = query.charCodeAt(i);
+  write(buffer, start, query);
   if (wasm.search(count, start, end) === count) {
     return data.items.filter((_, i) => buffer[i] === 1);
   }

@@ -43,7 +43,7 @@ jobs:
       - name: Verify reproducible Rust search module
         run: |
           bash scripts/build-search.sh
-          cat src/interview/searchWasm.ts
+          git diff --exit-code -- src/interview/searchWasm.ts
       - run: npm ci --ignore-scripts
       - run: npm test -- --run
       - run: npm run build
