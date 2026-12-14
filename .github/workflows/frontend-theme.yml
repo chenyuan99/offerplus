@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'frontend/**'
+      - 'scripts/interview/**'
+      - 'openspec/changes/add-interview-hub/**'
       - 'openspec/changes/add-dark-mode/**'
       - '.duvet/**'
       - '.github/workflows/frontend-theme.yml'
@@ -11,6 +13,8 @@ on:
     branches: [develop, master]
     paths:
       - 'frontend/**'
+      - 'scripts/interview/**'
+      - 'openspec/changes/add-interview-hub/**'
       - 'openspec/changes/add-dark-mode/**'
       - '.duvet/**'
       - '.github/workflows/frontend-theme.yml'
@@ -31,6 +35,15 @@ jobs:
           node-version: '26'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - name: Validate public exercises
+        working-directory: .
+        run: |
+          python3 -I scripts/interview/validate.py
+          python3 -B -m unittest discover -s scripts/interview
+      - name: Verify reproducible Rust search module
+        run: |
+          bash scripts/build-search.sh
+          git diff --exit-code -- src/interview/searchWasm.ts
       - run: npm ci --ignore-scripts
       - run: npm test -- --run
       - run: npm run build

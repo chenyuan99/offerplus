@@ -57,6 +57,14 @@
       "dest": "/sitemap.xml"
     },
     {
+      "src": "/interview/?",
+      "dest": "/interview/index.html"
+    },
+    {
+      "src": "/interview/([a-z0-9-]+(?:/[a-z0-9-]+)?)/?",
+      "dest": "/interview/$1/index.html"
+    },
+    {
       "src": "/(.*)",
       "dest": "/index.html"
     }

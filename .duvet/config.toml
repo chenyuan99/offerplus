@@ -556,3 +556,37 @@ type = "test"
 [[source]]
 pattern = "frontend/src/test/Referrals.test.tsx"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/add-interview-hub/specs/interview-hub/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/interview/*.tsx"
+
+[[source]]
+pattern = "frontend/src/interview/search.ts"
+
+[[source]]
+pattern = "frontend/src/test/Interview*.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "frontend/src/test/InterviewSearch.test.ts"
+type = "test"
+
+[[source]]
+pattern = "frontend/src/utils/generateSitemap.ts"
+
+[[source]]
+pattern = "frontend/scripts/interview.test.mjs"
+type = "test"
+
+[[source]]
+pattern = "scripts/interview/validate.py"
+comment-style = { meta = "#=", content = "##" }
+
+[[source]]
+pattern = "scripts/interview/test_validate.py"
+type = "test"
+comment-style = { meta = "#=", content = "##" }

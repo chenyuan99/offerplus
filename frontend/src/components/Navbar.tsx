@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, FileText, BarChart2, LogOut, User as UserIcon, ChevronDown, Briefcase } from 'lucide-react';
+import { Menu, X, FileText, BarChart2, LogOut, User as UserIcon, ChevronDown, Briefcase, MessagesSquare } from 'lucide-react';
 import { supabase, type User as SupabaseUser } from '../lib/supabase';
 import { ThemeSelector } from './ThemeSelector';
 
@@ -189,6 +189,14 @@ export function Navbar({
                             {user.email}
                           </div>
                         </Link>
+                        <NavLink
+                          to="/interview"
+                          className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 aria-[current=page]:underline underline-offset-4"
+                          onClick={() => setShowUserMenu(false)}
+                        >
+                          <MessagesSquare aria-hidden="true" className="h-4 w-4 mr-2" />
+                          InterviewGPT
+                        </NavLink>
                         <button
                           onClick={handleLogout}
                           className="flex items-center w-full px-4 py-2 text-sm text-left text-gray-700 hover:bg-gray-100"
@@ -202,6 +210,12 @@ export function Navbar({
                 </>
               ) : (
                 <div className="flex space-x-4">
+                  <NavLink
+                    to="/interview"
+                    className="rounded-md px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 aria-[current=page]:underline underline-offset-4"
+                  >
+                    InterviewGPT
+                  </NavLink>
                   <Link
                     to="/login"
                     className="text-gray-700 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium"
@@ -254,6 +268,13 @@ export function Navbar({
             </button>
           </div>
           <div className="space-y-1 p-2 wrap-anywhere">
+            <NavLink
+              to="/interview"
+              className="block px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-100 aria-[current=page]:underline underline-offset-4"
+              onClick={() => setIsMenuOpen(false)}
+            >
+              InterviewGPT
+            </NavLink>
             {user ? (
               <>
                 <Link

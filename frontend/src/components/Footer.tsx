@@ -60,6 +60,11 @@ export function Footer() {
             </h5>
             <ul className="space-y-3">
               <li>
+                <Link to="/interview" className="text-base text-gray-500 hover:text-gray-900">
+                  InterviewGPT
+                </Link>
+              </li>
+              <li>
                 <Link 
                   to="/hardware"
                   className="text-base text-gray-500 hover:text-gray-900"
