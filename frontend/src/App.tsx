@@ -30,6 +30,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { supabase, type User as SupabaseUser } from './lib/supabase';
 import ProtectedRoute from './components/auth/ProtectedRoute';
+import { OwlfferLoader } from './components/OwlfferLoader';
 
 // Public Route wrapper component - redirects to dashboard if logged in
 const PublicRoute = ({ children }: { children: React.ReactNode }) => {
@@ -54,11 +55,16 @@ const PublicRoute = ({ children }: { children: React.ReactNode }) => {
     };
   }, [navigate]);
 
+  //= openspec/changes/animate-account-loading/specs/account-loading/spec.md#requirement-public-startup
+  //# The public route guard SHALL show loading text immediately and a delayed hello pose during session lookup.
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
-      </div>
+      <OwlfferLoader
+        mood="hello"
+        message="Loading OfferPlus…"
+        size="large"
+        className="min-h-[60vh]"
+      />
     );
   }
 

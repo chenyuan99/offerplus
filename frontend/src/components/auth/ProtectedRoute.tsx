@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
+import { OwlfferLoader } from '../OwlfferLoader';
 
 export default function ProtectedRoute({ children }: Readonly<{ children: ReactNode }>) {
   const [loading, setLoading] = useState(true);
@@ -54,14 +55,15 @@ export default function ProtectedRoute({ children }: Readonly<{ children: ReactN
     };
   }, [navigate, location, loading]);
 
+  //= openspec/changes/animate-account-loading/specs/account-loading/spec.md#requirement-sign-in-status
+  //# Protected route checks and sign-in callbacks SHALL show a waiting loader with step-specific text until completion.
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-50">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Checking authentication...</p>
-        </div>
-      </div>
+      <OwlfferLoader
+        mood="waiting"
+        message="Checking authentication…"
+        className="min-h-[60vh] bg-gray-50"
+      />
     );
   }
 

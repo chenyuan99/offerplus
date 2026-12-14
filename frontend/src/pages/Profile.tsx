@@ -7,6 +7,7 @@ import { ApiKeyManager } from '../components/ApiKeyManager';
 import { DocumentManager } from '../components/DocumentManager';
 import { ProfileResumeSettings } from '../components/ProfileResumeSettings';
 import type { ImportedProfile } from '../types/profile';
+import { OwlfferLoader } from '../components/OwlfferLoader';
 
 interface UserMetadata {
   first_name?: string;
@@ -107,13 +108,15 @@ export function Profile() {
     };
   }, [navigate]);
 
+  //= openspec/changes/animate-account-loading/specs/account-loading/spec.md#requirement-profile-startup
+  //# The profile SHALL show a delayed curious pose with loading text until the initial session resolves.
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 py-12 flex flex-col justify-center">
-        <div className="flex items-center justify-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[#861F41]"></div>
-        </div>
-      </div>
+      <OwlfferLoader
+        mood="curious"
+        message="Loading your profile…"
+        className="min-h-[60vh] bg-gray-50"
+      />
     );
   }
 
