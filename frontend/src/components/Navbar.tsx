@@ -191,7 +191,7 @@ export function Navbar({
                         </Link>
                         <NavLink
                           to="/interview"
-                          className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 aria-[current=page]:bg-gray-100"
+                          className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 aria-[current=page]:underline underline-offset-4"
                           onClick={() => setShowUserMenu(false)}
                         >
                           <MessagesSquare aria-hidden="true" className="h-4 w-4 mr-2" />
@@ -212,7 +212,7 @@ export function Navbar({
                 <div className="flex space-x-4">
                   <NavLink
                     to="/interview"
-                    className="rounded-md px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 aria-[current=page]:bg-gray-100 aria-[current=page]:text-gray-900"
+                    className="rounded-md px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 aria-[current=page]:underline underline-offset-4"
                   >
                     InterviewGPT
                   </NavLink>
@@ -270,7 +270,7 @@ export function Navbar({
           <div className="space-y-1 p-2 wrap-anywhere">
             <NavLink
               to="/interview"
-              className="block px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-100 aria-[current=page]:bg-gray-100 aria-[current=page]:text-gray-900"
+              className="block px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-100 aria-[current=page]:underline underline-offset-4"
               onClick={() => setIsMenuOpen(false)}
             >
               InterviewGPT

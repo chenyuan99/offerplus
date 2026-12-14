@@ -37,4 +37,10 @@ test('a guest can find a question and track completion on a phone', async t => {
   await page.getByRole('link', { name: /View study plan/ }).click();
   await page.getByText(/^1 of \d+ completed$/).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.locator('html[data-theme="dark"]').waitFor();
+  const active = page.locator('nav a[href="/interview"][aria-current="page"]');
+  assert.equal(await active.evaluate(el => getComputedStyle(el).textDecorationLine), 'underline');
+  assert.equal(await active.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
 });
