@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Owlffer } from './Owlffer';
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BookmarkPlus, CalendarClock, FileSearch, Globe2, Plug } from 'lucide-react';
+import { ArrowRight, BookmarkPlus, CalendarClock, FileSearch, Globe2, MessagesSquare, Plug } from 'lucide-react';
 
 const roles = [
   { company: 'Atlas Studio', role: 'Backend Engineer', stage: 'Offer', tone: 'bg-green-50 text-green-800' },
@@ -13,6 +13,7 @@ const roles = [
 const features = [
   { icon: BookmarkPlus, name: 'Chrome extension', text: 'Capture a posting from your browser. Review the company and role before saving.', url: 'https://github.com/chenyuan99/offerplus/tree/develop/extension' },
   { icon: FileSearch, name: 'ResumeGPT', text: 'Compare job matches and use AI to tailor a resume to a specific role.', url: '/resumegpt' },
+  { icon: MessagesSquare, name: 'InterviewGPT', text: 'Practice coding, SQL, system design and behavioral questions without signing in.', url: '/interview' },
   { icon: CalendarClock, name: 'Employer cooldowns', text: 'Record a waiting period and see when you can reapply.', url: '/dashboard' },
   { icon: Globe2, name: 'H-1B research', text: 'Explore past sponsorship filings by employer, title and salary.', url: '/h1b' },
   { icon: Plug, name: 'MCP integration', text: 'Connect an AI assistant to your application tracker.', url: '/docs/mcp' },
@@ -88,7 +89,7 @@ export function Landing() {
         </div>
         <TrackerPreview />
       </div>
-      <section aria-label="Job search tools" className="grid gap-x-6 gap-y-8 border-t border-gray-200 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-5 lg:px-8">
+      <section aria-label="Job search tools" className="grid gap-x-6 gap-y-8 border-t border-gray-200 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-3 lg:px-8">
         {features.map(({ icon: Icon, name, text, url }) => (
           <div key={name}>
             <Icon className="mb-3 size-6 text-[#861F41]" aria-hidden="true" />

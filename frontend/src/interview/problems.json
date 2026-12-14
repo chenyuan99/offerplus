@@ -1,0 +1,222 @@
+[
+  {
+    "slug": "shipment-balance",
+    "title": "Reconcile two shipment scans",
+    "topic": "coding",
+    "difficulty": "Easy",
+    "minutes": 15,
+    "prompt": "Two scanners each emit a list of crate codes. A code can occur repeatedly. Return the count at the exit minus the count at the entrance for every unbalanced code, sorted by code. For entrance [K, A, K, R] and exit [A, B, B, K], return [(B, 2), (K, -1), (R, -1)].",
+    "hint": "Charge one unit to a code on entry and credit one on exit. What information would a set lose?",
+    "solution": "Start each code at zero in a hash map. Subtract one for each entrance scan, then add one for each exit scan. The two scans of K at the entrance leave a balance of -2. Its exit scan raises that to -1. Discard zero balances, including A, and sort the remaining pairs by code. For n scans, u distinct codes and k discrepancies, expected time is O(n + k log k) and space is O(u). Equal lists in different orders give an empty result.",
+    "followUp": "Both scanners can stream in code order. How would you emit differences while retaining only the two current groups?"
+  },
+  {
+    "slug": "release-runs",
+    "title": "Locate the longest healthy release run",
+    "topic": "coding",
+    "difficulty": "Easy",
+    "minutes": 15,
+    "prompt": "A release log contains one entry per observed build, sorted by distinct integer build number. Find the longest run of consecutive build numbers that all passed. A missing build breaks a run. Return the inclusive endpoints, preferring the earliest run on ties, or an empty list if none passed. For [(2, pass), (3, pass), (5, pass), (6, pass), (7, fail)], return [2, 3].",
+    "hint": "A passing build extends the current run only when the preceding build passed and its number is exactly one smaller.",
+    "solution": "Keep the previous number, the start of the active run and the best endpoints so far. Clear the active start on failure. On a pass, start at the current number if there is no active run or the previous number had a gap. Compare current minus start plus one to the best length and update only on a strict improvement. Build 5 restarts the run, and build 6 only ties the previous length of two. A single scan takes O(n) time and O(1) extra space.",
+    "followUp": "What summary would let you combine the results of two adjacent chunks without scanning either chunk again?"
+  },
+  {
+    "slug": "maintenance-overlap",
+    "title": "Measure peak maintenance demand",
+    "topic": "coding",
+    "difficulty": "Medium",
+    "minutes": 25,
+    "prompt": "Each maintenance job needs one technician from its integer start minute up to, but excluding, its end minute. Every job has positive duration. Return the peak number of technicians and the total minutes spent at that peak across all intervals. For [(1, 4), (2, 3), (3, 5), (7, 9), (8, 10)], return (2, 3). For no jobs return (0, 0).",
+    "hint": "Combine all starts and ends at the same minute. The number of active jobs stays constant until the next distinct event.",
+    "solution": "Record +1 at each start and -1 at each end in a map. Sort the distinct times. At each time except the last, add that time's net change to the active count. The width of the next span is the next time minus this time. A new peak resets the total to this width. An equal peak adds the width. In the example two technicians are busy from minute 2 to 4 and again from 8 to 9. The handoff at minute 3 creates no extra demand. Time is O(n log n) and space is O(n).",
+    "followUp": "How would you also return every maximal peak interval, merging adjacent spans with unchanged demand?"
+  },
+  {
+    "slug": "queue-watermark",
+    "title": "Find a stable interval in queue depth",
+    "topic": "coding",
+    "difficulty": "Hard",
+    "minutes": 35,
+    "prompt": "Given queue depths sampled once per second and a nonnegative tolerance, return the length of the longest contiguous sequence whose largest and smallest depths differ by at most the tolerance. For [8, 3, 5, 4, 6, 10] and tolerance 3, return 4 for [3, 5, 4, 6]. Empty input returns zero. Aim for linear time.",
+    "hint": "Keep two deques of sample indices. A newer, larger value makes an older, smaller one irrelevant to any future maximum while both are in the window.",
+    "solution": "For each new right endpoint, pop from the back of the maximum deque while its values are at most the new depth. Do the reverse for the minimum deque. Append the new index to both. While the front values differ by more than the tolerance, remove either front equal to the left index and advance left. Record the remaining length. Shrinking discards only invalid starts, and extending an invalid range cannot reduce its spread. Each index enters and leaves each deque at most once. Time is O(n), with O(n) worst-case space.",
+    "followUp": "How would you detect a stable interval of exactly 60 samples in an unbounded stream with bounded memory?"
+  },
+  {
+    "slug": "lossless-batches",
+    "title": "Size an ordered export pipeline",
+    "topic": "coding",
+    "difficulty": "Medium",
+    "minutes": 30,
+    "prompt": "An exporter must send a nonempty list of positive integer record sizes in order, using at most k nonempty batches, where k is positive. Records cannot be split. Find the smallest possible size of the largest batch. For sizes [6, 2, 5, 3, 4] and k = 3, return 7. One valid split is [6], [2, 5], [3, 4].",
+    "hint": "Decide whether a proposed capacity works before searching for the smallest capacity. Feasibility changes in only one direction.",
+    "solution": "Search integer capacities between the largest record and the total size. For a candidate, append records until the next one would exceed capacity, then start a new batch. Taking the longest possible prefix leaves the shortest suffix, so this greedy check uses the fewest batches at that capacity. Capacity 7 fits in three batches. Capacity 6 forces five separate batches because each adjacent pair exceeds 6. Binary search by lowering the upper bound on success and raising the lower bound on failure. The check uses O(1) extra space and total time is O(n log(total + 1)).",
+    "followUp": "What changes if each batch needs a fixed header and a per-record checksum?"
+  },
+  {
+    "slug": "signal-expiry",
+    "title": "Suppress repeated sensor signals",
+    "topic": "coding",
+    "difficulty": "Medium",
+    "minutes": 25,
+    "prompt": "Process pairs of integer timestamp and sensor code in nondecreasing time order. Accept the first signal per code, then accept only when at least T seconds have elapsed since that code's last accepted signal. Rejected signals do not extend the timer. For T = 5 and [(0, A), (2, A), (2, B), (5, A), (6, B), (7, B)], emit [(0, A), (2, B), (5, A), (7, B)]. Assume T is positive and memory must depend only on recent accepted signals.",
+    "hint": "Every accepted signal has the same lifetime. Their expiration order matches their arrival order.",
+    "solution": "Keep a set of active codes and a FIFO queue of accepted pairs. Before processing time t, pop every pair whose timestamp is at most t minus T and remove its code from the set. If the incoming code is absent, emit the pair, add the code and enqueue it. There can be only one active pair per code. The rejection at time 2 leaves A eligible at time 5. Each accepted pair enters and leaves once, for expected O(n) time and O(w) space where w is the peak number of active codes.",
+    "followUp": "If each sensor has its own cooldown, which data structure could replace the FIFO queue and why?"
+  },
+  {
+    "slug": "relay-credits",
+    "title": "Budget credits for a relay path",
+    "topic": "coding",
+    "difficulty": "Hard",
+    "minutes": 40,
+    "prompt": "A relay network is a directed acyclic graph. Each edge adds a signed integer to your credit balance when you traverse it. Your starting balance and every later balance must be nonnegative. Find the smallest starting balance that permits any path from S to T, or report unreachable. Edges are S to A (-5), A to T (+9), S to B (+2), B to T (-5). The answer is 3.",
+    "hint": "Work backward from T. At each node, compute the balance you need before taking your best outgoing edge.",
+    "solution": "Set need[T] to zero and all other needs to infinity. Visit nodes in reverse topological order, leaving T fixed. For each edge from u to a reachable v with change d, consider max(0, need[v] - d). Take the smallest candidate for u. A requires zero and B requires five. From S the two candidates are five and three. The second path works with balances 3, 5, 0 even though its total change is worse. An infinite need at S means no path exists. Topological sorting and the recurrence take O(V + E) time and O(V) extra space given adjacency lists.",
+    "followUp": "What breaks if the graph contains a cycle that can generate credits? Give a small counterexample."
+  },
+  {
+    "slug": "repair-schedule",
+    "title": "Schedule repairs around a cooldown",
+    "topic": "coding",
+    "difficulty": "Hard",
+    "minutes": 40,
+    "prompt": "One repair crew can choose any jobs with positive durations and nonnegative values. After a job ends it must wait two minutes before starting another. Return the maximum total value and one optimal list of job IDs. Jobs (ID, start, end, value) are (A, 0, 3, 6), (B, 2, 6, 10), (C, 5, 7, 6), (D, 9, 10, 4). The optimum is 16 from A, C and D.",
+    "hint": "Sort by end time. If you take job i, which prefix of jobs remains eligible before it?",
+    "solution": "Number the sorted jobs from one and set best[0] to zero. For each i, binary search earlier end times for the last index p with end[p] + 2 at most start[i], or use zero if none. Set best[i] to the larger of best[i-1] and value[i] + best[p]. The example yields 6, 10, 12 and 16. Store each p. Walk backward from the last index, skipping ties with the previous best, otherwise recording i and jumping to p. Reverse the result. Sorting and searches cost O(n log n) time and the tables use O(n) space.",
+    "followUp": "How would you prefer fewer repairs when two schedules have equal value?"
+  },
+  {
+    "slug": "latest-sensor-state",
+    "title": "Find the last reading before a cutoff",
+    "topic": "sql",
+    "difficulty": "Medium",
+    "minutes": 20,
+    "prompt": "Readings(sensor, minute, event_id, value) has a unique event_id and no nulls. Return sensor and value for each sensor's latest reading before minute 60. A larger event_id wins a tie on minute. Given (A, 55, 1, 7), (A, 55, 2, 4), (A, 60, 3, 8), (B, 61, 4, 9), return only (A, 4).",
+    "hint": "Filter before assigning row numbers. Consider what happens if the latest reading overall falls after the cutoff.",
+    "solution": "WITH ranked AS (SELECT sensor, value, ROW_NUMBER() OVER (PARTITION BY sensor ORDER BY minute DESC, event_id DESC) AS rn FROM Readings WHERE minute < 60) SELECT sensor, value FROM ranked WHERE rn = 1 ORDER BY sensor\n\nThe cutoff removes the last two rows before ranking. Event 2 wins for A even though event 1 has a higher value. Taking separate maxima of minute and value could combine fields from different events.",
+    "followUp": "How would you include every registered sensor, even those with no eligible readings?"
+  },
+  {
+    "slug": "silent-stations",
+    "title": "Find stations with no successful heartbeat",
+    "topic": "sql",
+    "difficulty": "Easy",
+    "minutes": 15,
+    "prompt": "Stations(id) has one row per station. Pings(station_id, minute, result) may include null station IDs. List station IDs with no successful ping from minute 10 inclusive to 20 exclusive. Success means result equals 'ok'. Given stations 1, 2, 3 and pings (1, 10, ok), (2, 15, fail), (3, 20, ok), (NULL, 12, ok), return 2 and 3 in order.",
+    "hint": "Ask whether a qualifying row exists for each station. A null in a list can make a NOT IN comparison unknown.",
+    "solution": "SELECT s.id FROM Stations s WHERE NOT EXISTS (SELECT 1 FROM Pings p WHERE p.station_id = s.id AND p.minute >= 10 AND p.minute < 20 AND p.result = 'ok') ORDER BY s.id\n\nStation 1 has a qualifying ping. The failure at 15 and the success at the upper boundary do not qualify. The null station ID cannot match any station. An index on (station_id, result, minute) can help the database stop after the first match.",
+    "followUp": "How would you distinguish stations with only failed pings from stations that sent nothing?"
+  },
+  {
+    "slug": "trial-milestones",
+    "title": "Count activations once per trial",
+    "topic": "sql",
+    "difficulty": "Medium",
+    "minutes": 25,
+    "prompt": "Trials(id, start_day) has one row per trial. Events(trial_id, event_day, kind) can contain duplicates. Days are integers. For each start day return the number of trials and the number with at least one 'export' event on days zero through six after starting. Trials (1, 10), (2, 10), (3, 11) and export events (1, 10), (1, 16), (2, 17), (3, 10) give (10, 2, 1) and (11, 1, 0).",
+    "hint": "Create one indicator per trial before grouping into cohorts. Keep trials with zero successful events in the denominator.",
+    "solution": "WITH flags AS (SELECT t.id, t.start_day, CASE WHEN EXISTS (SELECT 1 FROM Events e WHERE e.trial_id = t.id AND e.kind = 'export' AND e.event_day >= t.start_day AND e.event_day < t.start_day + 7) THEN 1 ELSE 0 END AS activated FROM Trials t) SELECT start_day, COUNT(*) AS trials, SUM(activated) AS activated_trials FROM flags GROUP BY start_day ORDER BY start_day\n\nTrial 1 contributes exactly one activation despite two exports. Trial 2 is too late and trial 3 predates its start. A direct join could duplicate trial 1 and change both counts.",
+    "followUp": "If the latest complete event day is 15, which cohorts have had the full opportunity to activate?"
+  },
+  {
+    "slug": "daily-load-streaks",
+    "title": "Recover consecutive successful loads",
+    "topic": "sql",
+    "difficulty": "Hard",
+    "minutes": 30,
+    "prompt": "Loads(feed, day_no, outcome) records attempts. Each day_no is an integer. A day counts if any attempt for that feed succeeded. Return feed, first day, last day and length for each maximal streak of at least three successful days. For one feed A with success days [2, 2, 3, 4, 6, 7, 8, 9] and a failed attempt on day 3, return (A, 2, 4, 3) and (A, 6, 9, 4).",
+    "hint": "After deduplication, the day number and the row number increase together during a streak.",
+    "solution": "WITH days AS (SELECT DISTINCT feed, day_no FROM Loads WHERE outcome = 'success'), groups_by_day AS (SELECT feed, day_no, day_no - ROW_NUMBER() OVER (PARTITION BY feed ORDER BY day_no) AS band FROM days) SELECT feed, MIN(day_no) AS first_day, MAX(day_no) AS last_day, COUNT(*) AS streak FROM groups_by_day GROUP BY feed, band HAVING COUNT(*) >= 3 ORDER BY feed, first_day\n\nDays 2, 3 and 4 have band 1. The gap pushes days 6 through 9 into band 2. Deduplication prevents retries from advancing the row number and splitting a valid streak.",
+    "followUp": "How would you support feeds that intentionally skip weekends using a calendar table?"
+  },
+  {
+    "slug": "build-notifier",
+    "title": "Deliver build notifications after retries",
+    "topic": "system-design",
+    "difficulty": "Medium",
+    "minutes": 30,
+    "prompt": "Design an in-app build notification feed. A build service can send the same completion event more than once. At peak it produces 120 events per second, with 40 subscribers per event on average. New notices should be visible within five seconds. Explain what happens when a worker crashes halfway through a delivery.",
+    "hint": "Decide which identifiers survive a retry and where to record that a notice already exists. Estimate writes per second before picking storage.",
+    "solution": "Give each build attempt a stable completion ID. Commit its completion and an outbox row together. A relay queues the ID and a snapshot or version of the subscriber list. Workers insert feed rows with a unique key on subscriber and completion ID, ignoring conflicts. A worker that crashes after 15 of 40 inserts can retry all 40 without duplicating those 15. At peak, expect about 4,800 feed inserts per second before retries. Index each feed by subscriber, time and ID for cursor pagination. Track the age of the oldest outstanding delivery against the five-second target. Large subscriber lists may justify merging shared notices into the feed at read time.",
+    "followUp": "What changes if subscribers can leave a private project before the queued notice is delivered?"
+  },
+  {
+    "slug": "inventory-reservations",
+    "title": "Hold scarce workshop seats",
+    "topic": "system-design",
+    "difficulty": "Hard",
+    "minutes": 40,
+    "prompt": "A workshop has 80 seats. A visitor can hold one seat for five minutes before confirming. Two thousand visitors may arrive in the same second. Design hold, confirm and expiry operations. Show how you prevent both overselling and duplicate reservations if the last seat is contested and a response is lost.",
+    "hint": "Define when a seat counts as available and identify one authoritative place to enforce that rule. Explain which clock decides expiry.",
+    "solution": "Represent each seat with a row holding its state, hold ID, owner and expiration. In a transaction, claim one available or expired seat using a row lock and the database clock. Record the result under a unique caller and request key so retries return the same hold. A competing transaction must take a different seat or retry if rows are locked. Confirmation checks the owner, hold ID, state and expiry together before marking the seat booked. A late confirmation for a reclaimed seat fails because its hold ID changed. An expiry worker can tidy old rows without deciding correctness. A waiting room reduces lock contention during a burst at the cost of extra latency.",
+    "followUp": "How would you handle a payment that succeeds after the associated hold expires?"
+  },
+  {
+    "slug": "telemetry-rollups",
+    "title": "Correct late telemetry without double counting",
+    "topic": "system-design",
+    "difficulty": "Hard",
+    "minutes": 40,
+    "prompt": "A fleet sends 50,000 temperature readings per second. A dashboard displays the mean by site and event minute. Most readings arrive within two minutes, but devices may reconnect a day later and replay old messages. Design the live path and a correction path. A minute initially has readings 10 and 20. A delayed reading of 60 arrives twice. The corrected mean should be 30.",
+    "hint": "An average alone is hard to merge. Think about a stable reading ID, a durable replay source and two numeric fields that combine exactly.",
+    "solution": "Assign each reading a durable device and sequence identity, including a boot epoch if counters reset. Archive raw events and partition processing by site, splitting busy sites into shards. Keep a sum and count per event minute, deduplicating IDs before updating them. Publish provisional snapshots and close the fast window after two minutes. For later data, rebuild the affected minute from deduplicated raw events through a recorded offset. Replace the result only if its version is newer, preserving any arrivals beyond that offset for another pass. The example changes from 30 over 2 to 90 over 3. At 4.32 billion readings a day, retaining every ID in live memory is expensive. Bound live state and track correction lag.",
+    "followUp": "How would you show users whether a site has missing data or a genuine reading of zero?"
+  },
+  {
+    "slug": "offline-checklists",
+    "title": "Synchronize an offline inspection checklist",
+    "topic": "system-design",
+    "difficulty": "Medium",
+    "minutes": 30,
+    "prompt": "Two tablets can edit a warehouse inspection checklist without a connection for eight hours. Entries contain a pass or fail decision and free-text notes. One tablet marks item 12 passed while another marks it failed. Design a sync protocol that also handles independent edits to item 13 and a dropped response during upload.",
+    "hint": "Separate delivery retries from genuine edit conflicts. A document-wide version may force unnecessary conflicts between unrelated items.",
+    "solution": "Store a local operation log with a unique operation ID, item ID, base revision and proposed changes. On reconnect, authenticate and upload pending operations. In one transaction, the server checks the revision, records the outcome by operation ID and appends an ordered change. A repeated upload receives the recorded result. Changes to item 13 proceed independently. Competing decisions for item 12 create a visible conflict with both proposals and block final approval until a reviewer resolves it. Append notes with separate IDs to retain both versions. Pull changes after a server-issued cursor and advance it only after durable local storage. This adds review work but avoids losing a failure to clock skew.",
+    "followUp": "What should happen if a tablet reconnects after the server has compacted the change log beyond its cursor?"
+  },
+  {
+    "slug": "replayable-billing",
+    "title": "Rebuild a usage statement after a pricing bug",
+    "topic": "system-design",
+    "difficulty": "Hard",
+    "minutes": 45,
+    "prompt": "A service bills by completed render minute. It receives duplicate usage events and must reproduce each issued statement. A bug charged 120 minutes at five cents per minute instead of four. Design the data flow for correcting this statement, rerunning the correction safely and explaining the change to support staff.",
+    "hint": "Separate observed usage, the pricing rules applied, and the published ledger. Which versions would you need to replay an old statement?",
+    "solution": "Assign stable IDs to billable events and deduplicate at ingestion. Preserve immutable usage, tariff versions and effective dates. Each statement references the exact input snapshot, calculation version, currency, rounding rule and cutoff. Replay the snapshot under the corrected rule in a separate run. The original amount is 600 cents and the corrected amount is 480 cents, so append a credit of 120 cents linked to the original statement. Enforce a unique adjustment key using the statement ID and correction version. Retrying the same run returns that adjustment. A reconciliation report compares original, adjustment and expected totals. This costs storage but retains a reproducible explanation.",
+    "followUp": "How would you distinguish a late usage event from a pricing correction when both affect the same statement?"
+  },
+  {
+    "slug": "ambiguous-rollout",
+    "title": "Define success for an ambiguous rollout",
+    "topic": "behavioral",
+    "difficulty": "Easy",
+    "minutes": 10,
+    "prompt": "Describe a time a stakeholder asked you to make a workflow faster without defining success. Explain what you clarified, which metric you chose and how you checked the outcome. For practice, imagine a report takes 15 minutes to generate but sits in a queue for 45 minutes.",
+    "hint": "Give the listener a baseline, one decision you owned and a way to tell whether the change helped the person waiting.",
+    "solution": "A practice answer could start with the hour between submission and delivery. Ask when the report is actually needed and sample queue time separately from processing time. Cutting execution in half saves 7.5 minutes. Reducing queue time from 45 to 15 saves 30. Propose a small scheduling trial, track end-to-end wait at the 95th percentile and watch delays for other teams. Close with the observed result and what you would change. Use real measurements from your own experience in the interview and label any estimate clearly.",
+    "followUp": "What would you say if faster delivery for one team increased delays for another?"
+  },
+  {
+    "slug": "incident-handoff",
+    "title": "Hand off an incident with incomplete evidence",
+    "topic": "behavioral",
+    "difficulty": "Medium",
+    "minutes": 15,
+    "prompt": "Tell a story about handing off an unresolved incident. Explain how you separated observations from guesses and kept ownership clear. For practice, imagine import failures rose from 1% to 8% ten minutes after a release and your shift ends in five minutes.",
+    "hint": "Include a decision that the next engineer can act on immediately and a specific condition that would change that decision.",
+    "solution": "Open with the measured impact, time range and affected operation. Describe the release as a lead to investigate. Give the next engineer a comparison between old and new workers, the mitigation already tried and the outcome. In this scenario, pause the rollout while checking whether failures cluster on new workers. Agree who can authorize rollback, who will update users and when the next status check happens. Ask the incoming owner to confirm the plan. Finish your own story with what later evidence showed and one handoff practice you improved.",
+    "followUp": "How would your handoff change if the dashboard stopped updating during the incident?"
+  },
+  {
+    "slug": "design-disagreement",
+    "title": "Resolve a design disagreement with evidence",
+    "topic": "behavioral",
+    "difficulty": "Medium",
+    "minutes": 15,
+    "prompt": "Describe a technical disagreement where you changed your mind or helped a teammate reconsider. For practice, imagine a dashboard needs data less than five minutes old. One engineer proposes streaming and another proposes a three-minute batch that normally runs for one minute.",
+    "hint": "State both proposals fairly. Identify one assumption the team could test and explain what evidence would reverse your recommendation.",
+    "solution": "Start by clarifying whether five minutes is a hard limit or a percentile target. Under ideal scheduling, an event arriving just after a batch cutoff waits almost three minutes before the next run and another minute for results. That leaves about one minute for delays. Suggest replaying peak traffic and a failed run against both designs, measuring freshness, recovery time and operating cost. Explain how the team made its decision and what you personally did to support it. A credible ending identifies the result and a specific condition for revisiting the choice.",
+    "followUp": "If both designs met the freshness target, how would you explain the deciding factor to a nontechnical stakeholder?"
+  }
+]

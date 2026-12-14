@@ -33,6 +33,7 @@ import { useCallbackDestination } from './components/auth/referralReturn';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import { OwlfferLoader } from './components/OwlfferLoader';
 
+const InterviewPages = lazy(() => import('./interview/InterviewPages'));
 const Referrals = lazy(() => import('./pages/Referrals'));
 
 // Public Route wrapper component - redirects to dashboard if logged in
@@ -116,6 +117,9 @@ function AppContent() {
               <PublicRoute>
                 <CheckEmail />
               </PublicRoute>
+            } />
+            <Route path="/interview/*" element={
+              <Suspense fallback={<p>Loading exercises…</p>}><InterviewPages /></Suspense>
             } />
             <Route path="/owlffer" element={<OwlfferGallery />} />
             <Route path="/privacy" element={<Privacy />} />

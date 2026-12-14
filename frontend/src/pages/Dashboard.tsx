@@ -295,6 +295,13 @@ export function Dashboard() {
   );
 }
 
+function practiceTrack(title: string) {
+  if (/\b(manager|director|lead|head)\b/i.test(title)) return 'leadership';
+  if (/\b(data|analyst|analytics|sql|ml)\b/i.test(title)) return 'data';
+  if (/\b(backend|infrastructure|platform|sre|systems)\b/i.test(title)) return 'systems';
+  return 'engineering';
+}
+
 interface RowProps {
   app: Application;
   tone: string;
@@ -335,6 +342,12 @@ function ApplicationRow({ app, tone, edit }: Readonly<RowProps>) {
           className="inline-flex min-h-11 items-center px-2 hover:underline">
           Referral
         </Link>
+        {['interview', 'oa', 'vo'].includes(app.status) && (
+          <Link to={`/interview/roadmap?track=${practiceTrack(app.job_title)}`}
+            className="inline-flex min-h-11 items-center px-2 hover:underline">
+            Practice
+          </Link>
+        )}
       </div>
     </li>
   );
