@@ -1,4 +1,5 @@
 import { Owlffer } from '../components/Owlffer';
+import { OwlfferLoader } from '../components/OwlfferLoader';
 import { useEffect, useRef, useState } from 'react';
 import {
   analyzeResume,
@@ -344,9 +345,11 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
   );
 }
 
+//= openspec/changes/animate-workspace-loading/specs/workspace-loading/spec.md#requirement-workspace-startup
+//# JobGPT and ResumeGPT SHALL show a loading label immediately and the curious owl after 250 ms while opening.
 export function ResumeGPT() {
   const { user, loading } = useAuth();
-  if (loading) return <output className="block">Loading resume workspace…</output>;
+  if (loading) return <OwlfferLoader mood="curious" message="Loading resume workspace…" />;
   if (!user) return <p>Sign in to use ResumeGPT.</p>;
   return <ResumeWorkspace key={user.id} userId={user.id} />;
 }
