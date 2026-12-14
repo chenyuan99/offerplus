@@ -145,6 +145,21 @@ pattern = "frontend/src/test/OwlfferWeb.test.tsx"
 type = "test"
 
 [[specification]]
+source = "openspec/changes/showcase-owlffer/specs/mascot-gallery/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/pages/owlffer.tsx"
+
+[[source]]
+pattern = "frontend/src/test/OwlfferGallery.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "frontend/scripts/gallery.test.mjs"
+type = "test"
+
+[[specification]]
 source = "openspec/changes/redesign-homepage/specs/redesign-homepage/spec.md"
 format = "markdown"
 

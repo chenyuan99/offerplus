@@ -17,6 +17,7 @@ import { AddApplication } from './pages/AddApplication';
 import EditApplication from './pages/EditApplication';
 import { Privacy } from './pages/Privacy';
 import { Terms } from './pages/Terms';
+import { OwlfferGallery } from './pages/owlffer';
 import { McpDocs } from './pages/McpDocs';
 import { H1B } from './pages/H1B';
 import { Rice } from './pages/Rice';
@@ -106,6 +107,7 @@ function AppContent() {
                 <CheckEmail />
               </PublicRoute>
             } />
+            <Route path="/owlffer" element={<OwlfferGallery />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/docs/mcp" element={<McpDocs />} />
