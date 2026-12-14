@@ -20,7 +20,10 @@ export function ContactEditor({ contact, employer, linked, onSave, onCancel }: R
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const value = (key: string) => String(form.get(key) ?? '').trim();
+    const value = (key: string) => {
+      const field = form.get(key);
+      return typeof field === 'string' ? field.trim() : '';
+    };
     const fields = { employer: value('employer'), channel, contact_value: value('value'), notes: value('notes') || null };
     if (!fields.employer || !fields.contact_value) {
       setError('Enter an employer and a way to reach this contact.');
@@ -40,28 +43,28 @@ export function ContactEditor({ contact, employer, linked, onSave, onCancel }: R
     <form onSubmit={submit} autoComplete="off" className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
       <h2 className="text-lg font-semibold">{contact ? 'Edit contact' : 'Add contact'}</h2>
       <fieldset disabled={busy} className="mt-4 grid gap-4 text-sm font-medium sm:grid-cols-2">
-        <label>Employer
+        <label><span>Employer</span>
           <input className={input} name="employer" required maxLength={200} readOnly={linked}
             defaultValue={contact?.employer ?? employer} />
           {linked && <span className="text-xs text-gray-500">This employer has linked requests.</span>}
         </label>
-        <label>Channel
+        <label><span>Channel</span>
           <select className={input} value={channel} onChange={event => setChannel(event.target.value)}>
             <option value="email">Email</option><option value="wechat">WeChat</option>
             <option value="linkedin">LinkedIn</option><option value="other">Other</option>
           </select>
         </label>
-        <label>Contact detail
+        <label><span>Contact detail</span>
           <input className={input} name="value" type={channel === 'email' ? 'email' : 'text'}
             defaultValue={contact?.contact_value} required maxLength={500} />
         </label>
-        <label>Private notes
+        <label><span>Private notes</span>
           <input className={input} name="notes" defaultValue={contact?.notes ?? ''} maxLength={2000} />
         </label>
       </fieldset>
       {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
       <div className="mt-4 flex gap-2">
-        <button className={primary} disabled={busy}>Save contact</button>
+        <button type="submit" className={primary} disabled={busy}>Save contact</button>
         <button type="button" className={secondary} disabled={busy} onClick={onCancel}>Cancel</button>
       </div>
     </form>
@@ -104,15 +107,15 @@ export function ContactRow({ contact, applications, preferredId, requestCount, o
             <option value="">No application linked</option>
             {roles.map(role => <option key={role.id} value={role.id}>{role.job_title} · #{role.id}</option>)}
           </select>
-          <button className={primary} disabled={busy} onClick={() => void run(() => onDraft(selected))}>Create draft</button>
-          <button className={secondary} disabled={busy} onClick={onEdit}>Edit</button>
-          <button className={secondary} disabled={busy} onClick={() => setConfirm(true)}>Delete</button>
+          <button type="button" className={primary} disabled={busy} onClick={() => void run(() => onDraft(selected))}>Create draft</button>
+          <button type="button" className={secondary} disabled={busy} onClick={onEdit}>Edit</button>
+          <button type="button" className={secondary} disabled={busy} onClick={() => setConfirm(true)}>Delete</button>
         </div>
       </div>
       {confirm && <div className="flex flex-wrap items-center gap-3 text-sm">
         <p>Delete this contact and all linked requests ({requestCount})? Applications will stay.</p>
-        <button className="font-semibold text-red-700" disabled={busy} onClick={() => void run(onDelete)}>Confirm deletion</button>
-        <button className={secondary} disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
+        <button type="button" className="font-semibold text-red-700" disabled={busy} onClick={() => void run(onDelete)}>Confirm deletion</button>
+        <button type="button" className={secondary} disabled={busy} onClick={() => setConfirm(false)}>Cancel</button>
       </div>}
       {failed && <p role="alert" className="text-sm text-red-700">Could not complete the change. Try again.</p>}
     </li>

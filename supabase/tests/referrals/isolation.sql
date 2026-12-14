@@ -86,12 +86,14 @@ END $$;
 -- though it bypasses RLS and has broad default grants on unrelated tables.
 SET LOCAL ROLE service_role;
 DO $$
+DECLARE
+    relation text;
 BEGIN
-    IF has_any_column_privilege(current_user, 'referral_contacts', 'SELECT,INSERT,UPDATE')
-       OR has_any_column_privilege(current_user, 'referral_requests', 'SELECT,INSERT,UPDATE')
-       OR has_table_privilege(current_user, 'referral_contacts', 'DELETE')
-       OR has_table_privilege(current_user, 'referral_requests', 'DELETE')
-    THEN RAISE EXCEPTION 'P6 server integration grant'; END IF;
+    FOREACH relation IN ARRAY ARRAY['referral_contacts', 'referral_requests'] LOOP
+        IF has_any_column_privilege(current_user, relation, 'SELECT,INSERT,UPDATE')
+           OR has_table_privilege(current_user, relation, 'DELETE')
+        THEN RAISE EXCEPTION 'P6 server integration grant'; END IF;
+    END LOOP;
 END $$;
 
 SET LOCAL ROLE anon;

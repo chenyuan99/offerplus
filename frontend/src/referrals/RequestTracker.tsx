@@ -38,7 +38,7 @@ function Draft({ employer, jobTitle }: Readonly<{ employer: string; jobTitle?: s
       <button type="button" className={action} onClick={copy} disabled={!text.trim()}>
         <Copy className="size-4" aria-hidden="true" /> Copy draft
       </button>
-      <span role="status" className="text-gray-600">{message}</span>
+      <output className="text-gray-600">{message}</output>
     </details>
   );
 }
@@ -92,12 +92,12 @@ function RequestRow({ contact, request, applications, today, onUpdate, onDelete 
       </div>
       <fieldset className="mt-3 grid min-w-0 gap-3 text-sm text-gray-700 sm:grid-cols-[1fr_2fr_1.3fr]" disabled={busy}>
         <legend className="sr-only">Request for {contact.employer}</legend>
-        <label>Stage
+        <label><span>Stage</span>
           <select className={control} value={stage} onChange={event => setStage(event.target.value as Stage)}>
             {stages.map(value => <option key={value} value={value}>{value[0].toUpperCase() + value.slice(1)}</option>)}
           </select>
         </label>
-        <label className="min-w-0">Application
+        <label className="min-w-0"><span>Application</span>
           <select className={control} value={applicationId ?? ''}
             onChange={event => setApplicationId(event.target.value ? Number(event.target.value) : null)}>
             <option value="">No application linked</option>
@@ -105,7 +105,7 @@ function RequestRow({ contact, request, applications, today, onUpdate, onDelete 
             {matches.map(app => <option key={app.id} value={app.id}>{app.job_title} (#{app.id})</option>)}
           </select>
         </label>
-        <label>Follow up
+        <label><span>Follow up</span>
           <input type="date" className={control} value={date} onChange={event => setDate(event.target.value)} />
         </label>
       </fieldset>

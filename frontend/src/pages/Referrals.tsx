@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { LockKeyhole, Plus, Upload } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
@@ -21,10 +21,10 @@ export default function Referrals() {
 function Workspace({ owner }: Readonly<{ owner: string }>) {
   const { state } = useLocation();
   const navigate = useNavigate();
-  const [entry] = useState<Entry>(() => ({
+  const entry = useRef<Entry>({
     employer: typeof state?.employer === 'string' ? state.employer.trim() : '',
     applicationId: Number(state?.applicationId) || undefined,
-  }));
+  }).current;
   const [version, refresh] = useState(0);
   const [directory, setDirectory] = useState<Directory>();
   const [failed, setFailed] = useState(false);
@@ -46,7 +46,7 @@ function Workspace({ owner }: Readonly<{ owner: string }>) {
   if (failed) return (
     <div role="alert" className="space-y-3 text-center">
       <p>Could not load your referrals. Your contacts and requests are unavailable.</p>
-      <button className={secondary} onClick={() => refresh(n => n + 1)}>Try again</button>
+      <button type="button" className={secondary} onClick={() => refresh(n => n + 1)}>Try again</button>
     </div>
   );
   if (!directory) return <OwlfferLoader mood="waiting" message="Loading your referrals…" />;
@@ -116,20 +116,20 @@ function Manager({ owner, entry, data, setData, onImported, imported }: Readonly
           </p>
         </div>
         {(panel === 'contacts' || panel === 'requests') && <div className="flex flex-wrap gap-2">
-          <button className={secondary} onClick={() => open('import')}><Upload size={16} /> Import Markdown</button>
-          <button className={primary} onClick={() => open('edit')}><Plus size={16} /> Add contact</button>
+          <button type="button" className={secondary} onClick={() => open('import')}><Upload size={16} /> Import Markdown</button>
+          <button type="button" className={primary} onClick={() => open('edit')}><Plus size={16} /> Add contact</button>
         </div>}
       </header>
       {panel === 'import' && <ReferralImport userId={owner} onImported={onImported} onClose={() => open('contacts')} />}
       {panel === 'edit' && <ContactEditor contact={editing} employer={entry.employer}
         linked={requests.some(r => r.contact_id === editing?.id)} onSave={save} onCancel={() => open('contacts')} />}
       {(panel === 'contacts' || panel === 'requests') && <div className="flex flex-wrap gap-2">
-        <button aria-pressed={panel === 'contacts'} className={panel === 'contacts' ? primary : secondary}
+        <button type="button" aria-pressed={panel === 'contacts'} className={panel === 'contacts' ? primary : secondary}
           onClick={() => open('contacts')}>Contacts ({contacts.length})</button>
-        <button aria-pressed={panel === 'requests'} className={panel === 'requests' ? primary : secondary}
+        <button type="button" aria-pressed={panel === 'requests'} className={panel === 'requests' ? primary : secondary}
           onClick={() => open('requests')}>Requests ({requests.length})</button>
       </div>}
-      {notice && <p role="status" className="text-sm text-gray-700">{notice}</p>}
+      {notice && <output className="block text-sm text-gray-700">{notice}</output>}
       {panel === 'contacts' && <section className="rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-200 p-4">
           <input className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
