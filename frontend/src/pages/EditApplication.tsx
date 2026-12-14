@@ -5,13 +5,16 @@ import { supabase } from '../lib/supabase';
 import type { ApplicationStatus } from '../types/supabase';
 import { stages, today, website } from '../utils/applicationTracker';
 
+//= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-save-feedback
+//# The tracker SHALL acknowledge a successful new application with a wink and show a dismissible celebration only on a confirmed edit into offer status.
 export function EditApplication() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [originalStatus, setOriginalStatus] = useState<ApplicationStatus | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  
+
   const [formData, setFormData] = useState({
     job_title: '',
     company_name: '',
@@ -23,9 +26,13 @@ export function EditApplication() {
   });
 
   useEffect(() => {
+    let active = true;
     const fetchApplication = async () => {
+      setLoading(true);
+      setOriginalStatus(null);
+      setError(null);
       if (!id) return;
-      
+
       try {
         const { data, error } = await supabase
           .from('applications')
@@ -33,8 +40,10 @@ export function EditApplication() {
           .eq('id', id)
           .single();
 
+        if (!active) return;
         if (error) throw error;
-        
+        setOriginalStatus(data.status);
+
         const company = website(data.company_link);
         const importedName = company ? undefined : data.company_link;
         setFormData({
@@ -48,34 +57,43 @@ export function EditApplication() {
         });
       } catch (err) {
         console.error('Error fetching application:', err);
-        setError('Failed to load application');
+        if (active) setError('Failed to load application');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     void fetchApplication();
+    return () => { active = false; };
   }, [id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!id) return;
-    
+    if (!id || !originalStatus || saving) return;
+
     try {
       setSaving(true);
       setError(null);
-      
-      const { error } = await supabase
+
+      const { data, error } = await supabase
         .from('applications')
         .update({
           ...formData,
           updated_at: new Date().toISOString()
         })
-        .eq('id', id);
+        .eq('id', id)
+        .eq('status', originalStatus)
+        .select('status')
+        .maybeSingle();
 
       if (error) throw error;
-      
-      navigate('/');
+      if (data?.status !== formData.status) {
+        setError('The application changed. Reload and review it before saving again.');
+        return;
+      }
+
+      const newOffer = originalStatus !== 'offer' && data.status === 'offer';
+      navigate('/dashboard', { state: { notice: newOffer ? 'offer' : null } });
     } catch (err) {
       console.error('Error updating application:', err);
       setError('Failed to update application');
@@ -240,7 +258,7 @@ export function EditApplication() {
           </button>
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || !originalStatus}
             className="inline-flex justify-center rounded-md border border-transparent bg-[#861F41] py-2 px-4 text-sm font-medium text-white shadow-xs hover:bg-[#621531] focus:outline-hidden focus:ring-2 focus:ring-[#861F41] focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {saving ? 'Saving...' : 'Save Changes'}

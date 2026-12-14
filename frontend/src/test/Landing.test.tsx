@@ -6,8 +6,11 @@ import { Landing } from '../components/Landing';
 
 //= openspec/changes/redesign-homepage/specs/redesign-homepage/spec.md#requirement-product-preview
 //# The homepage SHALL show a filterable sample tracker and a visible registration action on a 320 by 640 screen.
+//= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-welcome-and-empty-state
+//# The website SHALL greet visitors and reserve the calm owl for a successfully loaded, empty, unfiltered tracker.
 it('filters the sample without losing the registration and sign-in links', () => {
   render(<HelmetProvider><MemoryRouter><Landing /></MemoryRouter></HelmetProvider>);
+  expect(document.querySelector('[data-owlffer="hello"]')).toBeInTheDocument();
   expect(screen.getByText('Sample data')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Offer' }));
   expect(screen.queryByText('Juniper Labs')).toBeNull();

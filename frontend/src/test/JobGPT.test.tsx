@@ -27,6 +27,8 @@ beforeEach(() => {
   mocks.invoke.mockResolvedValue({ data: { response: 'Grounded response', model: 'gpt-4o-mini', mode: 'why_company' }, error: null });
 });
 
+//= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-ai-feedback
+//# JobGPT and ResumeGPT SHALL show the curious owl during generation and ResumeGPT SHALL show discovery alongside local match results.
 describe('JobGPT shared context', () => {
   //= openspec/changes/integrate-jobgpt-profile/specs/jobgpt-integration/spec.md#requirement-shared-resume-context
   //# The system SHALL load only the authenticated user's canonical profile resume for JobGPT and include it in an AI request only when the user explicitly selects it.
@@ -42,7 +44,9 @@ describe('JobGPT shared context', () => {
     expect(generate()).toBeDisabled();
     fireEvent.click(consent());
     fireEvent.click(generate());
+    expect(document.querySelector('[data-owlffer="curious"]')).toBeInTheDocument();
     expect(await screen.findByText('Grounded response')).toBeInTheDocument();
+    expect(document.querySelector('[data-owlffer="curious"]')).toBeNull();
     expect(mocks.invoke).toHaveBeenCalledWith('jobgpt-prompt', { body: {
       mode: 'why_company', input: '', companyName: 'Example', resumeText: 'Built Rust data pipelines',
       consent: true, model: 'gpt-4o-mini',
@@ -61,7 +65,9 @@ describe('JobGPT shared context', () => {
     fireEvent.change(screen.getByLabelText('Your Prompt'), { target: { value: 'Career advice' } });
     fireEvent.click(consent());
     fireEvent.click(generate());
+    expect(document.querySelector('[data-owlffer="curious"]')).toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent('JobGPT is busy');
+    expect(document.querySelector('[data-owlffer="curious"]')).toBeNull();
     expect(screen.getByLabelText('Your Prompt')).toHaveValue('Career advice');
     expect(mocks.invoke).toHaveBeenCalledWith('jobgpt-prompt', { body: {
       mode: 'general', input: 'Career advice', companyName: undefined, resumeText: undefined,

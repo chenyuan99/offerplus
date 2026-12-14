@@ -1,0 +1,167 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter, parsePath, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApplicationForm } from '../components/ApplicationForm';
+import { Dashboard } from '../pages/Dashboard';
+import { EditApplication } from '../pages/EditApplication';
+
+const db = vi.hoisted(() => ({
+  create: vi.fn(), list: vi.fn(), read: vi.fn(), matchStatus: vi.fn(), write: vi.fn(),
+}));
+vi.mock('../services/api', () => ({ applicationsService: { create: db.create } }));
+vi.mock('../components/CooldownTracker', () => ({ CooldownTracker: () => null }));
+vi.mock('../lib/supabase', () => ({
+  supabase: { from: () => ({
+    select: () => ({ order: db.list, eq: () => ({ single: db.read }) }),
+    update: () => ({ eq: () => ({ eq: db.matchStatus }) }),
+  }) },
+}));
+
+const row = { id: 1, company_name: 'Example', job_title: 'Engineer', date_applied: '2026-01-05', status: 'applied' };
+const owl = (mood: string) => document.querySelector(`[data-owlffer="${mood}"]`);
+
+beforeEach(() => {
+  db.create.mockResolvedValue(row);
+  db.list.mockResolvedValue({ data: [row] });
+  db.read.mockResolvedValue({ data: row });
+  db.matchStatus.mockReturnValue({ select: () => ({ maybeSingle: db.write }) });
+  db.write.mockResolvedValue({ data: { status: 'offer' } });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
+
+function openTracker(url: string, state?: { notice: string }) {
+  render(<MemoryRouter initialEntries={[{ ...parsePath(url), state }]}>
+    <Routes>
+      <Route path="/dashboard" element={<Dashboard />} />
+      <Route path="/edit/:id" element={<EditApplication />} />
+      <Route path="/add-application" element={<ApplicationForm />} />
+    </Routes>
+  </MemoryRouter>);
+}
+
+//= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-welcome-and-empty-state
+//# The website SHALL greet visitors and reserve the calm owl for a successfully loaded, empty, unfiltered tracker.
+describe('Empty tracker', () => {
+  it('greets only after loading, and hides the greeting when searching', async () => {
+    db.list.mockResolvedValue({ data: [] });
+    openTracker('/dashboard');
+    expect(owl('calm')).toBeNull();
+    expect(await screen.findByText('Add your first application')).toBeVisible();
+    expect(owl('calm')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Engineer' } });
+    expect(owl('calm')).toBeNull();
+  });
+
+  it('ignores an older empty response after a newer refresh', async () => {
+    let resolveFirst!: (value: { data: never[] }) => void;
+    db.list.mockReturnValueOnce(new Promise(resolve => { resolveFirst = resolve; }));
+    openTracker('/dashboard');
+    fireEvent.focus(window);
+    expect(await screen.findByText('Engineer')).toBeVisible();
+    await act(async () => { resolveFirst({ data: [] }); });
+    expect(screen.getByText('Engineer')).toBeVisible();
+    expect(owl('calm')).toBeNull();
+  });
+
+  it('keeps filtered results distinct from an empty tracker', async () => {
+    openTracker('/dashboard?status=offer');
+    expect(await screen.findByText('Clear filter')).toBeVisible();
+    expect(owl('calm')).toBeNull();
+  });
+
+  it('does not suggest the tracker is empty after a failed load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    db.list.mockResolvedValue({ error: new Error('offline') });
+    openTracker('/dashboard');
+    expect(await screen.findByText('Failed to fetch applications')).toBeVisible();
+    expect(owl('calm')).toBeNull();
+    expect(screen.queryByText('Add your first application')).toBeNull();
+  });
+});
+
+function createApplication(status = 'applied') {
+  openTracker('/add-application');
+  fireEvent.change(screen.getByLabelText(/Company Name/), { target: { value: row.company_name } });
+  fireEvent.change(screen.getByLabelText(/Job Title/), { target: { value: row.job_title } });
+  fireEvent.change(screen.getByLabelText(/Status/), { target: { value: status } });
+  fireEvent.click(screen.getByText('Create Application'));
+}
+
+async function editApplication(status: string) {
+  openTracker('/edit/1');
+  fireEvent.change(await screen.findByLabelText(/Status/), { target: { value: status } });
+  fireEvent.click(screen.getByText('Save Changes'));
+}
+
+//= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-save-feedback
+//# The tracker SHALL acknowledge a successful new application with a wink and show a dismissible celebration only on a confirmed edit into offer status.
+describe('Application feedback', () => {
+  it('briefly acknowledges a successful creation', async () => {
+    vi.useFakeTimers();
+    createApplication();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByRole('status')).toHaveTextContent('Application saved.');
+    expect(owl('wink')).toBeInTheDocument();
+    expect(owl('celebration')).toBeNull();
+    act(() => vi.advanceTimersByTime(4000));
+    expect(owl('wink')).toBeNull();
+  });
+
+  it('does not wink on a rejected application', async () => {
+    db.create.mockResolvedValue({ ...row, status: 'rejected' });
+    createApplication('rejected');
+    await screen.findByText('Applications');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('leaves failed creations in the form without a success notice', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    db.create.mockRejectedValue(new Error('offline'));
+    createApplication();
+    expect(await screen.findByText(/Failed to create application/)).toBeVisible();
+    expect(owl('wink')).toBeNull();
+  });
+
+  it('celebrates a confirmed transition once, even across a dashboard refresh', async () => {
+    db.list.mockResolvedValue({ data: [{ ...row, status: 'offer' }] });
+    await editApplication('offer');
+    expect(await screen.findByRole('status')).toHaveTextContent('You got the offer!');
+    expect(db.matchStatus).toHaveBeenCalledWith('status', 'applied');
+    expect(owl('celebration')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss confirmation' }));
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(db.list).toHaveBeenCalledTimes(2);
+    expect(owl('celebration')).toBeNull();
+  });
+
+  it.each([['offer', 'offer'], ['applied', 'rejected']])('stays quiet on %s to %s', async (previous, status) => {
+    db.read.mockResolvedValue({ data: { ...row, status: previous } });
+    db.write.mockResolvedValue({ data: { status } });
+    await editApplication(status);
+    await screen.findByText('Applications');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it.each([
+    [{ data: null }, /The application changed/],
+    [{ data: { status: 'applied' } }, /The application changed/],
+    [{ error: new Error('offline') }, /Failed to update application/],
+  ] as const)('keeps the editor open when the server cannot confirm the offer (%#)', async (result, message) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    db.write.mockResolvedValue(result);
+    await editApplication('offer');
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(owl('celebration')).toBeNull();
+  });
+
+  it('ignores an offer notice restored from browser history', async () => {
+    openTracker('/dashboard', { notice: 'offer' });
+    await screen.findByText('Applications');
+    expect(owl('celebration')).toBeNull();
+  });
+});

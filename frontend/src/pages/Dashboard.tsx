@@ -1,8 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
 import type { Application, ApplicationStatus } from '../types/supabase';
 import { supabase } from '../lib/supabase';
+import { Owlffer } from '../components/Owlffer';
+import { ApplicationNotice } from '../components/ApplicationNotice';
 import { CooldownTracker } from '../components/CooldownTracker';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { extractCompanyNameFromUrl } from '../utils/companyLogo';
@@ -11,8 +13,18 @@ import { displayDate, stages, website } from '../utils/applicationTracker';
 
 const ITEMS_PER_PAGE = 10;
 
+async function loadApplications() {
+  try {
+    return await supabase.from('applications').select('*').order('date_applied', { ascending: false });
+  } catch (error) {
+    return { data: null, error };
+  }
+}
+
 //= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-application-list
 //# The dashboard SHALL expose Edit for each role on phones and count pending applications separately from offers received.
+//= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-welcome-and-empty-state
+//# The website SHALL greet visitors and reserve the calm owl for a successfully loaded, empty, unfiltered tracker.
 export function Dashboard() {
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
@@ -26,30 +38,28 @@ export function Dashboard() {
   const navigate = useNavigate();
   const statusFilter = new URLSearchParams(location.search).get('status') as ApplicationStatus | null;
 
+  // A slower earlier load must not overwrite a newer refresh with an empty state.
+  const latestLoad = useRef(0);
+  const fetchApplications = useCallback(() => {
+    const load = ++latestLoad.current;
+    return loadApplications().then(({ data, error }) => {
+      if (load !== latestLoad.current) return;
+      if (error || !data) {
+        setError('Failed to fetch applications');
+        console.error('Error fetching applications:', error);
+      } else {
+        setApplications(data);
+        setError(null);
+      }
+      setLoading(false);
+    });
+  }, []);
+
   useEffect(() => {
     void fetchApplications();
     window.addEventListener('focus', fetchApplications);
     return () => window.removeEventListener('focus', fetchApplications);
-  }, []);
-
-  const fetchApplications = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('applications')
-        .select('*')
-        .order('date_applied', { ascending: false });
-
-      if (error) throw error;
-
-      setApplications(data || []);
-      setError(null);
-    } catch (err) {
-      setError('Failed to fetch applications');
-      console.error('Error fetching applications:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [fetchApplications]);
 
   const refreshApplications = async () => {
     setSyncing(true);
@@ -143,6 +153,7 @@ export function Dashboard() {
           </button>
         </div>
 
+        <ApplicationNotice key={location.key} />
         {/* Error Alert */}
         {error && (
           <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start">
@@ -215,7 +226,7 @@ export function Dashboard() {
         </div>
 
         {/* Application list */}
-        <div className="bg-white rounded-lg shadow-sm overflow-hidden">
+        {(!error || applications.length > 0) && <div className="bg-white rounded-lg shadow-sm overflow-hidden">
           {paginatedApplications.length > 0 ? (
             <ul className="divide-y divide-gray-200">
               {paginatedApplications.map(app => (
@@ -240,6 +251,7 @@ export function Dashboard() {
             </div>
           ) : (
             <div className="p-12 text-center">
+              <div className="mb-3 flex justify-center"><Owlffer mood="calm" size={96} /></div>
               <p className="text-gray-600 mb-4">No applications found</p>
               <button
                 onClick={() => navigate('/add-application')}
@@ -250,7 +262,7 @@ export function Dashboard() {
               </button>
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Pagination */}
         {totalPages > 1 && (

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Owlffer } from './Owlffer';
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BookmarkPlus, CalendarClock, FileSearch, Globe2, Plug } from 'lucide-react';
@@ -56,6 +57,8 @@ function TrackerPreview() {
   );
 }
 
+//= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-welcome-and-empty-state
+//# The website SHALL greet visitors and reserve the calm owl for a successfully loaded, empty, unfiltered tracker.
 export function Landing() {
   return (
     <div className="mx-auto max-w-7xl text-gray-900">
@@ -65,6 +68,10 @@ export function Landing() {
       </Helmet>
       <div className="grid items-center gap-9 pb-12 sm:px-6 sm:py-12 lg:grid-cols-2 lg:gap-14 lg:px-8 lg:py-16">
         <div className="max-w-xl">
+          <div className="mb-4 flex items-center gap-3 text-sm font-medium text-[#861F41]">
+            <Owlffer mood="hello" size={52} />
+            <span>Meet Owl’ffer, your job search companion</span>
+          </div>
           <h1 className="text-[clamp(2.25rem,5vw,4.25rem)] leading-[1.06] font-bold tracking-[-0.05em] text-balance">
             Track each role.<br />
             <span className="text-[#861F41]">Know when to reapply.</span>
