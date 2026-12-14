@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Check, ChevronLeft, ChevronRight, Image, Play, RotateCcw } from 'lucide-react';
 import { Owlffer, type OwlfferMood } from '../components/Owlffer';
-import SEO from '../components/SEO';
+import Seo from '../components/SEO';
 
 type Expression = { mood: OwlfferMood; code: string; name: string; caption: string };
 
@@ -86,7 +86,7 @@ export function OwlfferGallery() {
 
   return (
     <div className="mx-auto max-w-5xl text-gray-900 lg:py-6">
-      <SEO title="Meet Owl’ffer | OfferPlus" url="/owlffer"
+      <Seo title="Meet Owl’ffer | OfferPlus" url="/owlffer"
         description="Explore all twelve expressions of Owl’ffer, the OfferPlus job search companion." />
       <h1 className="text-center text-4xl font-bold tracking-[-0.045em] sm:text-5xl">
         Meet <span className="text-[#861F41]">Owl’ffer</span>
