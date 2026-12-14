@@ -1,3 +1,4 @@
+import { OwlfferLoader } from '../OwlfferLoader';
 import { useCallback, useState } from 'react';
 import { useH1BNativeFilters } from '../../hooks/useH1BNativeFilters';
 import { useUrlFilters } from '../../hooks/useUrlFilters';
@@ -8,6 +9,8 @@ import { H1BUrlExamples } from './H1BUrlExamples';
 import { H1BExportButton } from './H1BExportButton';
 import { H1BFilters } from '../../types/h1b';
 
+//= openspec/changes/animate-search-loading/specs/search-loading/spec.md#requirement-pending-searches
+//# Job postings, companies, company details, internships and H-1B filings SHALL label pending requests immediately and delay the searching pose for at least 250 milliseconds.
 export function H1BViewerNative() {
   // URL-synchronized filters
   const {
@@ -23,6 +26,7 @@ export function H1BViewerNative() {
     paginatedData,
     uniqueValues,
     loading,
+    debouncing,
     error,
     totalRecords,
     sortConfig,
@@ -131,7 +135,8 @@ export function H1BViewerNative() {
           <button type="button" onClick={refresh} className="mt-2 font-semibold underline">Retry</button>
         </div>
       )}
-      {loading && <output className="block py-6 text-center">Loading filings…</output>}
+      {debouncing && <output className="block py-6 text-center">Preparing search…</output>}
+      {loading && !debouncing && <OwlfferLoader mood="searching" message="Loading filings…" className="py-6" />}
       {!loading && !error && paginatedData && (
         <H1BTable data={paginatedData} sortConfig={sortConfig} onSort={handleSort}
           onPageChange={handlePageChange} onPageSizeChange={handlePageSizeChange} />

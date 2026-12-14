@@ -1,3 +1,4 @@
+import { OwlfferLoader } from '../OwlfferLoader';
 import { Owlffer } from '../Owlffer';
 import { useState, useRef, useEffect } from 'react';
 import { H1BRecord, SortConfig, PaginatedData } from '../../types/h1b';
@@ -12,7 +13,7 @@ interface H1BTableProps {
 }
 
 //= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-search-results
-//# Company, job and H-1B searches SHALL pair empty results with a searching pose and suppress it on loading or failure.
+//# Company, job and H-1B searches SHALL pair empty results with a searching pose and withhold the empty message on loading or failure.
 export function H1BTable({
   data,
   sortConfig,
@@ -97,19 +98,18 @@ export function H1BTable({
     );
   };
 
+  //= openspec/changes/animate-search-loading/specs/search-loading/spec.md#requirement-pending-searches
+  //# Job postings, companies, company details, internships and H-1B filings SHALL label pending requests immediately and delay the searching pose for at least 250 milliseconds.
   if (loading) {
     return (
       <div className="bg-white rounded-lg shadow-xs border border-gray-200 overflow-hidden">
-        <div className="p-8 text-center">
-          <div className="inline-flex items-center">
-            <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-blue-600 mr-3"></div>
-            <span className="text-gray-600">Loading H1B application data...</span>
-          </div>
-        </div>
+        <OwlfferLoader mood="searching" message="Loading filings…" className="p-8" />
       </div>
     );
   }
 
+  //= openspec/changes/animate-search-loading/specs/search-loading/spec.md#requirement-search-completion
+  //# Company, job and filing searches SHALL show the empty message without replaying the searching animation immediately after a visible loader.
   if (data.data.length === 0) {
     return (
       <div className="bg-white rounded-lg shadow-xs border border-gray-200 overflow-hidden">

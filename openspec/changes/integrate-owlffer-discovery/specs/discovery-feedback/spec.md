@@ -2,7 +2,7 @@
 
 ### Requirement: Search results
 
-Company, job and H-1B searches SHALL pair empty results with a searching pose and suppress it on loading or failure.
+Company, job and H-1B searches SHALL pair empty results with a searching pose and withhold the empty message on loading or failure.
 
 #### Scenario: Empty query results
 
@@ -12,7 +12,7 @@ Company, job and H-1B searches SHALL pair empty results with a searching pose an
 #### Scenario: Search unavailable
 
 - **WHEN** the result is pending or failed
-- **THEN** the search illustration stays hidden
+- **THEN** the empty message stays hidden
 
 ### Requirement: Account feedback
 
