@@ -25,7 +25,7 @@ function Workspace({ owner }: Readonly<{ owner: string }>) {
     employer: typeof state?.employer === 'string' ? state.employer.trim() : '',
     applicationId: Number(state?.applicationId) || undefined,
   }).current;
-  const [version, refresh] = useState(0);
+  const [version, setVersion] = useState(0);
   const [directory, setDirectory] = useState<Directory>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -46,12 +46,12 @@ function Workspace({ owner }: Readonly<{ owner: string }>) {
   if (failed) return (
     <div role="alert" className="space-y-3 text-center">
       <p>Could not load your referrals. Your contacts and requests are unavailable.</p>
-      <button type="button" className={secondary} onClick={() => refresh(n => n + 1)}>Try again</button>
+      <button type="button" className={secondary} onClick={() => setVersion(n => n + 1)}>Try again</button>
     </div>
   );
   if (!directory) return <OwlfferLoader mood="waiting" message="Loading your referrals…" />;
   return <Manager owner={owner} entry={entry} data={directory} setData={setDirectory}
-    onImported={() => refresh(n => n + 1)} imported={version > 0} />;
+    onImported={() => setVersion(n => n + 1)} imported={version > 0} />;
 }
 
 interface ManagerProps {
