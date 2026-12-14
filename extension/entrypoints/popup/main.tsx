@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { apiOrigin, web, fields, type Message, type Checks, type Snapshot, type Listing } from '../../src/contracts.ts'
+import { Owlffer } from '../../../frontend/src/components/Owlffer'
 import './style.css'
 
 const states: Record<string, string> = {
@@ -76,6 +77,7 @@ function Popup() {
   const [job, setJob] = useState<Listing>()
   const [checks, setChecks] = useState<Checks>()
   const [saved, setSaved] = useState('')
+  const [justSaved, setJustSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -84,6 +86,7 @@ function Popup() {
   function reset() {
     setChecks(undefined)
     setSaved('')
+    setJustSaved(false)
     setConfirming(false)
   }
   async function send<T>(message: Message): Promise<T> {
@@ -100,6 +103,7 @@ function Popup() {
   }
   async function act(fn: () => Promise<void>) {
     setBusy(true)
+    setJustSaved(false)
     setError('')
     try {
       await fn()
@@ -161,7 +165,9 @@ function Popup() {
     } else if (type === 'save') {
       const result = await send<{ id: string }>({ type, ...payload })
       if (!result.id) throw new Error('Save unconfirmed. Retry.')
+      if (rev !== revision.current) return
       setSaved(result.id)
+      setJustSaved(true)
     } else {
       const submitted = new Date(date + 'T00:00:00').toISOString()
       const result = await send<{ id: number }>({ type, ...payload, id: saved, submitted, confirmed: true })
@@ -169,12 +175,17 @@ function Popup() {
       setConfirming(false)
     }
   }
+  //= openspec/changes/integrate-owlffer-companions/specs/companion-feedback/spec.md#requirement-popup-acknowledgement
+  //# The Chrome popup SHALL show the saved expression only after a confirmed save of the current listing and retain its text confirmation.
   return (
     <main>
       <header>
-        <strong>
-          Offers<span>+</span>
-        </strong>
+        <div className="brand">
+          <Owlffer mood={justSaved ? 'saved' : 'calm'} size={32} playOnce={justSaved} />
+          <strong>
+            Offers<span>+</span>
+          </strong>
+        </div>
         <AccountLink />
       </header>
       {!apiOrigin() && <p>Review job details locally. Install the connected build to sign in and save jobs.</p>}
@@ -218,7 +229,7 @@ function Popup() {
                   Save job
                 </button>
               ) : (
-                <small>Saved ✓</small>
+                <output><small>Saved ✓</small></output>
               )}
               {saved && !checks && <p>Check the job before recording an application.</p>}
               {saved && checks && !checks.history.application_id && !checks.history.state && !confirming && (

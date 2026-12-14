@@ -21,7 +21,13 @@ p:first-of-type {
   align-items: baseline;
   gap: 12px;
 }
+header .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 header {
+  align-items: center;
   border-bottom: 1px solid #e5dee0;
   padding-bottom: 12px;
   margin-bottom: 16px;

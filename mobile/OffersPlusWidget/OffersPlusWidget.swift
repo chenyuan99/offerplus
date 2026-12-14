@@ -141,16 +141,6 @@ struct SmallWidgetView: View {
     let entry: ActiveApplicationsEntry
 
     var body: some View {
-        if !entry.isSignedIn {
-            signInPrompt
-        } else if entry.apps.isEmpty {
-            emptyState
-        } else {
-            content
-        }
-    }
-
-    private var content: some View {
         VStack(alignment: .leading, spacing: 6) {
             // Header
             HStack(spacing: 4) {
@@ -191,32 +181,6 @@ struct SmallWidgetView: View {
                 .foregroundStyle(count > 0 ? color : .secondary)
         }
     }
-
-    private var signInPrompt: some View {
-        VStack(spacing: 6) {
-            Circle().fill(brand).frame(width: 8, height: 8)
-            Text("Sign in to\nOfferPlus").font(.caption.weight(.medium)).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(UIColor.systemBackground))
-    }
-
-    private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 4) {
-                Circle().fill(brand).frame(width: 8, height: 8)
-                Text("OfferPlus").font(.caption.weight(.semibold)).foregroundStyle(brand)
-            }
-            Spacer()
-            Text("No active\napplications")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(Color(UIColor.systemBackground))
-    }
 }
 
 // MARK: - Medium Widget
@@ -225,47 +189,28 @@ struct MediumWidgetView: View {
     let entry: ActiveApplicationsEntry
 
     var body: some View {
-        if !entry.isSignedIn {
+        VStack(alignment: .leading, spacing: 0) {
+            // Header bar
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    headerRow
-                    Text("Sign in to see active applications")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                headerRow
                 Spacer()
+                countBadges
             }
-            .padding()
-            .background(Color(UIColor.systemBackground))
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                // Header bar
-                HStack {
-                    headerRow
-                    Spacer()
-                    countBadges
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
 
-                Divider()
+            Divider()
 
-                // App list (up to 3)
-                let shown = Array(entry.apps.prefix(3))
-                if shown.isEmpty {
-                    Text("No OA, VO or Interview applications")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .padding(.horizontal, 14).padding(.top, 10)
-                } else {
-                    ForEach(shown) { app in
-                        appRow(app)
-                        if app.id != shown.last?.id { Divider().padding(.leading, 14) }
-                    }
-                }
-                Spacer(minLength: 0)
+            // App list (up to 3)
+            let shown = Array(entry.apps.prefix(3))
+            ForEach(shown) { app in
+                appRow(app)
+                if app.id != shown.last?.id { Divider().padding(.leading, 14) }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(UIColor.systemBackground))
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Color(UIColor.systemBackground))
     }
 
     private var headerRow: some View {
@@ -349,52 +294,44 @@ struct LargeWidgetView: View {
 
             // App list (up to 7)
             let shown = Array(entry.apps.prefix(7))
-            if shown.isEmpty {
-                Spacer()
-                Text(entry.isSignedIn ? "No OA, VO or Interview applications" : "Sign in to see active applications")
-                    .font(.callout).foregroundStyle(.secondary)
+            ForEach(shown) { app in
+                HStack {
+                    // Status accent
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(app.statusColor)
+                        .frame(width: 3, height: 28)
+
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(app.company)
+                            .font(.footnote.weight(.semibold))
+                            .lineLimit(1)
+                        Text(app.job_title)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Text(app.statusLabel)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(app.statusColor)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(app.statusColor.opacity(0.12))
+                        .clipShape(Capsule())
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+
+                if app.id != shown.last?.id {
+                    Divider().padding(.leading, 30)
+                }
+            }
+            Spacer(minLength: 0)
+
+            if entry.apps.count > 7 {
+                Text("+\(entry.apps.count - 7) more")
+                    .font(.caption2).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
-                Spacer()
-            } else {
-                ForEach(shown) { app in
-                    HStack {
-                        // Status accent
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(app.statusColor)
-                            .frame(width: 3, height: 28)
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(app.company)
-                                .font(.footnote.weight(.semibold))
-                                .lineLimit(1)
-                            Text(app.job_title)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Spacer()
-                        Text(app.statusLabel)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(app.statusColor)
-                            .padding(.horizontal, 8).padding(.vertical, 3)
-                            .background(app.statusColor.opacity(0.12))
-                            .clipShape(Capsule())
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-
-                    if app.id != shown.last?.id {
-                        Divider().padding(.leading, 30)
-                    }
-                }
-                Spacer(minLength: 0)
-
-                if entry.apps.count > 7 {
-                    Text("+\(entry.apps.count - 7) more")
-                        .font(.caption2).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.bottom, 10)
-                }
+                    .padding(.bottom, 10)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -438,12 +375,35 @@ struct OffersPlusWidgetEntryView: View {
     @Environment(\.widgetFamily) var family
     let entry: ActiveApplicationsEntry
 
+    //= openspec/changes/integrate-owlffer-companions/specs/companion-feedback/spec.md#requirement-widget-prompts
+    //# The widget SHALL show a static sign-in or empty prompt, giving sign-out precedence over cached records and preserving populated lists.
     var body: some View {
-        switch family {
-        case .systemSmall:  SmallWidgetView(entry: entry)
-        case .systemMedium: MediumWidgetView(entry: entry)
-        case .systemLarge:  LargeWidgetView(entry: entry)
-        default:            MediumWidgetView(entry: entry)
+        if let prompt = WidgetPrompt(isSignedIn: entry.isSignedIn, hasApplications: !entry.apps.isEmpty) {
+            promptView(prompt)
+        } else {
+            switch family {
+            case .systemSmall:  SmallWidgetView(entry: entry)
+            case .systemLarge:  LargeWidgetView(entry: entry)
+            default:            MediumWidgetView(entry: entry)
+            }
         }
+    }
+
+    private func promptView(_ prompt: WidgetPrompt) -> some View {
+        let compact = family == .systemSmall
+        return VStack(spacing: 6) {
+            OwlfferView(mood: prompt == .signIn ? .hello : .calm, size: compact ? 34 : 46, playOnce: false)
+            if prompt == .signIn {
+                Text(compact ? "Sign in to OfferPlus" : "Sign in to see active applications")
+                    .font(.caption.weight(.medium))
+            } else {
+                Text("OfferPlus").font(.caption.weight(.semibold))
+                Text(compact ? "No active applications" : "No OA, VO or Interview applications")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(UIColor.systemBackground))
     }
 }

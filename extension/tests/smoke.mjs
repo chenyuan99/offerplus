@@ -71,7 +71,50 @@ try {
   assert.equal(second.title, 'Designer')
   assert.equal(second.company, 'Another employer')
   assert.equal(second.link, 'https://www.linkedin.com/jobs/view/456')
+  if (!offline) await verifySaveFeedback(popup)
   assert.deepEqual(errors, [])
 } finally {
   await context.close()
+}
+
+//= openspec/changes/integrate-owlffer-companions/specs/companion-feedback/spec.md#requirement-popup-acknowledgement
+//# The Chrome popup SHALL show the saved expression only after a confirmed save of the current listing and retain its text confirmation.
+async function verifySaveFeedback(popup) {
+  // Supply synthetic replies in the popup only. No account, storage or server is involved.
+  await popup.addInitScript(() => {
+    let attempts = 0
+    const listing = {
+      title: 'Engineer', company: 'Example', link: 'https://example.test/jobs/1',
+      platform: 'Other', externalId: '1', sponsorship: 'unknown',
+    }
+    chrome.runtime.sendMessage = async ({ type }) => {
+      if (type === 'capture') return { value: { connected: true, key: 'fixture', listing } }
+      if (type === 'check') {
+        const history = { saved_id: 'previous' }
+        return { value: { history, cooldown: { state: 'untracked' }, filings: { state: 'none' } } }
+      }
+      if (type === 'save') return { value: { id: ++attempts === 1 ? '' : 'new' } }
+      throw new Error('Unexpected message: ' + type)
+    }
+  })
+  await popup.reload()
+  const calm = popup.locator('svg[data-owlffer="calm"]:not(.owl-motion)')
+  const save = popup.getByRole('button', { name: 'Save job' })
+  const saved = popup.getByText('Saved ✓')
+  await popup.getByRole('button', { name: 'Check job' }).click()
+  await saved.waitFor()
+  assert.equal(await calm.count(), 1)
+
+  await popup.getByLabel('Job title').fill('Engineer II')
+  await save.click()
+  await popup.getByText('Save unconfirmed. Retry.').waitFor()
+  assert.equal(await calm.count(), 1)
+  assert.equal(await saved.count(), 0)
+
+  await save.click()
+  await saved.waitFor()
+  assert.equal(await popup.locator('svg[data-owlffer="saved"].owl-motion[aria-hidden="true"]').count(), 1)
+  await popup.getByLabel('Employer').fill('Another Example')
+  await calm.waitFor()
+  assert.equal(await saved.count(), 0)
 }

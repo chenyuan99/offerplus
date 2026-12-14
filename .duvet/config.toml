@@ -265,6 +265,24 @@ type = "test"
 comment-style = { meta = "#=", content = "##" }
 
 [[specification]]
+source = "openspec/changes/integrate-owlffer-companions/specs/companion-feedback/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "mobile/OffersPlusWidget/OffersPlusWidget.swift"
+
+[[source]]
+pattern = "mobile/OffersPlusWidget/WidgetPrompt.swift"
+
+[[source]]
+pattern = "mobile/Tests/WidgetPromptTests.swift"
+type = "test"
+
+[[source]]
+pattern = "extension/tests/smoke.mjs"
+type = "test"
+
+[[specification]]
 source = "openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md"
 format = "markdown"
 
