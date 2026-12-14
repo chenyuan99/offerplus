@@ -74,6 +74,8 @@ describe('ResumeGPT workspace', () => {
     expect(mocks.from).not.toHaveBeenCalled();
   });
 
+  //= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-ai-feedback
+  //# JobGPT and ResumeGPT SHALL show the curious owl during generation and ResumeGPT SHALL show discovery alongside local match results.
   it('loads the current owner profile and analyzes inputs with no AI request', async () => {
     mocks.profile.mockResolvedValue({ data: { resume_text: 'Built Spark pipelines with Java' }, error: null });
     render(<ResumeGPT />);
@@ -83,6 +85,8 @@ describe('ResumeGPT workspace', () => {
     typeText('Job description', 'Spark Java Python');
     fireEvent.click(screen.getByRole('button', { name: 'Analyze match' }));
     const results = screen.getByRole('region', { name: 'Resume match results' });
+    expect(results.querySelector('[data-owlffer="discovery"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-owlffer="curious"]')).toBeNull();
     expect(within(results).getByText('spark')).toBeInTheDocument();
     expect(within(results).getByText('python')).toBeInTheDocument();
     expect(within(results).getByText(/not hiring probabilities/)).toBeInTheDocument();
@@ -110,7 +114,9 @@ describe('ResumeGPT workspace', () => {
     render(<ResumeGPT />);
     runAnalysis();
     fireEvent.click(screen.getByRole('button', { name: 'Generate AI guidance' }));
+    expect(document.querySelector('[data-owlffer="curious"]')).toBeInTheDocument();
     expect(await screen.findByText('Highlight this existing evidence when tailoring your resume.')).toBeInTheDocument();
+    expect(document.querySelector('[data-owlffer="curious"]')).toBeNull();
     expect(screen.getByText('“Built Spark pipelines”')).toBeInTheDocument();
     expect(screen.queryByText(/Managed Kubernetes/)).not.toBeInTheDocument();
     expect(screen.queryByText(/AWS certifications/)).not.toBeInTheDocument();
@@ -145,7 +151,9 @@ describe('ResumeGPT workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Generate AI guidance' }));
     expect(await screen.findByText('No verified source-based suggestions were returned.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Generate AI guidance' }));
+    expect(document.querySelector('[data-owlffer="curious"]')).toBeInTheDocument();
     expect(await screen.findByText(/AI guidance is unavailable/)).toBeInTheDocument();
+    expect(document.querySelector('[data-owlffer="curious"]')).toBeNull();
     expect(screen.queryByText('invalid response')).not.toBeInTheDocument();
   });
 

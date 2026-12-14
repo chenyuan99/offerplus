@@ -131,6 +131,20 @@ pattern = "frontend/src/test/ProfileResumeSettings.test.tsx"
 type = "test"
 
 [[specification]]
+source = "openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/pages/EditApplication.tsx"
+
+[[source]]
+pattern = "frontend/src/components/ApplicationNotice.tsx"
+
+[[source]]
+pattern = "frontend/src/test/OwlfferWeb.test.tsx"
+type = "test"
+
+[[specification]]
 source = "openspec/changes/redesign-homepage/specs/redesign-homepage/spec.md"
 format = "markdown"
 
@@ -210,6 +224,13 @@ type = "test"
 [[source]]
 pattern = "supabase/functions/jobgpt-prompt/handler.test.ts"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "mobile/OffersPlus/ViewModels/DashboardViewModel.swift"
 
 [[specification]]
 source = "openspec/changes/improve-ios-tracker/specs/improve-ios-tracker/spec.md"

@@ -1,3 +1,4 @@
+import { Owlffer } from '../components/Owlffer';
 import React, { useState, useEffect } from 'react';
 import { FileText, AlertCircle, Zap } from 'lucide-react';
 import { generateJobGPT, JOBGPT_MODEL } from '../services/jobgptService';
@@ -20,6 +21,8 @@ const initialState: JobGPTState = {
   output: '',
 };
 
+//= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-ai-feedback
+//# JobGPT and ResumeGPT SHALL show the curious owl during generation and ResumeGPT SHALL show discovery alongside local match results.
 export function JobGPT() {
   const { user, loading } = useAuth();
   if (loading) return <p>Loading JobGPT…</p>;
@@ -208,7 +211,7 @@ function JobGPTWorkspace({ userId }: Readonly<{ userId: string }>) {
             <span>I agree to send my prompt and any selected profile resume text to OpenAI to generate a response.</span>
           </label>
           {/* Action Button */}
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               onClick={handleSubmit}
               disabled={state.isLoading || !consent}
@@ -216,7 +219,7 @@ function JobGPTWorkspace({ userId }: Readonly<{ userId: string }>) {
             >
               {state.isLoading ? (
                 <>
-                  <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
+                  <Owlffer mood="curious" size={24} />
                   Generating...
                 </>
               ) : (

@@ -1,3 +1,4 @@
+import { Owlffer } from '../components/Owlffer';
 import { useEffect, useRef, useState } from 'react';
 import {
   analyzeResume,
@@ -44,10 +45,15 @@ function SimilarityMetric({ label, value }: Readonly<{ label: string; value: num
   );
 }
 
+//= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-ai-feedback
+//# JobGPT and ResumeGPT SHALL show the curious owl during generation and ResumeGPT SHALL show discovery alongside local match results.
 function AnalysisResults({ analysis }: Readonly<{ analysis: Analysis }>) {
   return (
     <section className={panel} aria-label="Resume match results">
-      <h2 className="text-lg font-semibold text-gray-900">Match analysis</h2>
+      <div className="flex items-center gap-2">
+        <Owlffer mood="discovery" size={40} />
+        <h2 className="text-lg font-semibold text-gray-900">Match analysis</h2>
+      </div>
       <div className="grid sm:grid-cols-2 gap-6">
         <SimilarityMetric label="Text similarity" value={analysis.similarityScore} />
         <SimilarityMetric label="Job keyword coverage" value={analysis.keywordCoverage} />
@@ -133,7 +139,8 @@ function TailoringGuidance({
         This optional action sends the resume and job description shown above to OpenAI via the OfferPlus server.
         Suggestions cite exact source text. Review their relevance before applying them; your resume is never changed automatically.
       </p>
-      <button type="button" className={secondary} disabled={busy} onClick={() => void generate()}>
+      <button type="button" className={`${secondary} inline-flex items-center gap-2`} disabled={busy} onClick={() => void generate()}>
+        {busy && <Owlffer mood="curious" size={24} />}
         {busy ? 'Generating guidance…' : 'Generate AI guidance'}
       </button>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

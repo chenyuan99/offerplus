@@ -40,11 +40,11 @@ export function ApplicationForm({ onSuccess }: Readonly<ApplicationFormProps>) {
     setError(null);
 
     try {
-      await applicationsService.create(formData);
+      const created = await applicationsService.create(formData);
       if (onSuccess) {
         onSuccess();
       } else {
-        navigate('/dashboard');
+        navigate('/dashboard', { state: { notice: created.status === 'rejected' ? null : 'saved' } });
       }
     } catch (err) {
       setError('Failed to create application. Please try again.');

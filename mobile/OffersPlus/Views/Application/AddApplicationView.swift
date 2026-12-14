@@ -51,11 +51,13 @@ struct AddApplicationView: View {
                     }
                 }
             }
+            .disabled(isSaving)
+            .interactiveDismissDisabled(isSaving)
             .navigationTitle("Add Application")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { dismiss() }.disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { Task { await save() } }
@@ -66,6 +68,7 @@ struct AddApplicationView: View {
     }
 
     private func save() async {
+        guard !isSaving else { return }
         isSaving = true
         error = nil
         let formatter = ISO8601DateFormatter()
