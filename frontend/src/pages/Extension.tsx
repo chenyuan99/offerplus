@@ -1,4 +1,5 @@
 import { Owlffer } from '../components/Owlffer'
+import { OwlfferLoader } from '../components/OwlfferLoader'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, type User } from '../lib/supabase'
@@ -109,6 +110,8 @@ type Saved = {
 }
 //= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-saved-jobs
 //# Saved jobs SHALL show the calm pose only for a successfully loaded empty list.
+//= openspec/changes/animate-workspace-loading/specs/workspace-loading/spec.md#requirement-record-loading
+//# Saved jobs and the application editor SHALL pair an immediate label with a delayed waiting owl during the initial fetch and remove both on success or failure.
 export function SavedJobs() {
   const [rows, setRows] = useState<Saved[]>()
   const [loadFailed, setLoadFailed] = useState(false)
@@ -142,7 +145,7 @@ export function SavedJobs() {
       <Link to="/dashboard">← Dashboard</Link>
       <h1 className="text-2xl font-bold">Saved jobs</h1>
       {loadFailed && <p role="alert">Could not load saved jobs. Try refreshing.</p>}
-      {!rows && !loadFailed && <p>Loading…</p>}
+      {!rows && !loadFailed && <OwlfferLoader mood="waiting" message="Loading saved jobs…" />}
       {!loadFailed && rows?.length === 0 && (
         <div className="flex flex-col items-center gap-3 py-4 text-center">
           <Owlffer mood="calm" size={72} />

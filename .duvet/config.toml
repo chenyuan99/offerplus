@@ -160,6 +160,14 @@ pattern = "frontend/scripts/gallery.test.mjs"
 type = "test"
 
 [[specification]]
+source = "openspec/changes/animate-workspace-loading/specs/workspace-loading/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/test/WorkspaceLoading.test.tsx"
+type = "test"
+
+[[specification]]
 source = "openspec/changes/redesign-homepage/specs/redesign-homepage/spec.md"
 format = "markdown"
 

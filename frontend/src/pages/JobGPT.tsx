@@ -1,4 +1,5 @@
 import { Owlffer } from '../components/Owlffer';
+import { OwlfferLoader } from '../components/OwlfferLoader';
 import React, { useState, useEffect } from 'react';
 import { FileText, AlertCircle, Zap } from 'lucide-react';
 import { generateJobGPT, JOBGPT_MODEL } from '../services/jobgptService';
@@ -23,9 +24,11 @@ const initialState: JobGPTState = {
 
 //= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-ai-feedback
 //# JobGPT and ResumeGPT SHALL show the curious owl during generation and ResumeGPT SHALL show discovery alongside local match results.
+//= openspec/changes/animate-workspace-loading/specs/workspace-loading/spec.md#requirement-workspace-startup
+//# JobGPT and ResumeGPT SHALL show a loading label immediately and the curious owl after 250 ms while opening.
 export function JobGPT() {
   const { user, loading } = useAuth();
-  if (loading) return <p>Loading JobGPT…</p>;
+  if (loading) return <OwlfferLoader mood="curious" message="Loading JobGPT…" />;
   if (!user) return <p>Sign in to use JobGPT.</p>;
   return <JobGPTWorkspace key={user.id} userId={user.id} />;
 }

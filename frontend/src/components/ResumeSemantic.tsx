@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { OwlfferLoader } from './OwlfferLoader';
 import { supabase } from '../lib/supabase';
 
 interface ResumeSemanticProps {
@@ -41,6 +42,8 @@ function describeFailure(error: unknown): string {
 
 //= openspec/changes/integrate-resumegpt/specs/resume-analysis/spec.md#requirement-semantic-similarity
 //# The system SHALL support optional embedding-based similarity separately from lexical similarity and SHALL reject incompatible or invalid vectors.
+//= openspec/changes/animate-workspace-loading/specs/workspace-loading/spec.md#requirement-semantic-comparison
+//# An explicitly requested semantic comparison SHALL show a small delayed curious owl with its progress text only while pending.
 export function ResumeSemantic({ resumeText, jobDescription }: Readonly<ResumeSemanticProps>) {
   const [state, setState] = useState<AnalysisState | null>(null);
   const [loading, setLoading] = useState(false);
@@ -88,7 +91,9 @@ export function ResumeSemantic({ resumeText, jobDescription }: Readonly<ResumeSe
       >
         {loading ? 'Comparing meaning…' : 'Send texts and compare meaning'}
       </button>
-      {loading && <output className="block text-sm text-gray-600">Calculating semantic similarity.</output>}
+      {loading && (
+        <OwlfferLoader mood="curious" size="small" message="Calculating semantic similarity." className="text-sm text-gray-600" />
+      )}
       {current?.error && <p role="alert" className="text-sm text-red-700">{current.error}</p>}
       {current?.result && (
         <output className="block rounded-md bg-gray-50 p-4">

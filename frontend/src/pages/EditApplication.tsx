@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { OwlfferLoader } from '../components/OwlfferLoader';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -9,6 +10,8 @@ import { stages, today, website } from '../utils/applicationTracker';
 //# The tracker SHALL acknowledge a successful new application with a wink and show a dismissible celebration only on a confirmed edit into offer status.
 //= openspec/changes/integrate-owlffer-milestones/specs/transition-feedback/spec.md#requirement-web-transitions
 //# The web tracker SHALL show discovery, acceptance or encouragement once for a confirmed status change to interview, accepted or rejected respectively.
+//= openspec/changes/animate-workspace-loading/specs/workspace-loading/spec.md#requirement-record-loading
+//# Saved jobs and the application editor SHALL pair an immediate label with a delayed waiting owl during the initial fetch and remove both on success or failure.
 export function EditApplication() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -113,7 +116,7 @@ export function EditApplication() {
   };
 
   if (loading) {
-    return <div className="container mx-auto px-4 py-8">Loading...</div>;
+    return <OwlfferLoader mood="waiting" message="Loading application…" className="container mx-auto px-4 py-8" />;
   }
 
   return (
