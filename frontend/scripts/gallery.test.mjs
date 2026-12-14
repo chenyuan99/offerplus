@@ -38,5 +38,10 @@ test('phone visitors can browse Owl’ffer by keyboard with or without motion', 
   await page.locator('figure [data-owlffer="accepted"]').waitFor();
   assert.ok(await accepted.isChecked());
   assert.equal(new URL(page.url()).searchParams.get('pose'), 'accepted');
-  assert.equal(await page.evaluate(() => document.querySelector('main').getAnimations({ subtree: true }).length), 0);
+  // The site theme also transitions button and focus colors. Check every owl directly.
+  const moving = await page.locator('[data-owlffer]').evaluateAll(poses =>
+    poses.filter(svg => svg.getAnimations({ subtree: true }).length > 0).map(svg => svg.dataset.owlffer),
+  );
+  assert.deepEqual(moving, []);
+  assert.equal(await page.getByRole('button', { name: 'Replay' }).isVisible(), false);
 });
