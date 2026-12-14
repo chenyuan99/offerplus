@@ -8,4 +8,6 @@ build_dir=$(mktemp -d)
 trap 'rm -rf "$build_dir"' EXIT
 # shellcheck disable=SC2046
 "${CXX:-c++}" -std=c++17 -O2 "$source_dir/renderer.cpp" $(pkg-config --cflags --libs cairo) -o "$build_dir/renderer"
-python3 "$source_dir/render.py" "$build_dir/renderer" "$1"
+for pose in 7 8 9 10 11 12; do
+  "$build_dir/renderer" "$pose" | python3 "$source_dir/render.py" "$pose" "$1"
+done

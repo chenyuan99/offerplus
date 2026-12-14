@@ -1,7 +1,6 @@
-"""Encode the Cairo frames with a single palette per pose to avoid flicker."""
+"""Encode a stream of Cairo frames with one palette per pose to avoid flicker."""
 
 from pathlib import Path
-import subprocess
 import sys
 
 from PIL import Image
@@ -12,16 +11,14 @@ FRAMES = 80
 PREVIEW_ID = 12
 
 
-def read_frames(renderer, pose):
-    width = 768 if pose == PREVIEW_ID else 512
+def read_frames(stream, width):
     height = 512
     pixel_order = "BGRX" if sys.byteorder == "little" else "XRGB"
-    with subprocess.Popen([renderer, str(pose)], stdout=subprocess.PIPE) as child:
-        for _ in range(FRAMES):
-            data = child.stdout.read(width * height * 4)
-            yield Image.frombytes("RGB", (width, height), data, "raw", pixel_order)
-        if child.wait() != 0:
-            raise RuntimeError(f"Could not draw pose {pose}")
+    for _ in range(FRAMES):
+        data = stream.read(width * height * 4)
+        yield Image.frombytes("RGB", (width, height), data, "raw", pixel_order)
+    if stream.read(1):
+        raise ValueError("Unexpected pixels after the last frame")
 
 
 def encode(frames, path):
@@ -33,17 +30,23 @@ def encode(frames, path):
     )
 
 
-def export(renderer, directory):
+def export(pose, directory):
+    if pose not in range(7, PREVIEW_ID + 1):
+        raise ValueError("Expected H7–H11 or the combined preview")
+    directory.mkdir(parents=True, exist_ok=True)
+    if pose == PREVIEW_ID:
+        encode(list(read_frames(sys.stdin.buffer, 768)), directory / "Owlffer-preview.gif")
+        return
+
     for child in ("128", "512", "stills"):
-        (directory / child).mkdir(parents=True, exist_ok=True)
-    for pose, name in enumerate(NAMES, start=7):
-        frames = list(read_frames(renderer, pose))
-        frames[0].save(directory / "stills" / f"{name}.png")
-        encode(frames, directory / "512" / f"{name}.gif")
-        encode([f.resize((128, 128), Image.Resampling.LANCZOS) for f in frames],
-               directory / "128" / f"{name}.gif")
-    encode(list(read_frames(renderer, PREVIEW_ID)), directory / "Owlffer-preview.gif")
+        (directory / child).mkdir(exist_ok=True)
+    name = NAMES[pose - 7]
+    frames = list(read_frames(sys.stdin.buffer, 512))
+    frames[0].save(directory / "stills" / f"{name}.png")
+    encode(frames, directory / "512" / f"{name}.gif")
+    small = [f.resize((128, 128), Image.Resampling.LANCZOS) for f in frames]
+    encode(small, directory / "128" / f"{name}.gif")
 
 
 if __name__ == "__main__":
-    export(sys.argv[1], Path(sys.argv[2]))
+    export(int(sys.argv[1]), Path(sys.argv[2]))
