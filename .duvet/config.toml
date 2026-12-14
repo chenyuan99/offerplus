@@ -338,6 +338,18 @@ pattern = "frontend/scripts/registration.test.mjs"
 type = "test"
 
 [[specification]]
+source = "openspec/changes/add-owlffer-artwork/specs/mascot-exports/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "artwork/owlffer/renderer.cpp"
+
+[[source]]
+pattern = "artwork/owlffer/verify.py"
+type = "test"
+comment-style = { meta = "#=", content = "##" }
+
+[[specification]]
 source = "openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md"
 format = "markdown"
 

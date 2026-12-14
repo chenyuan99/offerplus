@@ -1,0 +1,38 @@
+name: Owlffer artwork
+
+on:
+  pull_request:
+    paths:
+      - 'artwork/owlffer/**'
+      - '.github/workflows/owlffer-artwork.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install drawing dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends g++ libcairo2-dev pkg-config python3-pil fonts-dejavu-core
+      - name: Render and check the motion pack
+        run: |
+          export PATH="/usr/bin:$PATH"
+          bash artwork/owlffer/render.sh "$RUNNER_TEMP/owlffer"
+          python3 artwork/owlffer/verify.py "$RUNNER_TEMP/owlffer"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Owlffer-H7-H11
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/owlffer/128/*.gif
+            ${{ runner.temp }}/owlffer/512/*.gif
+            ${{ runner.temp }}/owlffer/stills/*.png
+            ${{ runner.temp }}/owlffer/Owlffer-preview.gif
