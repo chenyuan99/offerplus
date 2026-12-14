@@ -7,6 +7,7 @@ Search, sign-in and saved-job screens need distinct feedback for a successful em
 - Add local Owl’ffer illustrations to authentication and search.
 - Show a single cooldown cue that prioritizes ongoing restrictions.
 - Pair an empty Chrome saved list with the existing next step.
+- Acknowledge a newly confirmed extension connection with the wink pose.
 
 ## Capabilities
 

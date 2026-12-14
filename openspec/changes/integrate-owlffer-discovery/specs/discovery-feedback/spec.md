@@ -60,3 +60,13 @@ Saved jobs SHALL show the calm pose only for a successfully loaded empty list.
 
 - **WHEN** a later refresh fails
 - **THEN** the old empty prompt is hidden and the failure is shown
+
+### Requirement: Connection feedback
+
+The Chrome popup SHALL wink only after an explicit connection succeeds and a fresh capture confirms the session.
+
+#### Scenario: Authorize the extension
+
+- **WHEN** the popup initiates a connection and the next capture reports a connected session
+- **THEN** the popup displays one wink with a text confirmation
+- **AND** opening a previously connected session or denying consent does not play a wink

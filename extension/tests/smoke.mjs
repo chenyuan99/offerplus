@@ -79,16 +79,25 @@ try {
 
 //= openspec/changes/integrate-owlffer-companions/specs/companion-feedback/spec.md#requirement-popup-acknowledgement
 //# The Chrome popup SHALL show the saved expression only after a confirmed save of the current listing and retain its text confirmation.
+//= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-connection-feedback
+//# The Chrome popup SHALL wink only after an explicit connection succeeds and a fresh capture confirms the session.
 async function verifySaveFeedback(popup) {
   // Supply synthetic replies in the popup only. No account, storage or server is involved.
   await popup.addInitScript(() => {
     let attempts = 0
+    let connected = false
+    let connections = 0
     const listing = {
       title: 'Engineer', company: 'Example', link: 'https://example.test/jobs/1',
       platform: 'Other', externalId: '1', sponsorship: 'unknown',
     }
     chrome.runtime.sendMessage = async ({ type }) => {
-      if (type === 'capture') return { value: { connected: true, key: 'fixture', listing } }
+      if (type === 'capture') return { value: { connected, key: 'fixture', listing } }
+      if (type === 'connect') {
+        if (++connections === 1) return { error: 'Connection denied.' }
+        connected = true
+        return { value: true }
+      }
       if (type === 'check') {
         const history = { saved_id: 'previous' }
         return { value: { history, cooldown: { state: 'untracked' }, filings: { state: 'none' } } }
@@ -99,6 +108,13 @@ async function verifySaveFeedback(popup) {
   })
   await popup.reload()
   const calm = popup.locator('svg[data-owlffer="calm"]:not(.owl-motion)')
+  const connect = popup.getByRole('button', { name: 'Connect OfferPlus' })
+  await connect.click()
+  await popup.getByText('Connection denied.').waitFor()
+  assert.equal(await calm.count(), 1)
+  await connect.click()
+  await popup.getByText('OfferPlus connected.').waitFor()
+  assert.equal(await popup.locator('svg[data-owlffer="wink"].owl-motion').count(), 1)
   const save = popup.getByRole('button', { name: 'Save job' })
   const saved = popup.getByText('Saved ✓')
   await popup.getByRole('button', { name: 'Check job' }).click()
