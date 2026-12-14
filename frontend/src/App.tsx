@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { ConnectExtension, SavedJobs } from './pages/Extension';
@@ -31,6 +31,8 @@ import { SpeedInsights } from '@vercel/speed-insights/react';
 import { supabase, type User as SupabaseUser } from './lib/supabase';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import { OwlfferLoader } from './components/OwlfferLoader';
+
+const Referrals = lazy(() => import('./pages/Referrals'));
 
 // Public Route wrapper component - redirects to dashboard if logged in
 const PublicRoute = ({ children }: { children: React.ReactNode }) => {
@@ -122,6 +124,13 @@ function AppContent() {
             <Route path="/hardware" element={<Hardware />} />
 
             <Route path="/extension/connect" element={<ConnectExtension />} />
+            <Route path="/referrals" element={
+              <ProtectedRoute>
+                <Suspense fallback={<OwlfferLoader mood="waiting" message="Loading referrals…" />}>
+                  <Referrals />
+                </Suspense>
+              </ProtectedRoute>
+            } />
             <Route path="/saved-jobs" element={<ProtectedRoute><SavedJobs /></ProtectedRoute>} />
             {/* Protected routes */}
             <Route

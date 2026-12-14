@@ -457,7 +457,7 @@ type = "test"
 comment-style = { meta = "#=", content = "##" }
 
 [[source]]
-pattern = "supabase/tests/referrals/schema.sql"
+pattern = "supabase/migrations/20261214010000_referral_manager.sql"
 comment-style = { meta = "--=", content = "--#" }
 
 [[source]]
@@ -516,3 +516,32 @@ type = "test"
 [[specification]]
 source = "openspec/changes/animate-application-loading/specs/tracker-loading/spec.md"
 format = "markdown"
+
+[[specification]]
+source = "openspec/changes/add-referral-manager/specs/referral-manager/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/pages/Referrals.tsx"
+
+[[source]]
+pattern = "frontend/src/referrals/RequestTracker.tsx"
+
+[[source]]
+pattern = "frontend/src/referrals/ReferralImport.tsx"
+
+[[source]]
+pattern = "frontend/src/test/ReferralEntryPoints.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "frontend/src/test/ReferralImport.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "frontend/src/test/RequestTracker.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "frontend/src/test/Referrals.test.tsx"
+type = "test"

@@ -4,16 +4,19 @@ import { useParams, Link } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { CompanyLogo } from '../components/CompanyLogo';
+import { website } from '../utils/applicationTracker';
 import { getCompanyDomain } from '../utils/companyLogo';
 
 interface ApplicationRecord {
-  id: string;
+  id: number;
   company_name: string;
   job_title: string;
   status: string;
-  application_link?: string;
+  job_link?: string;
 }
 
+//= openspec/changes/add-referral-manager/specs/referral-manager/spec.md#requirement-entry-points
+//# Company and application actions SHALL open the referral manager with employer context.
 export function CompanyDetail() {
   const { companyName } = useParams<{ companyName: string }>();
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
@@ -30,8 +33,8 @@ export function CompanyDetail() {
 
         const { data, error: fetchError } = await supabase
           .from('applications')
-          .select('id, company_name, job_title, status, application_link')
-          .eq('company_name', decodeURIComponent(companyName));
+          .select('id, company_name, job_title, status, job_link')
+          .eq('company_name', companyName);
 
         if (fetchError) throw fetchError;
 
@@ -94,18 +97,20 @@ export function CompanyDetail() {
             </div>
           </div>
 
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             <Link
               to="/add-application"
               className="inline-flex items-center px-4 py-2 bg-[#861F41] text-white rounded-md hover:bg-[#621531] transition-colors font-medium"
             >
               Add New Application
             </Link>
-            <button
+            <Link
+              to="/referrals"
+              state={{ employer: companyName }}
               className="inline-flex items-center px-4 py-2 border border-gray-300 bg-white text-gray-700 rounded-md hover:bg-gray-50 transition-colors font-medium"
             >
               Request Referral
-            </button>
+            </Link>
           </div>
         </div>
 
@@ -147,9 +152,9 @@ export function CompanyDetail() {
                     {application.job_title}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    {application.application_link && (
+                    {website(application.job_link) && (
                       <a
-                        href={application.application_link}
+                        href={application.job_link}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-[#861F41] hover:text-[#621531] transition-colors font-medium"
@@ -160,21 +165,18 @@ export function CompanyDetail() {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm space-x-2">
                     <Link
-                      to={`/application/${application.id}/edit`}
+                      to={`/edit/${application.id}`}
                       className="text-[#861F41] hover:text-[#621531] transition-colors font-medium"
                     >
                       Edit
                     </Link>
-                    <button
-                      onClick={() => {
-                        if (window.confirm('Are you sure you want to delete this application?')) {
-                          jobsDb.delete(application.id);
-                        }
-                      }}
-                      className="text-red-600 hover:text-red-700 transition-colors font-medium"
+                    <Link
+                      to="/referrals"
+                      state={{ employer: companyName, applicationId: application.id }}
+                      className="text-[#861F41] hover:underline"
                     >
-                      Delete
-                    </button>
+                      Referral
+                    </Link>
                   </td>
                 </tr>
               ))}

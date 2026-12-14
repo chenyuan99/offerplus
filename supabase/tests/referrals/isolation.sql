@@ -74,12 +74,24 @@ BEGIN
     END;
     UPDATE referral_contacts SET notes = 'changed' WHERE id = target;
     IF FOUND THEN RAISE EXCEPTION 'P4 unauthorized update'; END IF;
-    UPDATE referral_requests SET stage = 'sent' WHERE user_id = a;
+    UPDATE referral_requests SET stage = 'requested' WHERE user_id = a;
     IF FOUND THEN RAISE EXCEPTION 'P4 unauthorized request change'; END IF;
     DELETE FROM referral_requests WHERE user_id = a;
     IF FOUND THEN RAISE EXCEPTION 'P4 unauthorized request deletion'; END IF;
     DELETE FROM referral_contacts WHERE id = target;
     IF FOUND THEN RAISE EXCEPTION 'P4 unauthorized contact deletion'; END IF;
+END $$;
+
+-- The service role used by server integrations must have no access, even
+-- though it bypasses RLS and has broad default grants on unrelated tables.
+SET LOCAL ROLE service_role;
+DO $$
+BEGIN
+    IF has_any_column_privilege(current_user, 'referral_contacts', 'SELECT,INSERT,UPDATE')
+       OR has_any_column_privilege(current_user, 'referral_requests', 'SELECT,INSERT,UPDATE')
+       OR has_table_privilege(current_user, 'referral_contacts', 'DELETE')
+       OR has_table_privilege(current_user, 'referral_requests', 'DELETE')
+    THEN RAISE EXCEPTION 'P6 server integration grant'; END IF;
 END $$;
 
 SET LOCAL ROLE anon;
@@ -124,5 +136,43 @@ DO $$
 BEGIN
     IF (SELECT count(*) FROM referral_contacts) <> 1 OR (SELECT count(*) FROM referral_requests) <> 1
     THEN RAISE EXCEPTION 'P5 unrelated rows changed'; END IF;
+END $$;
+
+-- Exercise the client write paths including PostgREST's returned rows.
+DO $$
+DECLARE
+    person referral_contacts%ROWTYPE;
+    request referral_requests%ROWTYPE;
+    next_stage text;
+BEGIN
+    INSERT INTO referral_contacts(user_id, employer, channel, contact_value)
+    VALUES (auth.uid(), 'Example Company', 'wechat', gen_random_uuid()::text)
+    RETURNING * INTO STRICT person;
+    INSERT INTO referral_requests(user_id, contact_id, follow_up_on)
+    VALUES (auth.uid(), person.id, current_date + 1)
+    RETURNING * INTO STRICT request;
+    IF request.stage <> 'draft' OR request.application_id IS NOT NULL
+       OR request.follow_up_on IS DISTINCT FROM current_date + 1
+    THEN RAISE EXCEPTION 'Draft or reminder not saved'; END IF;
+
+    BEGIN
+        UPDATE referral_requests SET stage = 'unknown' WHERE id = request.id;
+        RAISE EXCEPTION 'Unexpected referral stage accepted';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    FOREACH next_stage IN ARRAY ARRAY['requested','referred','applied','interview'] LOOP
+        UPDATE referral_requests SET stage = next_stage, application_id = 2, follow_up_on = NULL
+        WHERE id = request.id RETURNING * INTO STRICT request;
+        IF request.stage <> next_stage OR request.application_id IS DISTINCT FROM 2
+           OR request.follow_up_on IS NOT NULL OR request.updated_at <= request.created_at
+        THEN RAISE EXCEPTION 'Request update failed'; END IF;
+    END LOOP;
+
+    DELETE FROM applications WHERE id = 2;
+    IF NOT FOUND OR (SELECT count(*) FROM referral_requests WHERE application_id IS NULL) <> 2
+    THEN RAISE EXCEPTION 'Application removal did not preserve requests'; END IF;
+    DELETE FROM referral_requests WHERE id = request.id;
+    IF NOT FOUND OR (SELECT count(*) FROM referral_contacts) <> 2
+    THEN RAISE EXCEPTION 'Request removal affected contacts'; END IF;
 END $$;
 ROLLBACK;

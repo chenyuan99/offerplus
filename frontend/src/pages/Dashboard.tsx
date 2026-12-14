@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
 import type { Application, ApplicationStatus } from '../types/supabase';
 import { supabase } from '../lib/supabase';
@@ -303,6 +303,8 @@ interface RowProps {
 
 //= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-employer-logos
 //# The dashboard SHALL use the employer website or name for the logo and show employer initials if the image is unavailable.
+//= openspec/changes/add-referral-manager/specs/referral-manager/spec.md#requirement-entry-points
+//# Company and application actions SHALL open the referral manager with employer context.
 function ApplicationRow({ app, tone, edit }: Readonly<RowProps>) {
   const company = website(app.company_link);
   const job = website(app.job_link);
@@ -321,10 +323,19 @@ function ApplicationRow({ app, tone, edit }: Readonly<RowProps>) {
           </p>
         </div>
       </div>
-      <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{stages[app.status] ?? 'Unknown'}</span>
-      <p className="text-sm text-gray-600"><span className="sr-only">Applied </span>{displayDate(app.date_applied)}</p>
-      <button type="button" onClick={edit} aria-label={`Edit ${app.job_title} at ${name}`}
-        className="col-start-2 row-start-1 min-h-11 px-2 font-medium text-[#861F41] hover:underline md:col-auto md:row-auto">Edit</button>
+      <div className="flex flex-wrap items-center gap-2 md:contents">
+        <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{stages[app.status] ?? 'Unknown'}</span>
+        <p className="text-sm text-gray-600"><span className="sr-only">Applied </span>{displayDate(app.date_applied)}</p>
+      </div>
+      <div className="col-start-2 row-start-1 row-span-2 flex flex-col items-end font-medium text-[#861F41] md:col-auto md:row-auto md:flex-row md:items-center">
+        <button type="button" onClick={edit} aria-label={`Edit ${app.job_title} at ${name}`}
+          className="min-h-11 px-2 hover:underline">Edit</button>
+        <Link to="/referrals" state={{ employer, applicationId: app.id }}
+          aria-label={`Referral for ${app.job_title} at ${name}`}
+          className="inline-flex min-h-11 items-center px-2 hover:underline">
+          Referral
+        </Link>
+      </div>
     </li>
   );
 }

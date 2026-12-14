@@ -16,11 +16,11 @@ A public PR already exposes its commits. Git hooks can be bypassed and CI runs a
 
 ## Synthetic verification
 
-Use disposable repositories and a disposable empty PostgreSQL database. The database harness creates test roles, applies the candidate schema twice, exercises ownership under unprivileged roles and rolls back.
+Use disposable repositories and a disposable empty PostgreSQL 15+ database. The database harness creates test roles, applies the referral migration twice, exercises ownership under unprivileged roles and rolls back.
 
 ```sh
 python3 -B -m unittest discover -s scripts/privacy -v
-(cd supabase/tests/referrals && cat setup.sql schema.sql schema.sql isolation.sql | psql -X -v ON_ERROR_STOP=1 -d referral_test)
+(cd supabase/tests/referrals && psql -X -v ON_ERROR_STOP=1 -d referral_test -f setup.sql -f schema.sql -f schema.sql -f isolation.sql)
 (cd frontend && npm test -- --run && node --test scripts/referral-privacy.test.mjs)
 (cd mcp && npm test)
 (cd extension && npm test)
@@ -29,4 +29,4 @@ openspec validate enforce-referral-privacy --strict
 duvet report --ci --require-citations --require-tests
 ```
 
-Install project dependencies and Playwright Chromium first. The browser test bundles the isolated importer. The SQL contract is outside deployable migrations. Before rollout, repeat these checks against the wired UI, real authentication events, deployed policies and private diagnostics using synthetic accounts. Do not treat an untested surface as cleared.
+Install project dependencies and Playwright Chromium first. The browser test bundles the isolated importer. The SQL harness includes the same migration that creates the production tables. Before rollout, repeat these checks against the wired UI, real authentication events, deployed policies and private diagnostics using synthetic accounts. Do not treat an untested surface as cleared.

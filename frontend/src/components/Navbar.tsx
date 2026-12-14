@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, FileText, BarChart2, LogOut, User as UserIcon, ChevronDown, Briefcase } from 'lucide-react';
 import { supabase, type User as SupabaseUser } from '../lib/supabase';
 import { ThemeSelector } from './ThemeSelector';
@@ -100,7 +100,7 @@ export function Navbar({
                     }`}
                   >
                     <span className="flex items-center">
-                      <BarChart2 className="h-4 w-4 mr-2" />
+                      <BarChart2 className="hidden xl:block h-4 w-4 mr-2" />
                       Dashboard
                     </span>
                   </Link>
@@ -113,10 +113,16 @@ export function Navbar({
                     }`}
                   >
                     <span className="flex items-center">
-                      <FileText className="h-4 w-4 mr-2" />
+                      <FileText className="hidden xl:block h-4 w-4 mr-2" />
                       Add Application
                     </span>
                   </Link>
+                  <NavLink
+                    to="/referrals"
+                    className="rounded-md px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 aria-[current=page]:bg-gray-100 aria-[current=page]:text-gray-900"
+                  >
+                    Referrals
+                  </NavLink>
                   <Link
                     to="/jobgpt"
                     className={`px-3 py-2 rounded-md text-sm font-medium ${
@@ -147,7 +153,7 @@ export function Navbar({
                     }`}
                   >
                     <span className="flex items-center">
-                      <Briefcase className="h-4 w-4 mr-2" />
+                      <Briefcase className="hidden xl:block h-4 w-4 mr-2" />
                       Job Postings
                     </span>
                   </Link>
@@ -166,7 +172,7 @@ export function Navbar({
                           <UserIcon className="h-5 w-5 text-gray-500" />
                         )}
                       </div>
-                      <span className="hidden xl:block">{user.email}</span>
+                      <span className="hidden xl:block max-w-44 truncate">{user.email}</span>
                       <ChevronDown className="h-4 w-4" />
                     </button>
 
@@ -278,6 +284,13 @@ export function Navbar({
                     Add Application
                   </span>
                 </Link>
+                <NavLink
+                  to="/referrals"
+                  className="block px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-100 aria-[current=page]:bg-gray-100 aria-[current=page]:text-gray-900"
+                  onClick={() => setIsMenuOpen(false)}
+                >
+                  Referrals
+                </NavLink>
                 <Link
                   to="/jobgpt"
                   className={`block px-3 py-2 text-base font-medium ${
