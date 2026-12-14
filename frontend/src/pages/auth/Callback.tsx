@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { authService } from '../../services/authService';
+import { OwlfferLoader } from '../../components/OwlfferLoader';
 
 const AuthCallback = () => {
   const navigate = useNavigate();
@@ -55,14 +56,15 @@ const AuthCallback = () => {
     void handleAuth();
   }, [navigate]);
 
+  //= openspec/changes/animate-account-loading/specs/account-loading/spec.md#requirement-sign-in-status
+  //# Protected route checks and sign-in callbacks SHALL show a waiting loader with step-specific text until completion.
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Signing you in...</p>
-        </div>
-      </div>
+      <OwlfferLoader
+        mood="waiting"
+        message="Signing you in…"
+        className="min-h-[60vh] bg-gray-50"
+      />
     );
   }
 

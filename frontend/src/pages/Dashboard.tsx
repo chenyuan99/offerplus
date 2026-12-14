@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
 import type { Application, ApplicationStatus } from '../types/supabase';
 import { supabase } from '../lib/supabase';
+import { OwlfferLoader } from '../components/OwlfferLoader';
 import { Owlffer } from '../components/Owlffer';
 import { ApplicationNotice } from '../components/ApplicationNotice';
 import { CooldownTracker } from '../components/CooldownTracker';
@@ -100,10 +101,7 @@ export function Dashboard() {
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <output className="flex flex-col items-center gap-4 text-gray-600">
-          <Owlffer mood="waiting" size={80} />
-          Loading applications…
-        </output>
+        <OwlfferLoader mood="waiting" size="large" message="Loading applications…" className="text-gray-600" />
       </div>
     );
   }

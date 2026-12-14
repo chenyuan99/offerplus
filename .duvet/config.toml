@@ -228,6 +228,26 @@ pattern = "frontend/src/test/OwlfferDiscovery.test.tsx"
 type = "test"
 
 [[specification]]
+source = "openspec/changes/animate-account-loading/specs/account-loading/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/App.tsx"
+
+[[source]]
+pattern = "frontend/src/components/auth/ProtectedRoute.tsx"
+
+[[source]]
+pattern = "frontend/src/pages/auth/Callback.tsx"
+
+[[source]]
+pattern = "frontend/src/pages/Profile.tsx"
+
+[[source]]
+pattern = "frontend/src/test/AccountLoading.test.tsx"
+type = "test"
+
+[[specification]]
 source = "openspec/changes/improve-mobile-h1b/specs/improve-mobile-h1b/spec.md"
 format = "markdown"
 
@@ -269,6 +289,23 @@ type = "test"
 [[specification]]
 source = "openspec/changes/integrate-owlffer-milestones/specs/transition-feedback/spec.md"
 format = "markdown"
+
+[[specification]]
+source = "openspec/changes/animate-search-loading/specs/search-loading/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/pages/CompanyDetail.tsx"
+
+[[source]]
+pattern = "frontend/src/pages/Internship.tsx"
+
+[[source]]
+pattern = "frontend/src/hooks/useH1BNativeFilters.ts"
+
+[[source]]
+pattern = "frontend/src/test/SearchLoading.test.tsx"
+type = "test"
 
 [[specification]]
 source = "openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md"
@@ -430,6 +467,17 @@ type = "test"
 [[specification]]
 source = "openspec/changes/expand-owlffer-motion/specs/extended-motion/spec.md"
 format = "markdown"
+
+[[specification]]
+source = "openspec/changes/add-owlffer-loader/specs/loader-feedback/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/components/OwlfferLoader.tsx"
+
+[[source]]
+pattern = "frontend/src/test/OwlfferLoader.test.tsx"
+type = "test"
 
 [[specification]]
 source = "openspec/changes/introduce-owlffer-motion/specs/mascot-motion/spec.md"

@@ -1,3 +1,4 @@
+import { OwlfferLoader } from '../components/OwlfferLoader';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
@@ -85,10 +86,12 @@ export const Internship: React.FC = () => {
     );
   };
 
+  //= openspec/changes/animate-search-loading/specs/search-loading/spec.md#requirement-pending-searches
+  //# Job postings, companies, company details, internships and H-1B filings SHALL label pending requests immediately and delay the searching pose for at least 250 milliseconds.
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+        <OwlfferLoader mood="searching" message="Loading internships…" size="large" />
       </div>
     );
   }

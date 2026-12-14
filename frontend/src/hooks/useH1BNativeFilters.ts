@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useEffectEvent, useCallback, useMemo, useRef } from 'react';
 import { H1BFilters, H1BRecord, PaginatedData, SortConfig } from '../types/h1b';
 import { H1BNativeFilterService, H1BFilterOptions } from '../services/h1bNativeFilterService';
 
@@ -21,6 +21,7 @@ interface UseH1BNativeFiltersReturn {
 
   // State
   loading: boolean;
+  debouncing: boolean;
   error: string | null;
   filters: H1BFilters;
 
@@ -66,7 +67,9 @@ export function useH1BNativeFilters(options: UseH1BNativeFiltersOptions = {}): U
     statuses: [] as string[],
     jobTitles: [] as string[]
   });
-  const [loading, setLoading] = useState(autoFetch);
+  //= openspec/changes/animate-search-loading/specs/search-loading/spec.md#requirement-pending-searches
+  //# Job postings, companies, company details, internships and H-1B filings SHALL label pending requests immediately and delay the searching pose for at least 250 milliseconds.
+  const [phase, setPhase] = useState<'idle' | 'debouncing' | 'fetching'>(autoFetch ? 'fetching' : 'idle');
   const [error, setError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(initialPageSize);
@@ -97,7 +100,7 @@ export function useH1BNativeFilters(options: UseH1BNativeFiltersOptions = {}): U
     clearTimeout(timer.current);
     const id = ++request.current;
     try {
-      setLoading(true);
+      setPhase('fetching');
       setError(null);
 
       // Validate filters
@@ -120,7 +123,7 @@ export function useH1BNativeFilters(options: UseH1BNativeFiltersOptions = {}): U
       setPaginatedData(null);
       setError(err instanceof Error ? err.message : 'Could not load filings');
     } finally {
-      if (id === request.current) setLoading(false);
+      if (id === request.current) setPhase('idle');
     }
   }, [filters, currentPage, pageSize, sortConfig]);
 
@@ -133,7 +136,7 @@ export function useH1BNativeFilters(options: UseH1BNativeFiltersOptions = {}): U
   ) => {
     clearTimeout(timer.current);
     request.current++;
-    setLoading(true);
+    setPhase('debouncing');
     setError(null);
     timer.current = setTimeout(() => { void fetchData(filtersToUse, page, size, sort); }, debounceMs);
   }, [debounceMs, fetchData, pageSize, sortConfig]);
@@ -233,17 +236,22 @@ export function useH1BNativeFilters(options: UseH1BNativeFiltersOptions = {}): U
   const totalPages = useMemo(() => paginatedData?.totalPages || 0, [paginatedData]);
   const totalRecords = useMemo(() => paginatedData?.totalRecords || 0, [paginatedData]);
 
-  // Initial data load
-  useEffect(() => {
+  // Filter changes already schedule a fetch. Only initialize on mount.
+  const initialize = useEffectEvent(() => {
     if (autoFetch) {
-      fetchData();
-      loadUniqueValues();
+      void fetchData();
+      void loadUniqueValues();
     }
-  }, []); // Only run on mount
-
-  useEffect(() => () => {
-    clearTimeout(timer.current);
-    request.current++;
+  });
+  useEffect(() => {
+    const initialRequest = request.current;
+    queueMicrotask(() => {
+      if (request.current === initialRequest) initialize();
+    });
+    return () => {
+      clearTimeout(timer.current);
+      request.current += 1;
+    };
   }, []);
 
   return {
@@ -253,7 +261,8 @@ export function useH1BNativeFilters(options: UseH1BNativeFiltersOptions = {}): U
     uniqueValues,
 
     // State
-    loading,
+    loading: phase !== 'idle',
+    debouncing: phase === 'debouncing',
     error,
     filters,
 

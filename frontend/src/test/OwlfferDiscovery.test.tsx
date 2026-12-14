@@ -28,7 +28,7 @@ afterEach(() => {
 const pose = (mood: string) => document.querySelector(`[data-owlffer="${mood}"]`);
 
 //= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-search-results
-//# Company, job and H-1B searches SHALL pair empty results with a searching pose and suppress it on loading or failure.
+//# Company, job and H-1B searches SHALL pair empty results with a searching pose and withhold the empty message on loading or failure.
 describe('search feedback', () => {
   const pages = [
     { Page: Companies, placeholder: 'Search companies...', failure: /Failed to load companies/ },
@@ -58,7 +58,7 @@ describe('search feedback', () => {
     expect(screen.queryByText(/^No (companies|job postings)/)).toBeNull();
   });
 
-  it('shows the search illustration only after an empty filing request finishes', () => {
+  it('keeps the empty message hidden until the filing request finishes', () => {
     const props = {
       data: { data: [], totalRecords: 0, currentPage: 1, totalPages: 0, pageSize: 50,
         hasNextPage: false, hasPreviousPage: false },
@@ -66,6 +66,7 @@ describe('search feedback', () => {
       onSort: vi.fn(), onPageChange: vi.fn(), onPageSizeChange: vi.fn(),
     };
     const { rerender } = render(<H1BTable {...props} loading />);
+    expect(screen.queryByText('No applications found')).toBeNull();
     expect(pose('searching')).toBeNull();
     rerender(<H1BTable {...props} />);
     expect(pose('searching')).toBeInTheDocument();

@@ -1,3 +1,5 @@
+import { useContext, useState } from 'react';
+import { LoadingMotion } from '../contexts/loadingMotion';
 import './Owlffer.css';
 
 const mint = '#a9d6c5';
@@ -183,15 +185,20 @@ function Character({ mood }: Readonly<{ mood: OwlfferMood }>) {
 //# Owl’ffer SHALL play at most one 3.2 second pass per appearance and remain still when motion is reduced or disabled.
 //= openspec/changes/expand-owlffer-motion/specs/extended-motion/spec.md#requirement-additional-expressions
 //# React and SwiftUI SHALL render searching, waiting, mail, encouragement and accepted as local decorative poses with finite playback and a reduced-motion still.
-export function Owlffer({ mood, size, playOnce = true }: Readonly<{
+export function Owlffer({ mood, size, playOnce }: Readonly<{
   mood: OwlfferMood;
   size: number;
   playOnce?: boolean;
 }>) {
+  const motion = useContext(LoadingMotion);
+  // Snapshot the handoff on mount so a later render cannot restart a still pose.
+  const [allowEntrance] = useState(() => motion?.canPlay() ?? true);
+  const passive = mood === 'hello' || mood === 'calm' || mood === 'searching';
+  const animate = playOnce ?? (!passive || allowEntrance);
   return (
     <svg key={mood} data-owlffer={mood} aria-hidden="true" focusable="false"
       viewBox="0 0 1000 1000" width={size} height={size} fill="#861f41"
-      className={playOnce ? 'owl-motion' : undefined}
+      className={animate ? 'owl-motion' : undefined}
       style={{ borderRadius: '23%', display: 'block', flexShrink: 0, overflow: 'hidden' }}>
       <rect width="1000" height="1000" fill={poses[mood].background} />
       {(mood === 'discovery' || mood === 'celebration') && <Spark x={90} y={130} />}
