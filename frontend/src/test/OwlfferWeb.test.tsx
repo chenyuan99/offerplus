@@ -100,6 +100,8 @@ async function editApplication(status: string) {
 
 //= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-save-feedback
 //# The tracker SHALL acknowledge a successful new application with a wink and show a dismissible celebration only on a confirmed edit into offer status.
+//= openspec/changes/integrate-owlffer-milestones/specs/transition-feedback/spec.md#requirement-web-transitions
+//# The web tracker SHALL show discovery, acceptance or encouragement once for a confirmed status change to interview, accepted or rejected respectively.
 describe('Application feedback', () => {
   it('briefly acknowledges a successful creation', async () => {
     vi.useFakeTimers();
@@ -139,7 +141,26 @@ describe('Application feedback', () => {
     expect(owl('celebration')).toBeNull();
   });
 
-  it.each([['offer', 'offer'], ['applied', 'rejected']])('stays quiet on %s to %s', async (previous, status) => {
+  it.each([
+    ['applied', 'interview', 'discovery', 'Interview added.'],
+    ['offer', 'accepted', 'accepted', 'Offer accepted. Congratulations!'],
+    ['interview', 'rejected', 'encouragement', 'Marked as rejected. On to the next opportunity.'],
+  ])('acknowledges %s to %s once without the offer celebration', async (previous, status, mood, message) => {
+    db.read.mockResolvedValue({ data: { ...row, status: previous } });
+    db.write.mockResolvedValue({ data: { status } });
+    await editApplication(status);
+    expect(await screen.findByRole('status')).toHaveTextContent(message);
+    expect(owl(mood)).toBeInTheDocument();
+    expect(owl('celebration')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss confirmation' }));
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(owl(mood)).toBeNull();
+  });
+
+  it.each([
+    ['offer', 'offer'], ['rejected', 'rejected'], ['accepted', 'accepted'],
+    ['interview', 'interview'], ['applied', 'oa'],
+  ])('stays quiet on %s to %s', async (previous, status) => {
     db.read.mockResolvedValue({ data: { ...row, status: previous } });
     db.write.mockResolvedValue({ data: { status } });
     await editApplication(status);
@@ -159,9 +180,16 @@ describe('Application feedback', () => {
     expect(owl('celebration')).toBeNull();
   });
 
-  it('ignores an offer notice restored from browser history', async () => {
-    openTracker('/dashboard', { notice: 'offer' });
+  it.each(['interview', 'accepted', 'rejected'])('requires confirmation of %s', async status => {
+    db.write.mockResolvedValue({ data: null });
+    await editApplication(status);
+    expect(await screen.findByText(/The application changed/)).toBeVisible();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it.each(['offer', 'interview', 'accepted', 'rejected'])('ignores %s restored from history', async notice => {
+    openTracker('/dashboard', { notice });
     await screen.findByText('Applications');
-    expect(owl('celebration')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });

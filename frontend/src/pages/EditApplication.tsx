@@ -7,6 +7,8 @@ import { stages, today, website } from '../utils/applicationTracker';
 
 //= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-save-feedback
 //# The tracker SHALL acknowledge a successful new application with a wink and show a dismissible celebration only on a confirmed edit into offer status.
+//= openspec/changes/integrate-owlffer-milestones/specs/transition-feedback/spec.md#requirement-web-transitions
+//# The web tracker SHALL show discovery, acceptance or encouragement once for a confirmed status change to interview, accepted or rejected respectively.
 export function EditApplication() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -92,8 +94,8 @@ export function EditApplication() {
         return;
       }
 
-      const newOffer = originalStatus !== 'offer' && data.status === 'offer';
-      navigate('/dashboard', { state: { notice: newOffer ? 'offer' : null } });
+      const notice = originalStatus === data.status ? null : data.status;
+      navigate('/dashboard', { state: { notice } });
     } catch (err) {
       console.error('Error updating application:', err);
       setError('Failed to update application');

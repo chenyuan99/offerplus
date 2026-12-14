@@ -3,7 +3,7 @@ import Combine
 import WidgetKit
 
 struct TrackerNotice: Identifiable, Equatable {
-    enum Kind { case saved, interview, offer }
+    enum Kind { case saved, interview, offer, accepted }
     let id = UUID()
     let kind: Kind
 
@@ -20,7 +20,8 @@ class DashboardViewModel: ObservableObject {
     @Published var searchText = ""
     @Published var statusFilter: ApplicationStatus?
 
-    @Published var lastRejection: Application?
+    @Published private(set) var lastRejection: Application?
+    @Published private(set) var showEncouragement = false
     @Published private(set) var saving = false
     @Published private(set) var loaded = false
 
@@ -36,12 +37,18 @@ class DashboardViewModel: ObservableObject {
 
     func dismissNotice() {
         notice = nil
+        showEncouragement = false
+    }
+
+    func dismissRejection() {
+        lastRejection = nil
+        showEncouragement = false
     }
 
     //= openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md#requirement-confirmed-progress
     //# The iOS tracker SHALL acknowledge a confirmed creation with a wink unless rejected or unknown, and show discovery or celebration once on a confirmed edit into interview or offer.
     func didAdd(_ application: Application) {
-        notice = nil
+        dismissNotice()
         guard !applications.contains(where: { $0.id == application.id }) else { return }
         if application.status != .rejected && application.status != .unknown {
             notice = TrackerNotice(kind: .saved)
@@ -80,7 +87,7 @@ class DashboardViewModel: ObservableObject {
 
     func load() async {
         guard !saving && !isLoading else { return }
-        notice = nil
+        dismissNotice()
         isLoading = true
         error = nil
         do {
@@ -116,7 +123,7 @@ class DashboardViewModel: ObservableObject {
 
     func deleteConfirmed(_ application: Application) async {
         guard !saving && !isLoading else { return }
-        notice = nil
+        dismissNotice()
         saving = true
         defer { saving = false }
         do {
@@ -129,14 +136,17 @@ class DashboardViewModel: ObservableObject {
         }
     }
 
+    //= openspec/changes/integrate-owlffer-milestones/specs/transition-feedback/spec.md#requirement-ios-transitions
+    //# The iOS tracker SHALL show acceptance once on a confirmed edit to accepted, keep encouragement inside the rejection undo bar and reserve success haptics for offers.
     func didSaveEdit(_ updated: Application) {
-        notice = nil
+        dismissNotice()
         guard let previous = applications.first(where: { $0.id == updated.id }) else { return }
         applyEdit(updated)
         guard previous.status != .unknown, previous.status != updated.status else { return }
         switch updated.status {
         case .interview: notice = TrackerNotice(kind: .interview)
         case .offer: notice = TrackerNotice(kind: .offer)
+        case .accepted: notice = TrackerNotice(kind: .accepted)
         default: break
         }
     }
@@ -148,6 +158,7 @@ class DashboardViewModel: ObservableObject {
         if previous.status != updated.status {
             if updated.status == .rejected && previous.status != .unknown {
                 lastRejection = previous
+                showEncouragement = true
             } else if lastRejection?.id == updated.id {
                 lastRejection = nil
             }
@@ -170,7 +181,7 @@ class DashboardViewModel: ObservableObject {
 
     private func change(_ application: Application, to status: ApplicationStatus) async {
         guard !saving && !isLoading else { return }
-        notice = nil
+        dismissNotice()
         saving = true
         defer { saving = false }
         do {

@@ -267,6 +267,10 @@ pattern = "supabase/functions/jobgpt-prompt/handler.test.ts"
 type = "test"
 
 [[specification]]
+source = "openspec/changes/integrate-owlffer-milestones/specs/transition-feedback/spec.md"
+format = "markdown"
+
+[[specification]]
 source = "openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md"
 format = "markdown"
 
