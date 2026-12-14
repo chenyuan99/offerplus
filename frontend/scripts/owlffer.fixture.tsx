@@ -1,4 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { Owlffer } from '../src/components/Owlffer';
 
-createRoot(document.body).render(<Owlffer mood="celebration" size={72} />);
+const moods = ['celebration', 'searching', 'waiting', 'mail', 'encouragement', 'accepted'] as const;
+
+createRoot(document.body).render(moods.map(mood => <Owlffer key={mood} mood={mood} size={72} />));

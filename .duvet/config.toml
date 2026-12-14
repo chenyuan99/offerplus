@@ -371,6 +371,10 @@ pattern = "frontend/scripts/referral-privacy.test.mjs"
 type = "test"
 
 [[specification]]
+source = "openspec/changes/expand-owlffer-motion/specs/extended-motion/spec.md"
+format = "markdown"
+
+[[specification]]
 source = "openspec/changes/introduce-owlffer-motion/specs/mascot-motion/spec.md"
 format = "markdown"
 

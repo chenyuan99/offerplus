@@ -2,6 +2,7 @@ import SwiftUI
 
 enum OwlfferMood: String, CaseIterable {
     case calm, curious, wink, discovery, hello, celebration
+    case searching, waiting, mail, encouragement, accepted
 
     static let duration: TimeInterval = 3.2
 
@@ -14,7 +15,7 @@ enum OwlfferMood: String, CaseIterable {
     func phase(at elapsed: TimeInterval) -> Double {
         let frame: Int
         switch self {
-        case .calm: frame = 0
+        case .calm, .searching, .waiting, .mail, .encouragement, .accepted: frame = 0
         case .curious: frame = 34
         case .wink: frame = 27
         case .discovery, .celebration: frame = 32
@@ -30,6 +31,8 @@ enum OwlfferMood: String, CaseIterable {
 //# Both renderers SHALL provide calm, curious, wink, discovery, hello and celebration without remote assets or accessibility announcements.
 //= openspec/changes/introduce-owlffer-motion/specs/mascot-motion/spec.md#requirement-finite-playback
 //# Owl’ffer SHALL play at most one 3.2 second pass per appearance and remain still when motion is reduced or disabled.
+//= openspec/changes/expand-owlffer-motion/specs/extended-motion/spec.md#requirement-additional-expressions
+//# React and SwiftUI SHALL render searching, waiting, mail, encouragement and accepted as local decorative poses with finite playback and a reduced-motion still.
 struct OwlfferView: View {
     let mood: OwlfferMood
     let size: CGFloat
@@ -53,12 +56,12 @@ struct OwlfferView: View {
                 TimelineView(.explicit(dates)) { tick in
                     artwork(elapsed: tick.date.timeIntervalSince(start.wrappedValue))
                 }
+                .task(id: mood) { start.wrappedValue = Date() }
             }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.21, style: .continuous))
         .accessibilityHidden(true)
-        .onChange(of: mood) { _ in start.wrappedValue = Date() }
     }
 
     private func artwork(elapsed: TimeInterval) -> some View {
@@ -70,7 +73,7 @@ struct OwlfferView: View {
     }
 }
 
-// The six poses share a 1000-unit canvas. The wing pivots stay on the body as the head turns.
+// All poses share a 1000-unit canvas. The wing pivots stay on the body as the head turns.
 private struct OwlfferPose {
     let mood: OwlfferMood
     let time: Double
@@ -99,6 +102,11 @@ private struct OwlfferPose {
         case .discovery: (x, y) = (533, 521)
         case .hello: (x, y, scale) = (419, 527, 0.884)
         case .celebration: (x, y, scale) = (514, 502, 0.82)
+        case .searching: (x, y, scale) = (425, 512, 0.88)
+        case .waiting: (x, y, scale) = (422, 472, 0.83)
+        case .mail: (x, y, scale) = (500, 441, 0.81)
+        case .encouragement: (x, y, scale) = (409, 539, 0.855)
+        case .accepted: (x, y, scale) = (490, 627, 0.71)
         }
         y -= 9 * breath
         switch mood {
@@ -160,9 +168,44 @@ private struct OwlfferPose {
             smile = hold(0.69, 0.91, 1.87, 2.12)
             lid = blink(0.38) + smile
             openBeak = 0.76 * lift + 0.12 * secondBounce
+        case .searching:
+            tilt = -0.087 + scanX * 0.0009
+            lookX = scanX * 0.78 - 12
+            lookY = scanY * 0.33
+            lid = blink(2.81)
+        case .waiting:
+            tilt = 0.087 - 0.06 * turn
+            lookX = 39
+            lookY = 52 - 32 * turn
+            lid = blink(0.65) + blink(2.5)
+        case .mail:
+            lookX = 11 * delivery
+            lookY = 32 - 54 * delivery
+            tilt = -0.09 * delivery
+            lid = blink(0.71) + blink(2.8)
+        case .encouragement:
+            let nod = pulse(0, 0.58, 1.28)
+            y += 43 * nod
+            tilt = -0.087 + 0.09 * nod
+            lift = hold(0.48, 1.25, 2.11, 2.83)
+            lid = 1
+            smile = 1
+        case .accepted:
+            tilt = -0.07
+            y += 26 * pulse(0.15, 0.5, 0.83) - 29 * toss
+            lift = 1
+            swing = toss
+            lid = 1
+            smile = 1
+            openBeak = 0.65 * toss
         }
     }
 
+    private var scanX: Double { 69 * pulse(0, 0.90, 1.47) - 40 * pulse(0.90, 1.47, 2.24) + 32 * pulse(1.47, 2.24, 3.2) }
+    private var scanY: Double { 61 * pulse(0, 0.90, 1.47) - 26 * pulse(0.90, 1.47, 2.24) + 16 * pulse(1.47, 2.24, 3.2) }
+    private var turn: Double { pulse(1.89, 2.31, 2.83) }
+    private var delivery: Double { pulse(0.62, 1.86, 3.14) }
+    private var toss: Double { pulse(0.48, 1.12, 1.89) }
     private var bounce: Double { pulse(0.43, 0.92, 1.36) }
     private var secondBounce: Double { pulse(1.32, 1.69, 2.19) }
 
@@ -196,10 +239,23 @@ private extension OwlfferPose {
     static let mint = Color(red: 169/255, green: 214/255, blue: 197/255)
     static let lavender = Color(red: 181/255, green: 186/255, blue: 228/255)
 
+    static let grip = Color(red: 167/255, green: 53/255, blue: 84/255)
+    static let honey = Color(red: 243/255, green: 170/255, blue: 54/255)
+    static let navy = Color(red: 53/255, green: 39/255, blue: 68/255)
+    static let gold = Color(red: 1, green: 215/255, blue: 117/255)
+
+    var background: Color {
+        switch mood {
+        case .calm, .discovery, .hello, .searching, .mail: return Self.mint
+        case .encouragement: return Color(red: 1, green: 214/255, blue: 190/255)
+        case .accepted: return Self.gold
+        default: return Self.lavender
+        }
+    }
+
     func draw(in canvas: GraphicsContext) {
-        let mint = mood == .calm || mood == .discovery || mood == .hello
         let bounds = CGRect(x: 0, y: 0, width: 1000, height: 1000)
-        canvas.fill(Path(bounds), with: .color(mint ? Self.mint : Self.lavender))
+        canvas.fill(Path(bounds), with: .color(background))
         drawSparks(canvas)
         var body = canvas
         body.translateBy(x: x, y: y)
@@ -211,7 +267,7 @@ private extension OwlfferPose {
         let shading = GraphicsContext.Shading.linearGradient(colors, startPoint: .init(x: 0, y: -394),
                                                              endPoint: .init(x: 0, y: 513))
         head.fill(contour, with: shading)
-        if mood == .hello || mood == .celebration {
+        if scale < 1 {
             var torso = Path()
             torso.move(to: .init(x: -345, y: 115))
             torso.cubic(-431, 353, -462, 655, -287, 864)
@@ -223,6 +279,16 @@ private extension OwlfferPose {
         }
         head.translateBy(x: lookX * 0.33, y: lookY * 0.32)
         drawFace(head)
+        switch mood {
+        case .searching: drawLens(canvas)
+        case .waiting: drawHourglass(canvas)
+        case .mail: drawMail(canvas)
+        case .encouragement:
+            let beat = 1 + 0.15 * lift
+            drawHeart(canvas, at: CGPoint(x: 815, y: 257), scale: beat, color: Self.cream)
+        case .accepted: drawCap(canvas)
+        default: break
+        }
     }
 
     var contour: Path {
@@ -282,11 +348,14 @@ private extension OwlfferPose {
     }
 
     func drawWings(_ body: GraphicsContext) {
-        if mood == .hello {
+        if mood == .encouragement {
+            wing(body, side: -1, endX: 401, endY: 473, width: 94)
+            wing(body, side: 1, endX: 550, endY: 87 - 91 * lift, width: 102)
+        } else if mood == .hello {
             wing(body, side: -1, endX: 410, endY: 475, width: 96)
             let endX = 421 + 144 * lift + 58 * swing + 85 * sin(lift * .pi)
             wing(body, side: 1, endX: endX, endY: 480 - 548 * lift + 29 * swing, width: 96)
-        } else {
+        } else if mood == .celebration || mood == .accepted {
             let endX = 421 + 114 * lift + 70 * sin(lift * .pi) - 22 * swing
             for side in [-1.0, 1.0] {
                 wing(body, side: side, endX: endX, endY: 475 - 443 * lift - 112 * swing, width: 111)
@@ -324,7 +393,10 @@ private extension OwlfferPose {
                 spark.rotate(by: .degrees(90))
             }
         }
-        if mood == .discovery {
+        if mood == .accepted {
+            plus(131, 410, 37, 0.8 + toss * 0.25, -0.68, Self.wine)
+            plus(871, 355, 33, 0.8 + toss * 0.25, 0.62, Self.wine)
+        } else if mood == .discovery {
             plus(83, 108, 41, hold(0.74, 1, 1.59, 1.94), -0.68, Self.wine)
             plus(175, 50, 20, hold(0.91, 1.19, 1.69, 1.97), 0.57, Self.cream)
         } else if mood == .celebration {
@@ -333,5 +405,126 @@ private extension OwlfferPose {
             plus(215, 91, 19, hold(0.77, 1.09, 1.25, 1.59), 0.56, Self.cream)
             plus(785, 90, 20, hold(1.37, 1.76, 1.95, 2.25), -0.46, Self.cream)
         }
+    }
+}
+
+private extension GraphicsContext {
+    func shape(_ path: Path, fill: Color, border: CGFloat) {
+        self.fill(path, with: .color(fill))
+        stroke(path, with: .color(OwlfferPose.navy), style: StrokeStyle(lineWidth: border, lineJoin: .round))
+    }
+
+    func line(_ path: Path, color: Color, width: CGFloat) {
+        stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+    }
+}
+
+private extension Path {
+    init(points: [(Double, Double)]) {
+        self.init()
+        addLines(points.map { CGPoint(x: $0.0, y: $0.1) })
+    }
+}
+
+private extension OwlfferPose {
+    func drawLens(_ canvas: GraphicsContext) {
+        var lens = canvas
+        lens.translateBy(x: 606 + scanX, y: 507 + scanY)
+        lens.rotate(by: .degrees(0.09 * scanX))
+        lens.line(Path(points: [(94, 94), (278, 278)]), color: Self.navy, width: 66)
+        let glass = Path(ellipseIn: CGRect(x: -138, y: -138, width: 276, height: 276))
+        lens.shape(glass, fill: Color.cyan.opacity(0.13), border: 30)
+        var shine = Path()
+        shine.move(to: .init(x: -52, y: -77))
+        shine.cubic(-36, -89, -16, -95, 10, -92)
+        lens.line(shine, color: .white, width: 22)
+        lens.translateBy(x: 180, y: 211)
+        lens.rotate(by: .degrees(-35))
+        lens.fill(Path(ellipseIn: CGRect(x: -88, y: -57, width: 176, height: 114)), with: .color(Self.grip))
+    }
+
+    func drawHourglass(_ canvas: GraphicsContext) {
+        var glass = canvas
+        glass.translateBy(x: 742, y: 741)
+        glass.rotate(by: .radians(.pi * ease(2.02, 2.66)))
+        var outline = Path(points: [(-96, -122), (96, -122)])
+        outline.cubic(96, -72, 74, -35, 29, 0)
+        outline.cubic(74, 35, 96, 72, 96, 122)
+        outline.addLine(to: CGPoint(x: -96, y: 122))
+        outline.cubic(-96, 72, -74, 35, -29, 0)
+        outline.cubic(-74, -35, -96, -72, -96, -122)
+        glass.shape(outline, fill: Self.cream, border: 23)
+        var sand = glass
+        sand.rotate(by: .radians(-.pi * ease(2.02, 2.66)))
+        sand.opacity = 1 - hold(1.97, 2.04, 2.64, 2.71)
+        var top = sand
+        let level = 1 - 0.8 * hold(0, 1.98, 2.21, 2.53)
+        top.scaleBy(x: level, y: level)
+        var grains = Path(points: [(-64, -86), (64, -86)])
+        grains.cubic(56, -60, 34, -35, 0, -9)
+        grains.cubic(-34, -35, -56, -60, -64, -86)
+        top.fill(grains, with: .color(Self.honey))
+        let peak = -4 + 61 * level
+        var pile = Path()
+        pile.move(to: CGPoint(x: -78, y: 107))
+        pile.cubic(-45, peak, 45, peak, 78, 107)
+        sand.fill(pile, with: .color(Self.honey))
+        let drop = 53 * (time / 0.4).truncatingRemainder(dividingBy: 1)
+        sand.line(Path(points: [(0, drop - 14), (0, drop + 4)]), color: Self.honey, width: 16)
+        for edge in [-131.0, 131.0] {
+            glass.line(Path(points: [(-106, edge), (106, edge)]), color: Self.navy, width: 38)
+        }
+    }
+
+    func drawMail(_ canvas: GraphicsContext) {
+        // Lead with the horizontal motion so the envelope clears the face before rising.
+        let drift = delivery
+        let across = 1 - pow(1 - drift, 3)
+        var mail = canvas
+        mail.translateBy(x: 500 + 309 * across, y: 747 - 460 * drift * drift)
+        mail.rotate(by: .degrees(-19 * drift))
+        let size = 1 - 0.46 * across
+        mail.scaleBy(x: size, y: size)
+        let rect = CGRect(x: -216, y: -132, width: 432, height: 264)
+        mail.shape(Path(roundedRect: rect, cornerRadius: 32), fill: Self.cream, border: 21)
+        mail.line(Path(points: [(-202, -109), (0, 28), (202, -109)]), color: Self.navy, width: 19)
+        for side in [-1.0, 1.0] {
+            mail.line(Path(points: [(205 * side, 120), (52 * side, -8)]), color: Self.navy, width: 20)
+            let tip = 500 + (237 + 74 * across) * side
+            let grip = CGRect(x: tip - 96, y: 698 - 28 * across, width: 192, height: 146)
+            canvas.fill(Path(ellipseIn: grip), with: .color(Self.grip))
+        }
+        mail.fill(Path(ellipseIn: CGRect(x: -67, y: -67, width: 134, height: 134)), with: .color(Self.cream))
+        drawHeart(mail, at: .zero, scale: 0.58, color: Self.wine)
+    }
+
+    func drawHeart(_ canvas: GraphicsContext, at center: CGPoint, scale: Double, color: Color) {
+        var heart = canvas
+        heart.translateBy(x: center.x, y: center.y)
+        heart.scaleBy(x: scale, y: scale)
+        var path = Path()
+        path.move(to: .init(x: 0, y: 86))
+        path.cubic(-196, -44, -55, -145, 0, -59)
+        path.cubic(55, -145, 196, -44, 0, 86)
+        heart.fill(path, with: .color(color))
+    }
+
+    func drawCap(_ canvas: GraphicsContext) {
+        var cap = canvas
+        let settle = pulse(1.89, 2.08, 2.53)
+        cap.translateBy(x: 470 + 28 * toss, y: 296 - 143 * toss + 16 * settle)
+        cap.rotate(by: .degrees(-4 + 12 * toss - 3 * settle))
+        var base = Path(points: [(-156, -10), (-156, 94)])
+        base.cubic(-52, 59, 52, 59, 156, 94)
+        base.addLine(to: CGPoint(x: 156, y: -10))
+        cap.fill(base, with: .color(Color(red: 82/255, green: 64/255, blue: 103/255)))
+        let board = Path(points: [(-265, -12), (0, -93), (265, -12), (0, 65), (-265, -12)])
+        cap.shape(board, fill: Self.navy, border: 26)
+        let endX = 202 + 38 * pulse(0.9, 1.34, 1.9) - 26 * settle
+        cap.line(Path(points: [(202, 15), (endX, 122)]), color: Self.navy, width: 17)
+        cap.line(Path(points: [(0, -15), (202, 15)]), color: Self.gold, width: 14)
+        cap.translateBy(x: endX, y: 15)
+        let tassel = Path(points: [(-14, 99), (0, 92), (14, 99), (26, 163), (-26, 163), (-14, 99)])
+        cap.shape(tassel, fill: Self.honey, border: 13)
     }
 }
