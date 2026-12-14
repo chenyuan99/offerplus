@@ -12,6 +12,7 @@ import CheckEmail from '../pages/auth/CheckEmail';
 import { today } from '../utils/cooldowns';
 
 const { load, send } = vi.hoisted(() => ({ load: vi.fn(), send: vi.fn() }));
+vi.mock('../components/auth/LinkedInSignIn', () => ({ LinkedInSignIn: () => null }));
 vi.mock('../lib/supabase', () => ({
   supabase: { from: () => ({ select: () => ({ order: load, neq: () => ({ returns: load }) }) }) },
 }));

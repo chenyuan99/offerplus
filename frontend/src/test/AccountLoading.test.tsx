@@ -11,6 +11,7 @@ const auth = vi.hoisted(() => ({
   setSession: vi.fn(),
   onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
 }));
+vi.mock('../components/auth/LinkedInSignIn', () => ({ LinkedInSignIn: () => null }));
 vi.mock('../lib/supabase', () => ({ supabase: { auth } }));
 vi.mock('../components/Navbar', () => ({ Navbar: () => null }));
 vi.mock('../components/Footer', () => ({ Footer: () => null }));

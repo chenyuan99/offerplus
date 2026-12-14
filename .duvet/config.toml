@@ -1,5 +1,16 @@
 '$schema' = "https://awslabs.github.io/duvet/config/v0.4.0.json"
 
+[[specification]]
+source = "openspec/changes/add-linkedin-login/specs/linkedin-login/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/components/auth/LinkedInSignIn.tsx"
+
+[[source]]
+pattern = "frontend/src/test/LinkedInSignIn.test.tsx"
+type = "test"
+
 [[source]]
 pattern = "supabase/functions/_shared/agent/cooldowns.ts"
 
