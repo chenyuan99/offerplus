@@ -22,9 +22,9 @@ export function ApplicationNotice() {
   return (
     <div className="mb-5 flex items-center gap-3 rounded-lg border border-gray-200 bg-white px-4 py-2">
       <Owlffer mood={offer ? 'celebration' : 'wink'} size={offer ? 64 : 40} />
-      <p role="status" className="grow font-semibold text-[#861F41]">
+      <output className="grow font-semibold text-[#861F41]">
         {offer ? 'You got the offer!' : 'Application saved.'}
-      </p>
+      </output>
       <button type="button" aria-label="Dismiss confirmation" onClick={() => setDismissed(true)}
         className="grid size-11 shrink-0 place-items-center rounded-md text-gray-600 hover:bg-gray-100">
         <X aria-hidden="true" className="size-5" />
