@@ -17,7 +17,8 @@ Install a C++17 compiler, Cairo with development headers, pkg-config, Python 3 a
 ```bash
 output="$(mktemp -d)"
 bash artwork/owlffer/render.sh "$output"
-python3 artwork/owlffer/verify.py "$output"
+verifier="$PWD/artwork/owlffer/verify.py"
+(cd "$output" && python3 "$verifier")
 printf 'Open %s/Owlffer-preview.gif\n' "$output"
 ```
 

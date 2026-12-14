@@ -1,7 +1,6 @@
 """Decode every exported frame and verify its size, duration and motion."""
 
 import hashlib
-import sys
 from pathlib import Path
 
 from PIL import Image, ImageSequence
@@ -43,4 +42,4 @@ def verify(directory):
 
 
 if __name__ == "__main__":
-    verify(Path(sys.argv[1]))
+    verify(Path.cwd())

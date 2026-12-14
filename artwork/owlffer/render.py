@@ -30,10 +30,10 @@ def encode(frames, path):
     )
 
 
-def export(pose, directory):
+def export(pose):
     if pose not in range(7, PREVIEW_ID + 1):
         raise ValueError("Expected H7–H11 or the combined preview")
-    directory.mkdir(parents=True, exist_ok=True)
+    directory = Path.cwd()
     if pose == PREVIEW_ID:
         encode(list(read_frames(sys.stdin.buffer, 768)), directory / "Owlffer-preview.gif")
         return
@@ -49,4 +49,4 @@ def export(pose, directory):
 
 
 if __name__ == "__main__":
-    export(int(sys.argv[1]), Path(sys.argv[2]))
+    export(int(sys.argv[1]))

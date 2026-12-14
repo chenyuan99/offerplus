@@ -26,7 +26,8 @@ jobs:
         run: |
           export PATH="/usr/bin:$PATH"
           bash artwork/owlffer/render.sh "$RUNNER_TEMP/owlffer"
-          python3 artwork/owlffer/verify.py "$RUNNER_TEMP/owlffer"
+          cd "$RUNNER_TEMP/owlffer"
+          python3 "$GITHUB_WORKSPACE/artwork/owlffer/verify.py"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Owlffer-H7-H11
