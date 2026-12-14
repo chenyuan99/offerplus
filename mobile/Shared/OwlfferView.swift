@@ -73,6 +73,57 @@ struct OwlfferView: View {
     }
 }
 
+//= openspec/changes/animate-ios-loading/specs/ios-loading/spec.md#requirement-delayed-waiting-pose
+//# The iOS tracker and sign-in form SHALL show loading text immediately, reserve one artwork slot and reveal the waiting pose only after 250 ms of uninterrupted loading.
+struct OwlfferLoadingPose: View {
+    let isLoading: Bool
+    let idleMood: OwlfferMood?
+    let size: CGFloat
+    private var phase = State(initialValue: Phase.initial)
+
+    init(isLoading: Bool, idleMood: OwlfferMood?, size: CGFloat) {
+        self.isLoading = isLoading
+        self.idleMood = idleMood
+        self.size = size
+    }
+
+    enum Phase {
+        case initial, waiting, restored
+
+        func mood(isLoading: Bool, idleMood: OwlfferMood?) -> OwlfferMood? {
+            isLoading && self == .waiting ? .waiting : idleMood
+        }
+
+        func playOnce(for mood: OwlfferMood) -> Bool {
+            self == .initial || mood == .waiting
+        }
+
+        static func waitForReveal() async -> Phase? {
+            do {
+                try await Task.sleep(for: .milliseconds(250))
+                return .waiting
+            } catch {
+                return nil
+            }
+        }
+    }
+
+    var body: some View {
+        Color.clear
+            .frame(width: size, height: size)
+            .overlay {
+                if let mood = phase.wrappedValue.mood(isLoading: isLoading, idleMood: idleMood) {
+                    OwlfferView(mood: mood, size: size, playOnce: phase.wrappedValue.playOnce(for: mood))
+                }
+            }
+            .task(id: isLoading) {
+                if phase.wrappedValue == .waiting { phase.wrappedValue = .restored }
+                guard isLoading, let next = await Phase.waitForReveal(), !Task.isCancelled else { return }
+                phase.wrappedValue = next
+            }
+    }
+}
+
 // All poses share a 1000-unit canvas. The wing pivots stay on the body as the head turns.
 private struct OwlfferPose {
     let mood: OwlfferMood

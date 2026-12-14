@@ -395,6 +395,10 @@ type = "test"
 comment-style = { meta = "#=", content = "##" }
 
 [[specification]]
+source = "openspec/changes/animate-ios-loading/specs/ios-loading/spec.md"
+format = "markdown"
+
+[[specification]]
 source = "openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md"
 format = "markdown"
 

@@ -25,7 +25,7 @@ struct DashboardView: View {
                     //# The web and iOS trackers SHALL pair the waiting owl with loading text while fetching applications and remove the loader on success or failure.
                     if vm.isLoading {
                         VStack(spacing: 12) {
-                            OwlfferView(mood: .waiting, size: 72)
+                            OwlfferLoadingPose(isLoading: true, idleMood: nil, size: 72)
                             Text("Loading applications…")
                                 .foregroundStyle(.secondary)
                         }

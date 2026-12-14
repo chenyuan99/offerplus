@@ -8,7 +8,8 @@ struct OwlfferTests {
     //# Owl’ffer SHALL play at most one 3.2 second pass per appearance and remain still when motion is reduced or disabled.
     //= openspec/changes/expand-owlffer-motion/specs/extended-motion/spec.md#requirement-additional-expressions
     //# React and SwiftUI SHALL render searching, waiting, mail, encouragement and accepted as local decorative poses with finite playback and a reduced-motion still.
-    @MainActor static func main() {
+    @MainActor static func main() async {
+        await loadingPose()
         let start = Date(timeIntervalSince1970: 0)
         let frames = OwlfferMood.frameDates(from: start, playOnce: true, reduceMotion: false)
         precondition(frames.count == 81 && frames.first == start)
@@ -26,6 +27,34 @@ struct OwlfferTests {
             let still = pixels(for: mood)
             precondition(stills.insert(still).inserted, "Duplicate pose for \(mood)")
         }
+    }
+
+    //= openspec/changes/animate-ios-loading/specs/ios-loading/spec.md#requirement-delayed-waiting-pose
+    //# The iOS tracker and sign-in form SHALL show loading text immediately, reserve one artwork slot and reveal the waiting pose only after 250 ms of uninterrupted loading.
+    @MainActor private static func loadingPose() async {
+        typealias Phase = OwlfferLoadingPose.Phase
+        precondition(Phase.initial.mood(isLoading: true, idleMood: nil) == nil)
+        precondition(Phase.initial.mood(isLoading: true, idleMood: .hello) == .hello)
+        precondition(Phase.initial.playOnce(for: .hello))
+        let tracker = OwlfferLoadingPose(isLoading: true, idleMood: nil, size: 72)
+        let slot = ImageRenderer(content: tracker).cgImage
+        precondition(slot?.height == 72 && slot?.width == 72)
+
+        let quick = Task { await Phase.waitForReveal() }
+        quick.cancel()
+        let cancelled = await quick.value
+        precondition(cancelled == nil)
+
+        let clock = ContinuousClock()
+        let start = clock.now
+        let pending = await Phase.waitForReveal()
+        precondition(start.duration(to: clock.now) >= .milliseconds(250))
+        precondition(pending?.mood(isLoading: true, idleMood: nil) == .waiting)
+        precondition(pending?.mood(isLoading: true, idleMood: .hello) == .waiting)
+        precondition(pending?.mood(isLoading: false, idleMood: .hello) == .hello)
+        precondition(Phase.waiting.playOnce(for: .waiting))
+        precondition(!Phase.restored.playOnce(for: .hello))
+        precondition(Phase.restored.mood(isLoading: true, idleMood: .hello) == .hello)
     }
 
     @MainActor private static func pixels(for mood: OwlfferMood) -> Data {

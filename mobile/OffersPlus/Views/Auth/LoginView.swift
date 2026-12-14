@@ -43,12 +43,14 @@ struct LoginView: View {
 
     private var address: String { email.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    private var signingIn: Bool { busy || authState.openingLink }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
                 //= openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md#requirement-welcome-and-first-application
                 //# The iOS app SHALL greet users at sign-in and show the calm mascot only on a successfully loaded empty tracker.
-                OwlfferView(mood: .hello, size: 80)
+                OwlfferLoadingPose(isLoading: signingIn, idleMood: .hello, size: 80)
                 Text("OfferPlus").font(.largeTitle.bold())
                 Text("Sign in to your application tracker")
                     .foregroundStyle(.secondary).padding(.bottom)
@@ -59,7 +61,7 @@ struct LoginView: View {
                     .autocorrectionDisabled()
                 SecureField("Password", text: $password)
                     .textContentType(.password)
-                if busy || authState.openingLink { ProgressView("Signing in…") }
+                if signingIn { Text("Signing in…").foregroundStyle(.secondary) }
                 if let reason = authState.linkError ?? error {
                     Text(reason).foregroundStyle(.red)
                 } else if let message {
@@ -71,7 +73,7 @@ struct LoginView: View {
                 action(.google)
                 action(.github)
             }
-            .disabled(busy || authState.openingLink)
+            .disabled(signingIn)
             .textFieldStyle(.roundedBorder)
             .buttonStyle(.bordered)
             .controlSize(.large)
