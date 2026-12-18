@@ -26,7 +26,7 @@
     "@supabase/auth-ui-shared": "^0.1.8",
     "@supabase/supabase-js": "^2.110.9",
     "@vercel/analytics": "^2.0.1",
-    "@vercel/speed-insights": "^2.0.0",
+    "@vercel/speed-insights": "^2.1.1",
     "axios": "^1.21.1",
     "globby": "^16.2.2",
     "lucide-react": "^1.23.0",
