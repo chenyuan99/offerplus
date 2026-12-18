@@ -1,6 +1,6 @@
 # Core dependencies
 certifi>=2026.11.20
-charset-normalizer>=3.5.1
+charset-normalizer>=3.5.3
 idna>=3.20
 openai>=3.58.0
 pillow>=12.3.0
