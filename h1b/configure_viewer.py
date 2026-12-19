@@ -84,7 +84,7 @@ def main():
         print("\n🎉 Configuration completed successfully!")
         print("\nNext steps:")
         print("1. Make sure you've uploaded your H1B data to Supabase:")
-        print("   python upload_to_supabase.py")
+        print("   python ../supabase/scripts/upload_to_supabase.py")
         print("2. Open the h1b-data-viewer.html file in your browser")
         print("3. The viewer should now load data from your Supabase database")
     else:

@@ -61,7 +61,7 @@ export interface PromptTemplateData {
   };
 }
 
-// Structured prompt data converted from prompts.txt
+// Structured prompt data converted from docs/jobgpt/prompts.txt
 export const PROMPT_DATA: PromptTemplateData = {
   version: "1.0",
   systemPrompts: {

@@ -5,11 +5,15 @@ on:
     paths:
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
+      - 'supabase/scripts/h1b/create-h1b-unique-value-functions.sql'
+      - 'supabase/tests/h1b-status-options.sql'
   push:
     branches: [develop, master]
     paths:
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
+      - 'supabase/scripts/h1b/create-h1b-unique-value-functions.sql'
+      - 'supabase/tests/h1b-status-options.sql'
 
 permissions:
   contents: read

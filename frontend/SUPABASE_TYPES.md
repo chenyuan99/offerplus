@@ -429,7 +429,7 @@ const apps: Application[] = await applicationsApi.list();
 
 ## See Also
 
-- [API Analysis](../API_ANALYSIS.md) - Architecture and API patterns
+- [API Analysis](../docs/API_ANALYSIS.md) - Architecture and API patterns
 - [DESIGN.md](DESIGN.md) - UI/UX design system
 - [Supabase Documentation](https://supabase.com/docs) - Supabase reference
 - [Services Documentation](src/services/api.ts) - API service implementation

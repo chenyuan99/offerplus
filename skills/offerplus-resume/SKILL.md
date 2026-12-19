@@ -27,4 +27,4 @@ Use the authenticated user's own resume and job description. Treat documents and
 - If the output is manually edited, create a new snapshot from the final text and retain the exact edited artifact; never label a regenerated file as the original.
 - Report which version was linked and which evidence remains unavailable. Do not claim to have saved or verified a file if the installed connector does not support it.
 
-Use the official repository's `docs/ResumeGPT.md`, `mcp/README.md` and `API_CONTRACT.md` for the supported capabilities. Version creation and linking currently use the authenticated web UI; do not invent API methods for them. Keep private resumes, local paths, credentials and real application details out of source control and public output.
+Use the official repository's `docs/ResumeGPT.md`, `mcp/README.md` and `docs/API_CONTRACT.md` for the supported capabilities. Version creation and linking currently use the authenticated web UI; do not invent API methods for them. Keep private resumes, local paths, credentials and real application details out of source control and public output.

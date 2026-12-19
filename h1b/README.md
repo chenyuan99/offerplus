@@ -2,16 +2,11 @@
 
 This directory contains scripts to process H1B visa application data and upload it to your Supabase database for use with the H1B Data Viewer.
 
-## Overview
-
-The process involves:
-1. **Parsing** - Convert Excel H1B data to JSON format
-2. **Uploading** - Create database table and upload data to Supabase
-3. **Configuring** - Set up the viewer to connect to your Supabase database
+See [explorer guides and SQL references](../docs/h1b/README.md). Run the commands below from `h1b/` so that the parser and upload script can find `data/`.
 
 ## Prerequisites
 
-- Python 3.7 or higher
+- Python compatible with [requirements.txt](requirements.txt)
 - Supabase account and project
 - H1B data file (Excel format)
 
@@ -20,7 +15,7 @@ The process involves:
 ### 1. Install Dependencies
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 ### 2. Environment Configuration
@@ -45,50 +40,15 @@ filename = "LCA_Disclosure_Data_FY2025_Q3"  # Update this to your file name
 
 ## Usage
 
-### Option 1: Automated Setup (Recommended)
+Run `python parser.py` to write the Excel records to `data/output/`. The uploader looks for `LCA_Disclosure_Data_FY2025_Q3.json`, then falls back to `sample.json`. If you change the dataset name, update the file selection in the [uploader](../supabase/scripts/upload_to_supabase.py) before uploading.
 
-Run the automated setup script:
+After reviewing the destination project and input file, run:
 
-```bash
-python setup_and_upload.py
+```sh
+python ../supabase/scripts/upload_to_supabase.py
 ```
 
-This script will:
-- Install dependencies
-- Check for required files
-- Parse the data
-- Upload to Supabase
-- Configure the viewer
-
-### Option 2: Manual Steps
-
-#### Step 1: Parse Data
-
-```bash
-python parser.py
-```
-
-This converts the Excel file to JSON format in `data/output/`.
-
-#### Step 2: Upload to Supabase
-
-```bash
-python upload_to_supabase.py
-```
-
-This script will:
-- Create the `h1b_applications` table in your Supabase database
-- Upload all H1B records
-- Create necessary indexes for performance
-- Set up Row Level Security (RLS) policies
-
-#### Step 3: Configure Viewer
-
-```bash
-python configure_viewer.py
-```
-
-This updates the H1B Data Viewer HTML file with your Supabase credentials.
+Alternatively, run `python setup_and_upload.py` to install dependencies, check for configuration and prepared data, and run the same uploader. Open `/h1b` in the [web app](../README.md#development) to view the results.
 
 ## Database Schema
 
@@ -156,26 +116,6 @@ After upload, you can verify the data in several ways:
    - The upload script automatically runs verification
    - Check the console output for statistics
 
-3. **H1B Data Viewer**
-   - Open the configured HTML file in your browser
-   - Data should load from Supabase automatically
-
-## File Structure
-
-```
-h1b/
-├── data/
-│   ├── raw/                    # Place Excel files here
-│   ├── output/                 # Generated JSON files
-│   └── company.json           # Company name mappings
-├── parser.py                  # Excel to JSON converter
-├── upload_to_supabase.py      # Database upload script
-├── configure_viewer.py        # Viewer configuration
-├── setup_and_upload.py       # Automated setup
-├── requirements.txt           # Python dependencies
-└── README.md                  # This file
-```
-
 ## Data Sources
 
 This tool is designed to work with H1B LCA (Labor Condition Application) disclosure data from the U.S. Department of Labor, available at:
@@ -189,15 +129,6 @@ If you encounter issues:
 2. Verify your Supabase configuration
 3. Ensure all dependencies are installed
 4. Check that your data file is in the correct format
-
-## Next Steps
-
-After successful upload:
-
-1. Open `h1b-data-viewer.html` in your browser
-2. The viewer will automatically load data from Supabase
-3. Use the filtering and search features to explore the data
-4. Share the viewer with others (they'll need the same Supabase access)
 
 ## Security Notes
 

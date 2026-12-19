@@ -14,7 +14,6 @@ This document describes the comprehensive unit tests implemented for the H1B Dat
 
 1. **`h1b-data-viewer-tests.html`** - Standalone HTML test runner with visual interface
 2. **`test-data-processing.js`** - Node.js command-line test runner
-3. **Integrated tests in `h1b-data-viewer.html`** - Tests embedded in the main application
 
 ### Test Framework
 
@@ -148,10 +147,7 @@ A lightweight custom test framework was implemented with the following features:
 
 ### Running Tests
 
-1. **Browser Console**: Open `h1b-data-viewer.html` and run `runDataProcessingTests()`
-2. **Browser UI**: Click the "Run Tests" button in the application
-3. **Node.js**: Run `node test-data-processing.js`
-4. **Standalone**: Open `h1b-data-viewer-tests.html` for visual test runner
+From the repository root, run `node h1b/tests/test-data-processing.js` or open the [standalone browser runner](h1b-data-viewer-tests.html).
 
 ### Test Results
 

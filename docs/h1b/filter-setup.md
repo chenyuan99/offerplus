@@ -42,11 +42,11 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 ### ✅ **Working Files (No Extension Required):**
 - `supabase/migrations/20240126_create_h1b_filter_functions.sql` - **Updated migration (RECOMMENDED)**
-- `create-h1b-filter-indexes-simple.sql` - Simple indexes only
-- `test-h1b-filter-functions.sql` - Test suite
+- `supabase/scripts/h1b/create-h1b-filter-indexes-simple.sql` - Simple indexes only
+- `supabase/tests/h1b/test-h1b-filter-functions.sql` - Test suite
 
 ### 🔧 **Advanced Files (Requires pg_trgm):**
-- `create-h1b-filter-indexes.sql` - Original with GIN indexes
+- `supabase/scripts/h1b/create-h1b-filter-indexes.sql` - Original with GIN indexes
 - Individual function files for development
 
 ## 🚀 **Quick Setup Steps**
@@ -60,7 +60,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 2. **Test the Functions:**
    ```sql
    -- Copy and paste the contents of:
-   -- test-h1b-filter-functions.sql
+   -- supabase/tests/h1b/test-h1b-filter-functions.sql
    ```
 
 3. **Verify Setup:**

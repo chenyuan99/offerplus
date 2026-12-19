@@ -49,7 +49,7 @@ const { values } = useH1BUniqueValues('employer_name', 50)
 
 ### **Database**
 - ✅ `supabase/migrations/20240126_create_h1b_filter_functions.sql` - Production migration
-- ✅ `test-h1b-filter-functions.sql` - Comprehensive test suite
+- ✅ `supabase/tests/h1b/test-h1b-filter-functions.sql` - Comprehensive test suite
 
 ### **Frontend Services**
 - ✅ `frontend/src/services/h1bStatisticsService.ts` - Enhanced with filter functions
@@ -85,7 +85,7 @@ const { values } = useH1BUniqueValues('employer_name', 50)
 ### **2. Test Functions**
 ```sql
 -- Run in Supabase SQL Editor:
--- Copy and paste: test-h1b-filter-functions.sql
+-- Copy and paste: supabase/tests/h1b/test-h1b-filter-functions.sql
 ```
 
 ### **3. Verify Integration**

@@ -21,6 +21,8 @@ Install dependencies only for the area you are changing. The frontend uses Node.
 
 ## Work on the frontend
 
+Configure [frontend/.env.local](frontend/README.md#getting-started) before starting Vite. See the [documentation index](docs/README.md) for component guides.
+
 ```sh
 cd frontend
 npm ci

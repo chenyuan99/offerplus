@@ -53,7 +53,7 @@ for migration in 20240123_create_h1b_applications_table.sql 20240126_create_h1b_
   psql -d h1b_status_test < "$MIGRATIONS/$migration"
 done
 psql -d h1b_status_test < ../../../tests/h1b-status-options.sql
-psql -d h1b_status_test < ../../../../create-h1b-unique-value-functions.sql
+psql -d h1b_status_test < ../../../scripts/h1b/create-h1b-unique-value-functions.sql
 psql -d h1b_status_test < ../../../tests/h1b-status-options.sql
 
 docker run -d --name "$REST" --network "$NET" -p "$PORT:3000" \
