@@ -1,20 +1,49 @@
+# Local tools and editor state
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
 .aider*
-.env
-.env.local
 .idea
 .vscode
-.coverage
-venv
-
-# Local Netlify folder
+/.codex/
+.mcp.json
 .netlify
-node_modules
+.vercel/
 
+# Dependencies and generated output
+node_modules/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+coverage/
+frontend/storybook-static/
+frontend/cypress/screenshots/
+frontend/cypress/videos/
+/generated_images/
+/h1b/data/raw/
+/h1b/data/output/*
+!/h1b/data/output/sample.json
+
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+!.env.template
 credentials.json
-db.sqlite3
 /token.json
 /token.pickle
 set_vercel_env.py
 
-# Local database exports
-/db_backup.sql
+# Private imports, tracker output and database exports
+applications.csv
+application_status.json
+db.sqlite3
+db_backup*.sql
+*.backup
+*.backup.gz
+*.sql.gz
+*.storage.zip
