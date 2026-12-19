@@ -10,7 +10,7 @@ description: Maintain OfferPlus application records, verify application history 
 //# Public skills SHALL use caller-authorized connections and contain no personal resume data, private system dependencies, fixed deployment identifiers, or credentials.
 -->
 
-Use a user-configured authenticated OfferPlus MCP connection or Agent API. Consult `mcp/README.md` and `API_CONTRACT.md` in the public OfferPlus repository for tool inputs. Use credentials from the connector or a locally configured secret store; never ask the user to paste a token into chat, print it, commit it, or place it in a URL. Never use a service-role credential. If no authorized connection is available, stop and ask the user to configure one securely.
+Use a user-configured authenticated OfferPlus MCP connection or Agent API. Consult `mcp/README.md` and `docs/API_CONTRACT.md` in the public OfferPlus repository for tool inputs. Use credentials from the connector or a locally configured secret store; never ask the user to paste a token into chat, print it, commit it, or place it in a URL. Never use a service-role credential. If no authorized connection is available, stop and ask the user to configure one securely.
 
 ## Review before writing
 

@@ -1,5 +1,5 @@
 -- Simple test script for H1B PostgreSQL functions
--- Run this AFTER creating the functions with create-h1b-functions-step-by-step.sql
+-- Run this AFTER creating the functions with supabase/scripts/h1b/create-h1b-functions-step-by-step.sql
 
 -- Test 1: Check if table exists and has data
 SELECT 'Test 1: Table Check' as test_name;

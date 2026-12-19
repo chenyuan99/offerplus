@@ -61,7 +61,7 @@ def run_upload():
     """Run the upload script"""
     print("\n🚀 Starting H1B data upload to Supabase...")
     try:
-        subprocess.check_call([sys.executable, 'upload_to_supabase.py'])
+        subprocess.check_call([sys.executable, '../supabase/scripts/upload_to_supabase.py'])
         return True
     except subprocess.CalledProcessError as e:
         print(f"❌ Error running upload: {e}")

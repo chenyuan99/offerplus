@@ -13,8 +13,8 @@ A modern React application for tracking job applications and managing your job s
 
 ## Tech Stack
 
-- **Framework**: React 18 with TypeScript
-- **Routing**: React Router v6
+- **Framework**: React with TypeScript
+- **Routing**: React Router
 - **Styling**: Tailwind CSS
 - **State Management**: React Context + Custom Hooks
 - **API Client**: Axios
@@ -24,36 +24,15 @@ A modern React application for tracking job applications and managing your job s
 
 ## Getting Started
 
-### Prerequisites
+Use the Node.js version pinned in [.nvmrc](.nvmrc) and a development Supabase project. From the repository root:
 
-- Node.js (v16 or higher)
-- npm (v7 or higher)
-- Backend API running (see main project README)
+```sh
+cd frontend
+npm ci
+cp .env.example .env.local
+```
 
-### Installation
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/chenyuan99/offersplus.git
-   cd offersplus/frontend
-   ```
-
-2. Install dependencies:
-   ```bash
-   npm install
-   ```
-
-3. Create a `.env` file in the frontend directory:
-   ```env
-   VITE_API_URL=http://localhost:8000
-   ```
-
-4. Start the development server:
-   ```bash
-   npm run dev
-   ```
-
-The application will be available at `http://localhost:5173`.
+Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in `.env.local`. Run `npm run dev` and open the URL Vite prints. See [local test accounts](../docs/setup/test-accounts.md) for registration.
 
 ## Project Structure
 
@@ -124,30 +103,7 @@ export function MyComponent({ prop1, prop2 }: ComponentProps) {
 
 ## Deployment
 
-### Building for Production
-
-1. Update environment variables for production:
-   ```env
-   VITE_API_URL=https://api.offerplus.io
-   ```
-
-2. Build the application:
-   ```bash
-   npm run build
-   ```
-
-3. Test the production build:
-   ```bash
-   npm run preview
-   ```
-
-### Deployment Platforms
-
-The frontend can be deployed to:
-- Vercel (recommended)
-- Netlify
-- AWS S3 + CloudFront
-- Any static hosting service
+Configure the public variables for the target environment before running `npm run build`. Use `npm run preview` to serve the built app locally. See [Vercel configuration](../docs/setup/vercel.md) and the [production container](../README.md#production-container).
 
 ## Contributing
 
@@ -161,7 +117,7 @@ Please follow our [contribution guidelines](../CONTRIBUTING.md).
 
 ## License
 
-This project is licensed under the MIT License - see the [LICENSE](../LICENSE) file for details.
+[Apache License 2.0](../LICENSE.md).
 
 ## Support
 

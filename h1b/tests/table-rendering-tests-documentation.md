@@ -177,7 +177,7 @@ This document describes the comprehensive test suite implemented for task 3.3 "W
 
 ### Command Line Tests
 ```bash
-node verify-table-tests.js
+node h1b/tests/verify-table-tests.js
 ```
 
 ## Test Framework

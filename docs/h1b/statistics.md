@@ -55,7 +55,7 @@ Or manually run the SQL file in Supabase SQL Editor:
 
 Run the test script to verify everything works:
 ```sql
--- Copy and paste contents of test-h1b-functions.sql in Supabase SQL Editor
+-- Copy and paste contents of supabase/tests/h1b/test-h1b-functions.sql in Supabase SQL Editor
 ```
 
 ### 3. Use in React Components

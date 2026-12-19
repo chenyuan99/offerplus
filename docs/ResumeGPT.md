@@ -14,7 +14,7 @@ Each resume or job description is limited to 20,000 characters. Lexical matching
 
 ## Agents
 
-Authenticated Agent API clients can use `POST /resume/analyze` with `job_description` and optional `resume_text`. The MCP server exposes `analyze_resume` with the same fields and semantics. Omitting the resume uses the authenticated user's extracted profile text. See [API contract](../API_CONTRACT.md) and [MCP guide](../mcp/README.md).
+Authenticated Agent API clients can use `POST /resume/analyze` with `job_description` and optional `resume_text`. The MCP server exposes `analyze_resume` with the same fields and semantics. Omitting the resume uses the authenticated user's extracted profile text. See [API contract](API_CONTRACT.md) and [MCP guide](../mcp/README.md).
 
 ## Deployment
 

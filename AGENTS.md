@@ -1,6 +1,6 @@
-# Codex Developer Guide
+# OfferPlus agent guide
 
-This document provides guidance for developers using Codex with the OfferPlus project.
+These instructions apply to all agents working anywhere in this repository.
 
 ## Project Overview
 
@@ -37,9 +37,12 @@ duvet report --ci --require-citations --require-tests
 
 Open `.duvet/reports/report.html` to inspect coverage. Run the behavioral tests separately. The report checks that annotations match the specification.
 
-### SonarQube quality gate
+### Required checks before every pull request merge
 
-Before merging a pull request, open its **Checks** tab and verify that **SonarCloud Code Analysis** passes on the latest commit. If the quality gate fails, open **Details**, fix the reported findings, and verify the result after pushing the changes.
+1. Review the pull request's **Checks** tab or equivalent GitHub API results for the latest head commit. Verify that all applicable CI checks pass and **SonarCloud Code Analysis** reports a passing quality gate.
+2. For any failure, open **Details**, inspect the logs or SonarCloud findings, fix the cause, and push the changes. Repeat the full check review after every push. Never bypass a check to get a passing result.
+3. Wait for pending checks. Investigate skipped or missing checks and confirm whether they apply. If a required result is unavailable or a failure remains unresolved, report the blocker and leave the pull request unmerged.
+4. Immediately before merging, confirm the head commit still matches the verified commit. If it changed, repeat the review.
 
 ### Setup
 

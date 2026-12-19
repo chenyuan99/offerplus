@@ -9,7 +9,7 @@ The error you're seeing means the PostgreSQL functions haven't been created yet.
 **Option A: Use the step-by-step script (Recommended)**
 
 1. Open Supabase SQL Editor
-2. Copy and paste the entire contents of `create-h1b-functions-step-by-step.sql`
+2. Copy and paste the entire contents of `supabase/scripts/h1b/create-h1b-functions-step-by-step.sql`
 3. Click "Run" to execute all steps at once
 
 **Option B: Run the original migration**
@@ -23,7 +23,7 @@ The error you're seeing means the PostgreSQL functions haven't been created yet.
 
 ## Step 2: Verify Functions Work
 
-1. Copy and paste `test-h1b-functions.sql` into Supabase SQL Editor
+1. Copy and paste `supabase/tests/h1b/test-h1b-functions.sql` into Supabase SQL Editor
 2. Run the tests to verify everything works
 3. You should see results like:
 
@@ -112,8 +112,8 @@ This gives you immediate data to test with before loading your real H1B dataset.
 
 ## Next Steps
 
-1. ✅ Create functions using `create-h1b-functions-step-by-step.sql`
-2. ✅ Test functions using `test-h1b-functions.sql`
+1. ✅ Create functions using `supabase/scripts/h1b/create-h1b-functions-step-by-step.sql`
+2. ✅ Test functions using `supabase/tests/h1b/test-h1b-functions.sql`
 3. ✅ Use `H1BStatisticsComponent` in your React app
 4. 📊 Load your real H1B data (optional)
 5. 🎨 Customize the dashboard components

@@ -11,7 +11,7 @@ All SQL files have been updated to use the correct table name `h1b_applications`
 First, run this to understand your current table structure:
 
 ```sql
--- Copy and paste check-h1b-table-schema.sql into Supabase SQL Editor
+-- Copy and paste supabase/scripts/h1b/check-h1b-table-schema.sql into Supabase SQL Editor
 ```
 
 This will show you:
@@ -25,7 +25,7 @@ This will show you:
 **Option A: Use the updated step-by-step script (Recommended)**
 
 ```sql
--- Copy and paste create-h1b-functions-step-by-step.sql into Supabase SQL Editor
+-- Copy and paste supabase/scripts/h1b/create-h1b-functions-step-by-step.sql into Supabase SQL Editor
 ```
 
 **Option B: Use the updated migration**
@@ -37,17 +37,17 @@ This will show you:
 ### Step 3: Test the Functions
 
 ```sql
--- Copy and paste test-h1b-functions.sql into Supabase SQL Editor
+-- Copy and paste supabase/tests/h1b/test-h1b-functions.sql into Supabase SQL Editor
 ```
 
 ## 🔧 **What's Been Updated**
 
 ### Files Updated for `h1b_applications`:
 
-1. ✅ **`create-h1b-functions-step-by-step.sql`** - Main setup script
-2. ✅ **`test-h1b-functions.sql`** - Test script
+1. ✅ **`supabase/scripts/h1b/create-h1b-functions-step-by-step.sql`** - Main setup script
+2. ✅ **`supabase/tests/h1b/test-h1b-functions.sql`** - Test script
 3. ✅ **`supabase/migrations/20240125_create_h1b_statistics_functions.sql`** - Migration file
-4. ✅ **`check-h1b-table-schema.sql`** - New schema checker
+4. ✅ **`supabase/scripts/h1b/check-h1b-table-schema.sql`** - New schema checker
 5. ✅ **Documentation files** - Updated references
 
 ### Functions Created:
@@ -117,9 +117,9 @@ function App() {
 
 ## 📊 **Next Steps**
 
-1. ✅ Run `check-h1b-table-schema.sql` to see your current setup
-2. ✅ Run `create-h1b-functions-step-by-step.sql` to create functions
-3. ✅ Run `test-h1b-functions.sql` to verify everything works
+1. ✅ Run `supabase/scripts/h1b/check-h1b-table-schema.sql` to see your current setup
+2. ✅ Run `supabase/scripts/h1b/create-h1b-functions-step-by-step.sql` to create functions
+3. ✅ Run `supabase/tests/h1b/test-h1b-functions.sql` to verify everything works
 4. 🎨 Use the React components in your app
 5. 📈 Enjoy fast H1B statistics powered by PostgreSQL!
 

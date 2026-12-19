@@ -11,7 +11,7 @@ These open-source, provider-neutral workflows work with an authenticated OfferPl
 Use each skill's `SKILL.md` in an agent that supports the Agent Skills directory format. Copy only the selected skill directory to the agent's configured skills location or point it at this checkout. Configure credentials separately using the agent's secure connection settings, and use the appropriate guides for your deployment:
 
 - [MCP setup and tools](../mcp/README.md)
-- [Agent API contract](../API_CONTRACT.md)
+- [Agent API contract](../docs/API_CONTRACT.md)
 - [ResumeGPT guide](../docs/ResumeGPT.md)
 
 The skills are instructions, not additional API endpoints or a hosted credential store. The user retains authority over external submissions, messages and AI data sharing. Keep actual resumes, submission artifacts and secrets in private, user-controlled storage.
