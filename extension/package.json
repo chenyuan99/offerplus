@@ -15,14 +15,15 @@
     "react-dom": "19.2.7"
   },
   "devDependencies": {
-    "wxt": "0.21.5",
-    "vite": "7.3.8",
-    "typescript": "5.9.3",
-    "chrome-types": "0.1.425",
+    "@resvg/resvg-js": "2.6.2",
+    "@types/node": "22.15.30",
     "@types/react": "19.2.7",
     "@types/react-dom": "19.2.3",
-    "@types/node": "22.15.30",
+    "chrome-types": "0.1.425",
     "happy-dom": "21.0.4",
-    "playwright": "1.59.1"
+    "playwright": "1.59.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "wxt": "0.21.5"
   }
 }
