@@ -91,6 +91,7 @@ create table if not exists api_keys (
 
 alter table api_keys enable row level security;
 
+DROP POLICY IF EXISTS "Users manage their own API keys" ON public.api_keys;
 create policy "Users manage their own API keys"
   on api_keys for all
   using  (auth.uid() = user_id)

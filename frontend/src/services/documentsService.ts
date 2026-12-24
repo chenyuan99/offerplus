@@ -70,8 +70,6 @@ export const documentsService = {
 
     if (uploadError) throw uploadError;
 
-    const { data: { publicUrl } } = supabase.storage.from('documents').getPublicUrl(filePath);
-
     const { data, error } = await supabase
       .from('documents')
       .insert({
@@ -79,7 +77,7 @@ export const documentsService = {
         type,
         name: name?.trim() || file.name,
         file_path: filePath,
-        file_url: publicUrl,
+        file_url: `storage://documents/${filePath}`,
         file_size: file.size,
         file_type: file.type,
       })
@@ -93,6 +91,14 @@ export const documentsService = {
     }
 
     return data as UserDocument;
+  },
+
+  download: async (document: UserDocument): Promise<void> => {
+    const { data, error } = await supabase.storage
+      .from('documents')
+      .createSignedUrl(document.file_path, 60, { download: document.name });
+    if (error) throw error;
+    globalThis.location.assign(data.signedUrl);
   },
 
   remove: async (document: UserDocument): Promise<void> => {

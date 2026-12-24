@@ -3,10 +3,10 @@
 
 DROP TABLE IF EXISTS accounts_userprofile CASCADE;
 DROP TABLE IF EXISTS tracks_applicationrecord CASCADE;
-DROP TABLE IF EXISTS tracks_company CASCADE;
+-- Keep tracks_company and tracks_job. These are shared reference tables
+-- with their own read policies in 20260523, and can still contain data.
 DROP TABLE IF EXISTS tracks_emailmessage CASCADE;
 DROP TABLE IF EXISTS tracks_emailthread CASCADE;
-DROP TABLE IF EXISTS tracks_job CASCADE;
 DROP TABLE IF EXISTS tracks_job_applicants CASCADE;
 -- h1b_applications is intentionally NOT dropped: the H1B pages
 -- (useH1BData, h1bStatisticsService) still read from it.
