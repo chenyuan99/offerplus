@@ -12,12 +12,15 @@ export default defineConfig({
       name: 'offerplus-install-icons',
       apply: 'build',
       generateBundle() {
-        // Keep one vector source for each shape. iOS applies its own corner mask.
+        //= openspec/changes/install-owlffer-icon/specs/pwa/spec.md#requirement-owl-icon
+        //# OfferPlus SHALL use a static Owl’ffer face for browser tabs, installed web apps and both install shortcuts while retaining the app identity and offline launch support.
+        // iOS and maskable launchers apply their own corner masks.
         for (const [name, width, shape] of [
-          ['icon-192', 192, 'icon'],
-          ['icon-512', 512, 'icon'],
-          ['icon-maskable-512', 512, 'icon-maskable'],
-          ['apple-touch-icon', 180, 'icon-maskable'],
+          ['owlffer-32', 32, 'owlffer'],
+          ['owlffer-192', 192, 'owlffer'],
+          ['owlffer-512', 512, 'owlffer'],
+          ['owlffer-maskable-512', 512, 'owlffer-maskable'],
+          ['owlffer-touch', 180, 'owlffer-maskable'],
         ] as const) {
           const svg = readFileSync(`public/icons/${shape}.svg`);
           const image = new Resvg(svg, { fitTo: { mode: 'width', value: width } });

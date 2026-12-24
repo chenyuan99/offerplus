@@ -699,3 +699,7 @@ comment-style = { meta = "--=", content = "--#" }
 pattern = "supabase/functions/agent-api/integration/product_usage.sql"
 type = "test"
 comment-style = { meta = "--=", content = "--#" }
+
+[[specification]]
+source = "openspec/changes/install-owlffer-icon/specs/pwa/spec.md"
+format = "markdown"

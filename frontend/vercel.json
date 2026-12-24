@@ -46,8 +46,9 @@
       "dest": "/assets/$1"
     },
     {
-      "src": "/favicon.ico",
-      "dest": "/favicon.ico"
+      "src": "/favicon\\.ico$",
+      "headers": { "content-type": "image/png" },
+      "dest": "/icons/owlffer-32.png"
     },
     {
       "src": "/manifest\\.webmanifest$",

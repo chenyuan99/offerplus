@@ -4,21 +4,30 @@ import { test } from 'node:test';
 import { chromium, devices, webkit } from 'playwright';
 import { preview } from 'vite';
 
+const tabPng = '/icons/owlffer-32.png';
+const tabIcon = '/icons/owlffer.svg';
+const touchIcon = '/icons/owlffer-touch.png';
 const readJson = file => JSON.parse(readFileSync(file, 'utf8'));
 
 test('Vercel serves PWA files before the SPA fallback and generic script rule', () => {
   const { routes } = readJson('vercel.json');
   const route = path => routes.find(rule => new RegExp('^' + rule.src + '$').test(path));
   const manifest = readJson('public/manifest.webmanifest');
-  for (const path of ['/offline.html', '/manifest.webmanifest', '/icons/apple-touch-icon.png',
+  for (const path of ['/offline.html', '/manifest.webmanifest', touchIcon,
     ...manifest.icons.map(icon => icon.src)]) {
     const rule = route(path);
     assert.equal(path.replace(new RegExp(rule.src), rule.dest), path);
   }
+  assert.equal(route('/favicon.ico').dest, tabPng);
   assert.match(route('/sw.js').headers['cache-control'], /max-age=0/);
   assert.equal(route('/dashboard').dest, '/index.html');
   assert.equal(route('/interview/problems/example').dest, '/interview/$1/index.html');
+  assert.equal(manifest.id, '/');
+  assert.equal(manifest.start_url, '/');
   assert.deepEqual(manifest.shortcuts.map(item => item.url), ['/add-application', '/dashboard']);
+  for (const shortcut of manifest.shortcuts) {
+    assert.equal(shortcut.icons[0].src, '/icons/owlffer-192.png');
+  }
 });
 
 async function openApp(t, options = {}, plugins = []) {
@@ -72,6 +81,44 @@ async function waitForControl(page) {
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
 }
 
+//= openspec/changes/install-owlffer-icon/specs/pwa/spec.md#requirement-owl-icon
+//# OfferPlus SHALL use a static Owl’ffer face for browser tabs, installed web apps and both install shortcuts while retaining the app identity and offline launch support.
+async function checkIcons(page, icons) {
+  assert.deepEqual(await page.locator('link[rel="icon"]').evaluateAll(links => links.map(link => link.getAttribute('href'))), [tabPng, tabIcon]);
+  assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'), touchIcon);
+  assert.deepEqual(icons.map(icon => icon.src), [
+    '/icons/owlffer-192.png', '/icons/owlffer-512.png', '/icons/owlffer-maskable-512.png',
+    tabIcon, '/icons/owlffer-maskable.svg',
+  ]);
+  const png = icons.filter(icon => icon.type === 'image/png');
+  assert.deepEqual(png.map(icon => icon.sizes), ['192x192', '512x512', '512x512']);
+  for (const icon of [...icons, { src: tabPng, sizes: '32x32' }, { src: touchIcon, sizes: '180x180' }]) {
+    const fullBleed = icon.src === touchIcon || icon.src.includes('maskable');
+    if (icon.src !== touchIcon) assert.equal(icon.purpose ?? 'any', fullBleed ? 'maskable' : 'any');
+    const result = await page.evaluate(async src => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 32;
+      canvas.height = 32;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0, 32, 32);
+      const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data);
+      return {
+        size: image.naturalWidth + 'x' + image.naturalHeight,
+        corner: pixel(0, 0)[3],
+        eyes: [pixel(11, 16), pixel(20, 16)],
+        face: pixel(16, 14),
+      };
+    }, icon.src);
+    if (icon.sizes !== 'any') assert.equal(result.size, icon.sizes);
+    assert.equal(result.corner, fullBleed ? 255 : 0);
+    for (const eye of result.eyes) assert.deepEqual(eye, [134, 31, 65, 255]);
+    assert.deepEqual(result.face, [255, 241, 206, 255]);
+  }
+}
+
 //= openspec/changes/fix-pwa-installation/specs/pwa/spec.md#requirement-offline-launch
 //# The service worker SHALL cache versioned public build files, serve the homepage or a retry page offline and leave private responses uncached.
 test('first install caches public files, keeps private URLs out and supports offline retry', async t => {
@@ -80,19 +127,7 @@ test('first install caches public files, keeps private URLs out and supports off
   const session = await page.context().newCDPSession(page);
   const manifest = await session.send('Page.getAppManifest');
   assert.deepEqual(manifest.errors, []);
-  const icons = JSON.parse(manifest.data).icons.filter(icon => icon.type === 'image/png');
-  assert.deepEqual(icons.map(icon => icon.sizes), ['192x192', '512x512', '512x512']);
-  assert.equal(icons[2].purpose, 'maskable');
-  icons.push({ src: await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'), sizes: '180x180' });
-  for (const icon of icons) {
-    const size = await page.evaluate(async src => {
-      const image = new Image();
-      image.src = src;
-      await image.decode();
-      return image.naturalWidth + 'x' + image.naturalHeight;
-    }, icon.src);
-    assert.equal(size, icon.sizes);
-  }
+  await checkIcons(page, JSON.parse(manifest.data).icons);
 
   await page.evaluate(() => fetch('/api/private?test=1').then(response => response.text()));
   await page.goto(url + 'dashboard?test=1', { waitUntil: 'domcontentloaded' });
@@ -109,6 +144,8 @@ test('first install caches public files, keeps private URLs out and supports off
   await page.getByRole('link', { name: 'Get started' }).waitFor();
   await page.goto(url + 'add-application', { waitUntil: 'domcontentloaded' });
   await page.getByRole('heading', { name: "You're offline" }).waitFor();
+  assert.deepEqual(await page.locator('link[rel="icon"]').evaluateAll(links => links.map(link => link.getAttribute('href'))), [tabPng, tabIcon]);
+  await page.locator('img.icon').evaluate(image => image.decode());
   await page.context().setOffline(false);
   await page.getByRole('button', { name: 'Try again' }).click();
   await page.waitForURL(/login\?redirectTo=%2Fadd-application/i, { waitUntil: 'domcontentloaded' });

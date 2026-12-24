@@ -18,10 +18,11 @@ REVIEWED_ASSETS = {
     'dist/assets/noto-sans-latin-400-normal-DPpKfCgK.woff': '18e2e5b23a9bc5e8e636d6c7984b8ac6635aefc1c497ed1c5012f3c637761b91',
     'dist/assets/noto-sans-latin-ext-400-normal-CNh9dRW_.woff': '7d1342e0aff3b553fd479b7375d5d16b1c029b0ccb1f0d6077fd012ee895506a',
     'dist/assets/noto-sans-symbols-2-symbols-400-normal-1543TeiR.woff': '037f0debac96bfbae0376e70a419ddef2c0b17b12655396c89ac6d950ee2bca0',
-    'dist/icons/apple-touch-icon.png': '69bb0151d5026ab78445e4fd617ba196779da55850d67d887feaa05168550cc1',
-    'dist/icons/icon-192.png': '341df16b91b33daa5e18d5ebbc9e133619875b366e3da6f0893e0f1afd4c5b8e',
-    'dist/icons/icon-512.png': '417df03c088c57b6e8b1b0ab832c772e61860961ff7f160f71975b177c87e9e8',
-    'dist/icons/icon-maskable-512.png': '401b534c66c2544ecacf6ed3cc95ff520b7d4ee79be711806250963f89c1500a',
+    'dist/icons/owlffer-32.png': '6028334a0e72377ffa19dfd60772165c99c9f374427b219caee27c47275f805a',
+    'dist/icons/owlffer-touch.png': '271cab2f17079a7735eb517dc0d1f36c919dd889b0ee258715f84a5351af5bb7',
+    'dist/icons/owlffer-192.png': 'dfea403743efda98c43c4a4e7aff5f732d9dd9910123fb432b6426eb193f716c',
+    'dist/icons/owlffer-512.png': '3b75876714b6e03d041cb596d5aee666ac6b9b98245e6d3e0fca5ffa7c73e567',
+    'dist/icons/owlffer-maskable-512.png': '597cc8673307c503f58bc6686d25c8bd05ed70ca0f92554a65cfbf711bd6ac78',
 }
 # Public CI only. Re-review the source and reproduce all exports before updating.
 ICON_DIR = 'mobile/OffersPlus/Assets.xcassets/AppIcon.appiconset'
