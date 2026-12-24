@@ -1,23 +1,22 @@
 #!/bin/bash
-# Generates AppIcon.png at all required iOS sizes from AppIcon.svg
-# Requires: brew install librsvg
-
-set -e
+# Export the full-bleed Owl’ffer artwork using the macOS image tools.
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-SVG="$SCRIPT_DIR/AppIcon.svg"
+SRC="$SCRIPT_DIR/logo-source.png"
 OUT="$SCRIPT_DIR/../OffersPlus/Assets.xcassets/AppIcon.appiconset"
 
-if ! command -v rsvg-convert &>/dev/null; then
-  echo "rsvg-convert not found. Install with: brew install librsvg"
+read -r width height alpha < <(
+  sips -g pixelWidth -g pixelHeight -g hasAlpha "$SRC" |
+    awk '/pixelWidth:/ {w=$2} /pixelHeight:/ {h=$2} /hasAlpha:/ {print w, h, $2}'
+)
+if [[ "$width" != "$height" || "$width" -lt 1024 || "$alpha" != no ]]; then
+  echo "Use a square PNG at least 1024 pixels wide without an alpha channel." >&2
   exit 1
 fi
 
-sizes=(20 29 40 58 60 76 80 87 120 152 167 180 1024)
-
-for size in "${sizes[@]}"; do
-  rsvg-convert -w "$size" -h "$size" "$SVG" -o "$OUT/AppIcon-${size}.png"
-  echo "  ✓ ${size}x${size}"
+for size in 20 29 40 58 60 76 80 87 120 152 167 180 1024; do
+  sips --resampleWidth "$size" "$SRC" --out "$OUT/AppIcon-${size}.png" >/dev/null
 done
 
 echo "Done. Icons written to $OUT"

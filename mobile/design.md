@@ -6,8 +6,8 @@
 |---|---|---|
 | Primary | `#861F41` | Buttons, links, accent, navigation tint |
 | Primary Dark | `#621531` | Pressed states, gradients |
-| Primary Light | `#9B2335` | Icon gradient top |
-| Icon Dark | `#5A1020` | Icon gradient bottom |
+| Mint | `#A9D6C5` | App icon background |
+| Cream | `#FFF1CE` | Owl’ffer’s face |
 
 The iOS accent color is set in `Assets.xcassets/AccentColor.colorset` and matches the web primary exactly. In dark mode it shifts slightly lighter to maintain contrast.
 
@@ -15,20 +15,14 @@ The iOS accent color is set in `Assets.xcassets/AccentColor.colorset` and matche
 
 ## App Icon
 
-**Source:** `Assets/AppIcon.svg`
-**Generated:** `OffersPlus/Assets.xcassets/AppIcon.appiconset/` (13 sizes, 20px–1024px)
+The iOS icon uses the calm Owl’ffer pose (H1) on mint. Keep the full square
+artwork in `mobile/Assets/logo-source.png`. iOS applies the rounded corners.
 
-**Design:**
-- Background: linear gradient `#9B2335` → `#5A1020` (top-left to bottom-right)
-- Motif: white bold `+` symbol (rounded caps, 128px stroke weight at 1024px)
-- Ring: white circle at 15% opacity behind the `+` for depth
-- Corners: clipped to squircle by iOS automatically
+Use an opaque RGB PNG at least 1024 pixels wide. From the repository root
+on macOS, regenerate the 13 sizes in `mobile/OffersPlus/Assets.xcassets/AppIcon.appiconset/`
+with the built-in `sips` tool.
 
-The `+` directly references "Plus" in OfferPlus and reads as positive outcomes (more offers).
-
-**Regenerate icons after editing the SVG:**
 ```bash
-brew install librsvg   # one-time
 bash mobile/Assets/generate-icons.sh
 ```
 
