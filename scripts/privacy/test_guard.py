@@ -9,6 +9,9 @@ from urllib.parse import quote
 from uuid import uuid4
 
 GUARD = Path(__file__).resolve().with_name('guard.py')
+ICON_SET = Path('mobile/OffersPlus/Assets.xcassets/AppIcon.appiconset')
+SMALL_ICON = ICON_SET / 'AppIcon-20.png'
+SOURCE_ICON = Path('mobile/Assets/logo-source.png')
 
 
 class PublicationTests(unittest.TestCase):
@@ -127,6 +130,71 @@ class PublicationTests(unittest.TestCase):
         del self.env['REFERRAL_REFERENCE_FILE']
         self.commit('Referral email: ' + uuid4().hex + '@example.invalid')
         self.check_guard('--public-range', self.base, self.git('rev-parse', 'HEAD').stdout.strip())
+
+    def stage_icon(self, name=SMALL_ICON):
+        target = self.work / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((GUARD.parents[2] / name).read_bytes())
+        self.git('add', name)
+        return target
+
+    def check_public(self, *, blocked=True, base=None):
+        tip = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.check_guard('--public-range', base or self.base, tip, blocked=blocked)
+
+    #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-reviewed-ios-icons
+    ## Public CI SHALL accept only the reviewed bytes at each pinned iOS icon path with mode 100644 and reject unreviewed binaries throughout the proposed history.
+    def test_reviewed_icons_are_public_only(self):
+        self.stage_icon(SOURCE_ICON)
+        icons = list((GUARD.parents[2] / ICON_SET).glob('AppIcon-*.png'))
+        self.assertEqual(len(icons), 13)
+        for icon in icons:
+            self.stage_icon(ICON_SET / icon.name)
+        self.check_guard('--staged')
+        self.git('commit', '-qm', 'reviewed artwork')
+        self.check_public(blocked=False)
+        self.check_guard('--history')
+        self.assertNotEqual(self.run_cmd('git', 'push', 'local', 'main').returncode, 0)
+
+    def test_icon_copy_is_blocked_even_when_blob_is_already_reachable(self):
+        icon = self.stage_icon()
+        self.git('commit', '-qm', 'reviewed')
+        reviewed = self.git('rev-parse', 'HEAD').stdout.strip()
+        (self.work / 'copy.png').write_bytes(icon.read_bytes())
+        self.git('add', 'copy.png')
+        self.git('commit', '-qm', 'duplicate')
+        self.check_public()
+        self.check_public(base=reviewed)
+
+    def test_icon_change_reverted_before_tip_is_blocked(self):
+        icon = self.stage_icon()
+        icon.write_bytes(icon.read_bytes() + b'changed')
+        self.git('add', SMALL_ICON)
+        self.git('commit', '-qm', 'changed bytes')
+        self.stage_icon()
+        self.git('commit', '-qm', 'restore original')
+        self.check_public()
+
+    def test_icon_mode_and_text_substitution_are_blocked(self):
+        self.stage_icon()
+        self.git('update-index', '--chmod=+x', SMALL_ICON)
+        self.git('commit', '-qm', 'executable')
+        self.check_public()
+        executable = self.git('rev-parse', 'HEAD').stdout.strip()
+        (self.work / SMALL_ICON).write_text('ordinary text')
+        self.git('add', '--chmod=-x', SMALL_ICON)
+        self.git('commit', '-qm', 'replace artwork')
+        self.check_public(base=executable)
+
+    def test_icon_does_not_exempt_other_files(self):
+        self.stage_icon()
+        self.commit('-'.join(('referral', 'canary', uuid4().hex)))
+        self.check_public()
+        previous = self.git('rev-parse', 'HEAD').stdout.strip()
+        (self.work / ICON_SET / 'extra.png').write_bytes(b'\x89PNG\0extra')
+        self.git('add', ICON_SET)
+        self.git('commit', '-qm', 'unknown binary')
+        self.check_public(base=previous)
 
     def test_clean_push(self):
         self.commit('permitted')

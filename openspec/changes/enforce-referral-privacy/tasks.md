@@ -16,3 +16,7 @@
 ## 2. Browser verification
 
 - [x] 2.1 Run the Chromium network, history and storage checks in a Playwright environment.
+
+## 3. Reviewed iOS icons
+
+- [x] 3.1 Verify the 14 reviewed PNGs in public CI and test substitutions, copies, intermediate commits, unrelated files and private checks.
