@@ -61,6 +61,19 @@ Deno.test('provider sends selected input as data and uses fixed server configura
   assert.deepEqual(result.usage, { promptTokens: 20, completionTokens: 10, totalTokens: 30 });
 });
 
+//= openspec/changes/connect-resume-opportunities/specs/resume-opportunities/spec.md#requirement-jobgpt-handoff
+//# JobGPT SHALL accept the selected opportunity and saved version by ID and require consent before sending their text.
+Deno.test('job evidence is bounded and separated from the candidate and instructions', async () => {
+  const job = { jobTitle: 'Data', employer: 'Example', jobDescription: 'SQL' };
+  const generate = createOpenAIJobGPTProvider('test-key', async (_url, options) => {
+    const body = JSON.parse(String(options?.body));
+    assert.deepEqual(JSON.parse(body.messages[1].content).job, { title: 'Data', employer: 'Example', description: 'SQL' });
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: 'Answer' } }] });
+  });
+  assert.equal((await handleJobGPTRequest(request({ ...payload, ...job }), { ...deps, generate })).status, 200);
+  assert.equal((await handleJobGPTRequest(request({ ...payload, ...job, jobDescription: 'x'.repeat(20001) }), deps)).status, 413);
+});
+
 Deno.test('provider failure and invalid results are sanitized without retries', async () => {
   for (const [fetcher, expected] of [
     [async () => new Response('private provider info', { status: 429 }), 429],

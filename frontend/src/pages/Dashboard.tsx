@@ -11,12 +11,18 @@ import { CompanyLogo } from '../components/CompanyLogo';
 import { extractCompanyNameFromUrl } from '../utils/companyLogo';
 
 import { displayDate, stages, website } from '../utils/applicationTracker';
+import { readVersion, opportunityHref } from '../services/resumeOpportunity';
+
+type TrackedApplication = Application & {
+  resume_confirmations?: { resume_versions: { id: string; name: string } } | null;
+};
 
 const ITEMS_PER_PAGE = 10;
 
 async function loadApplications() {
   try {
-    return await supabase.from('applications').select('*').order('date_applied', { ascending: false });
+    return await supabase.from('applications').select('*,resume_confirmations(resume_versions(id,name))')
+      .order('date_applied', { ascending: false });
   } catch (error) {
     return { data: null, error };
   }
@@ -27,7 +33,7 @@ async function loadApplications() {
 //= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-welcome-and-empty-state
 //# The website SHALL greet visitors and reserve the calm owl for a successfully loaded, empty, unfiltered tracker.
 export function Dashboard() {
-  const [applications, setApplications] = useState<Application[]>([]);
+  const [applications, setApplications] = useState<TrackedApplication[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -302,8 +308,31 @@ function practiceTrack(title: string) {
   return 'engineering';
 }
 
+//= openspec/changes/connect-resume-opportunities/specs/resume-opportunities/spec.md#requirement-confirmed-submission
+//# The dashboard SHALL show the confirmed resume text for an application independently of draft links.
+function SubmittedText({ app }: Readonly<{ app: TrackedApplication }>) {
+  const version = app.resume_confirmations?.resume_versions;
+  const [text, setText] = useState('');
+  const [failed, setFailed] = useState(false);
+  if (!version) return null;
+  return (
+    <details className="col-span-full rounded-md bg-gray-50 px-3 py-2 text-sm wrap-anywhere" onToggle={event => {
+      if (!event.currentTarget.open || text) return;
+      setFailed(false);
+      void readVersion(app.user_id, version.id).then(row => setText(row.resume_text)).catch(() => setFailed(true));
+    }}>
+      <summary className="cursor-pointer font-medium">Submitted resume · {version.name}</summary>
+      <p className="my-2 text-xs text-gray-600">Confirmed text snapshot · Original file formatting is not included.</p>
+      <Link className="mb-3 inline-block font-medium text-[#861F41] hover:underline"
+        to={opportunityHref('jobgpt', { applicationId: app.id }, version.id)}>Use this version in JobGPT →</Link>
+      {failed ? <p role="alert">Unable to load this resume. Reopen to retry.</p> :
+        <div className="max-h-80 overflow-auto whitespace-pre-wrap">{text || 'Loading text…'}</div>}
+    </details>
+  );
+}
+
 interface RowProps {
-  app: Application;
+  app: TrackedApplication;
   tone: string;
   edit: () => void;
 }
@@ -337,6 +366,8 @@ function ApplicationRow({ app, tone, edit }: Readonly<RowProps>) {
       <div className="col-start-2 row-start-1 row-span-2 flex flex-col items-end font-medium text-[#861F41] md:col-auto md:row-auto md:flex-row md:items-center">
         <button type="button" onClick={edit} aria-label={`Edit ${app.job_title} at ${name}`}
           className="min-h-11 px-2 hover:underline">Edit</button>
+        <Link to={opportunityHref('resumegpt', { applicationId: app.id })} aria-label={`ResumeGPT for ${app.job_title} at ${name}`}
+          className="inline-flex min-h-11 items-center px-2 hover:underline">ResumeGPT</Link>
         <Link to="/referrals" state={{ employer, applicationId: app.id }}
           aria-label={`Referral for ${app.job_title} at ${name}`}
           className="inline-flex min-h-11 items-center px-2 hover:underline">
@@ -349,6 +380,7 @@ function ApplicationRow({ app, tone, edit }: Readonly<RowProps>) {
           </Link>
         )}
       </div>
+      <SubmittedText key={app.resume_confirmations?.resume_versions.id} app={app} />
     </li>
   );
 }

@@ -46,6 +46,10 @@ for pass in 1 2; do
   psql < "$MIGRATIONS/20261213010000_chrome_extension.sql"
 done
 psql < chrome.sql
+for pass in 1 2; do
+  psql < "$MIGRATIONS/20261224010000_resume_opportunities.sql"
+done
+psql < resume_opportunities.sql
 
 # Exercise the H1B status-option functions in a separate disposable database.
 psql -c "CREATE DATABASE h1b_status_test;"

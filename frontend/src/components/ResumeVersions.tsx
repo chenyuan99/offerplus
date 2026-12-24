@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { recommendVersion } from '../services/resumeOpportunity';
 import {
   deleteResumeVersion,
   linkResumeVersion,
@@ -16,6 +17,8 @@ interface ResumeVersionsProps {
   selectedVersionId: string | null;
   onSelect: (text: string, id: string | null) => void;
   match?: MatchSummary | null;
+  jobDescription?: string;
+  targetApplicationId?: number | null;
 }
 
 const EMPTY_DATA: SavedResumeData = { versions: [], applications: [], links: [] };
@@ -29,11 +32,13 @@ export function ResumeVersions(props: Readonly<ResumeVersionsProps>) {
 }
 
 function ResumeVersionsPanel({
-  userId, resumeText, selectedVersionId, onSelect, match,
+  userId, resumeText, selectedVersionId, onSelect, match, jobDescription = '', targetApplicationId,
 }: Readonly<ResumeVersionsProps>) {
   const [data, setData] = useState(EMPTY_DATA);
   const [name, setName] = useState('');
-  const [applicationId, setApplicationId] = useState('');
+  const [applicationId, setApplicationId] = useState(targetApplicationId?.toString() ?? '');
+  const description = useDeferredValue(jobDescription);
+  const best = useMemo(() => recommendVersion(data.versions, description), [data.versions, description]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -123,6 +128,14 @@ function ResumeVersionsPanel({
         <p className="mt-1 text-sm text-gray-600">Save a named snapshot of your resume text, then use it for future job comparisons.</p>
       </div>
       {loading && <output className="block text-sm text-gray-600">Loading resume versions…</output>}
+      {best && description === jobDescription && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="wrap-anywhere">Closest saved version <strong>{best.version.name}</strong> · {best.score}% text similarity</span>
+          {best.version.id === selectedVersionId ? <span>Selected</span> :
+            <button className={buttonClass} disabled={locked} type="button"
+              onClick={() => onSelect(best.version.resume_text, best.version.id)}>Use recommended version</button>}
+        </div>
+      )}
       {notice && <output className="block text-sm text-green-700">{notice}</output>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className="space-y-2">
@@ -155,9 +168,9 @@ function ResumeVersionsPanel({
           <p className="text-sm text-gray-600">Saved versions can contain at most 20,000 characters.</p>
         )}
       </div>
-      <div className="space-y-2 border-t border-gray-200 pt-4">
+      {targetApplicationId !== null && <div className="space-y-2 border-t border-gray-200 pt-4">
         <label htmlFor="resume-version-application" className="block text-sm font-medium text-gray-700">Link to an application</label>
-        <select id="resume-version-application" className={fieldClass} disabled={locked || data.applications.length === 0}
+        <select id="resume-version-application" className={fieldClass} disabled={locked || Boolean(targetApplicationId) || data.applications.length === 0}
           value={applicationId} onChange={event => setApplicationId(event.target.value)}>
           <option value="">Select an existing application</option>
           {data.applications.map(application => (
@@ -179,7 +192,7 @@ function ResumeVersionsPanel({
           onClick={() => { void linkApplication(); }}>
           {existingLink ? 'Update application link' : 'Link selected version'}
         </button>
-      </div>
+      </div>}
     </section>
   );
 }

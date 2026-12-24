@@ -10,8 +10,7 @@ import Callback from './pages/auth/Callback';
 import { Profile } from './pages/Profile';
 import { Companies } from './pages/Companies';
 import { CompanyDetail } from './pages/CompanyDetail';
-import { JobGPT } from './pages/JobGPT';
-import { ResumeGPT } from './pages/ResumeGPT';
+import { OpportunityRoute } from './pages/OpportunityRoute';
 import { JobPostings } from './pages/JobPostings';
 import { AddApplication } from './pages/AddApplication';
 import EditApplication from './pages/EditApplication';
@@ -175,7 +174,7 @@ function AppContent() {
               path="/jobgpt"
               element={
                 <ProtectedRoute>
-                  <JobGPT />
+                  <OpportunityRoute tool="jobgpt" />
                 </ProtectedRoute>
               }
             />
@@ -183,7 +182,7 @@ function AppContent() {
               path="/resumegpt"
               element={
                 <ProtectedRoute>
-                  <ResumeGPT />
+                  <OpportunityRoute tool="resumegpt" />
                 </ProtectedRoute>
               }
             />

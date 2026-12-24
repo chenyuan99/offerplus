@@ -2,6 +2,7 @@ import { Owlffer } from '../components/Owlffer'
 import { OwlfferLoader } from '../components/OwlfferLoader'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { opportunityHref } from '../services/resumeOpportunity'
 import { supabase, type User } from '../lib/supabase'
 
 // Only deployment configuration supplies the navigation target. The request
@@ -158,6 +159,8 @@ export function SavedJobs() {
             {row.job_title} ↗
           </a>
           <p>{row.company_name}</p>
+          <Link className="mr-4 inline-flex min-h-11 items-center font-medium text-[#861F41] hover:underline"
+            to={opportunityHref('resumegpt', { savedJobId: row.id })}>Open in ResumeGPT</Link>
           {row.application_id && (
             <Link className="underline" to={'/edit/' + row.application_id}>
               View application
