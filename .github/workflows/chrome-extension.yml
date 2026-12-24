@@ -4,6 +4,7 @@ on:
     paths:
       - 'extension/**'
       - 'frontend/src/components/Owlffer.*'
+      - 'frontend/public/icons/owlffer.svg'
       - '.github/workflows/chrome-extension.yml'
       - 'supabase/functions/agent-api/**'
       - 'frontend/src/pages/Extension.tsx'

@@ -2,6 +2,8 @@
 
 This Manifest V3 pilot reads the active HTTPS listing when you open the popup. Review the title, employer, source URL and sponsorship wording before selecting **Check job** or **Save job**. Check history before recording an application. **Mark as applied** records a submission you already made. It never interacts with the employer's form.
 
+The Chrome toolbar and extension manager use the same Owl’ffer portrait as the OfferPlus browser tab. WXT generates PNGs from `../frontend/public/icons/owlffer.svg` at build time. Run the build from the repository checkout. The ZIP includes the icons and works without a separate frontend installation.
+
 ## Preview locally
 
 Use Node 24 in this directory. Run these commands with no production credentials.

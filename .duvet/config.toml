@@ -703,3 +703,10 @@ comment-style = { meta = "--=", content = "--#" }
 [[specification]]
 source = "openspec/changes/install-owlffer-icon/specs/pwa/spec.md"
 format = "markdown"
+
+[[specification]]
+source = "openspec/changes/brand-chrome-icon/specs/chrome-extension/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "extension/wxt.config.ts"

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { Resvg } from '@resvg/resvg-js'
 import { chromium } from 'playwright'
 
 const unpacked = process.argv.includes('--packaged') ? '.output/tested' : '.output/chrome-mv3'
@@ -12,6 +13,21 @@ assert.deepEqual(manifest.host_permissions, [
   (process.env.OFFERPLUS_API_ORIGIN || 'https://preview.invalid') + '/*',
 ])
 assert.ok(!manifest.content_scripts?.length)
+
+//= openspec/changes/brand-chrome-icon/specs/chrome-extension/spec.md#requirement-extension-icons
+//# OfferPlus SHALL package local Owl’ffer PNGs for both the Chrome toolbar and extension identity without changing the popup or requested permissions.
+assert.equal(manifest.action.default_popup, 'popup.html')
+assert.deepEqual(manifest.action.default_icon, manifest.icons)
+const sizes = [16, 20, 24, 32, 48, 128]
+assert.deepEqual(Object.keys(manifest.icons).map(Number), sizes)
+const svg = readFileSync(new URL('../../frontend/public/icons/owlffer.svg', import.meta.url))
+for (const size of sizes) {
+  const path = `icons/owlffer-${size}.png`
+  assert.equal(manifest.icons[size], path)
+  const expected = new Resvg(svg, { fitTo: { mode: 'width', value: size } })
+  assert.deepEqual(readFileSync(resolve(dir, path)), expected.render().asPng(), path)
+}
+
 const context = await chromium.launchPersistentContext('', {
   channel: 'chromium',
   headless: true,
