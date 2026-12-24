@@ -36,8 +36,8 @@ GRANT EXECUTE ON FUNCTION public.match_h1b_employer(text) TO authenticated, serv
 -- Keep the extension's existing service-only RPC and lower-case name contract.
 CREATE OR REPLACE FUNCTION public.employer_filings(company text)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
-  SELECT CASE WHEN result ? 'employer'
-    THEN result || jsonb_build_object('employer', lower(result->>'employer'))
+  SELECT CASE WHEN result ? 'filings'
+    THEN jsonb_set(result, '{employer}', to_jsonb(lower(result->>'employer')))
     ELSE result END
   FROM public.match_h1b_employer(company) AS result;
 $$;
