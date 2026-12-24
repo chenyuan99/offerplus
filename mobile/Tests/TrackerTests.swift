@@ -80,7 +80,12 @@ struct TrackerTests {
         precondition(DeletionRequest(owner: nil, confirmation: "DELETE") == nil)
         precondition(DeletionRequest(owner: id, confirmation: "DELET") == nil)
         precondition(DeletionRequest(owner: id, confirmation: "DELETE")?.owner == id)
-        precondition(OfferPlusLinks.privacy.host == "www.offerplus.io")
+        for link in [OfferPlusLinks.privacy, OfferPlusLinks.support, OfferPlusLinks.terms] {
+            precondition(link.scheme == "https" && link.host == "www.offerplus.io")
+        }
+        precondition(OfferPlusLinks.privacy.path == "/privacy")
+        precondition(OfferPlusLinks.support.path == "/support")
+        precondition(OfferPlusLinks.terms.path == "/terms")
     }
 
     static func main() async {

@@ -33,7 +33,7 @@ export function Privacy() {
       <section className="space-y-3">
         <h2 className="text-xl font-semibold text-gray-900">Your rights and questions</h2>
         <p>To request access, corrections, an export or deletion of your data, or to withdraw consent, email{' '}
-          <a className="break-all font-semibold text-[#861f41] underline" href={'mailto:' + supportEmail}>{supportEmail}</a>.
+          <a className="break-all font-semibold text-[#861F41] underline" href={'mailto:' + supportEmail}>{supportEmail}</a>.
           We may ask you to verify your account before acting on a request.</p>
         <p>We’ll post changes to this policy here and update the date above.</p>
       </section>

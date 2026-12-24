@@ -85,7 +85,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            .alert("Couldn’t sign out. Try again.", isPresented: $signOutFailed) { Button("OK") {} }
+            .alert("Couldn’t sign out. Try again.", isPresented: $signOutFailed) { Button("OK") { signOutFailed = false } }
         }
     }
 
@@ -135,7 +135,7 @@ private struct DeleteAccountView: View {
         .interactiveDismissDisabled(deleting)
         .navigationTitle("Delete account")
         .alert("Permanently delete your account?", isPresented: $confirming) {
-            Button("Cancel", role: .cancel) {}
+            Button("Cancel", role: .cancel) { text = "" }
             Button("Delete permanently", role: .destructive) {
                 guard let request, !deleting else { return }
                 deleting = true

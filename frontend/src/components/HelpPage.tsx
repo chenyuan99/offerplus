@@ -31,7 +31,7 @@ export function HelpPage({ title, summary, page, children }: Props) {
       </header>
       <div className="space-y-7 p-6 leading-relaxed sm:p-10">
         {children}
-        <nav aria-label="Help and policies" className="flex flex-wrap gap-x-6 gap-y-2 border-t border-gray-200 pt-5 text-sm font-semibold text-[#861f41] underline underline-offset-4">
+        <nav aria-label="Help and policies" className="flex flex-wrap gap-x-6 gap-y-2 border-t border-gray-200 pt-5 text-sm font-semibold text-[#861F41] underline underline-offset-4">
           {page === 'support' ? <Link to="/privacy">Privacy policy</Link> : <Link to="/support">Help &amp; support</Link>}
           <Link to="/terms">Terms of service</Link>
         </nav>

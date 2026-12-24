@@ -36,9 +36,16 @@ struct LoginProviders: Decodable {
 }
 
 enum OfferPlusLinks {
-    static let privacy = URL(string: "https://www.offerplus.io/privacy")!
-    static let support = URL(string: "https://www.offerplus.io/support")!
-    static let terms = URL(string: "https://www.offerplus.io/terms")!
+    private static let website: URL = {
+        var parts = URLComponents()
+        parts.scheme = "https"
+        parts.host = Bundle.main.object(forInfoDictionaryKey: "OfferPlusWebsiteHost") as? String ?? "www.offerplus.io"
+        return parts.url!
+    }()
+
+    static let privacy = website.appendingPathComponent("privacy")
+    static let support = website.appendingPathComponent("support")
+    static let terms = website.appendingPathComponent("terms")
 }
 
 struct AppleChallenge {

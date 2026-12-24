@@ -36,3 +36,30 @@ test('theme switch fits next to the mobile menu and supports keyboard selection 
   await mode('Light').click();
   await page.locator('html[data-theme="light"]').waitFor();
 });
+
+test('public help and privacy links use the dark theme accent and work without a session', async t => {
+  const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
+  t.after(() => server.close());
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 720 }, colorScheme: 'dark' });
+  page.setDefaultTimeout(7000);
+  await page.goto(server.resolvedUrls.local[0] + 'support');
+  const article = page.getByRole('article');
+  const policy = article.getByRole('link', { name: 'Privacy policy' });
+  const usesAccent = link => link.evaluate(element => {
+    const style = getComputedStyle(element);
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--op-accent)';
+    element.append(probe);
+    const expected = getComputedStyle(probe).color;
+    probe.remove();
+    return style.getPropertyValue('--op-accent').trim() !== '' && style.color === expected;
+  });
+  assert.ok(await usesAccent(policy));
+  await policy.click();
+  await article.getByRole('heading', { name: 'Privacy policy' }).waitFor();
+  assert.ok(await usesAccent(article.getByRole('link', { name: 'support@offerplus.io' })));
+  await article.getByRole('link', { name: 'Help & support' }).click();
+  await article.getByRole('heading', { name: 'OfferPlus support' }).waitFor();
+});

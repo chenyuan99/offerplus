@@ -6,6 +6,8 @@
 	<string>OfferPlus</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>OfferPlusWebsiteHost</key>
+	<string>www.offerplus.io</string>
 	<key>LogoDevToken</key>
 	<string>$(LOGO_DEV_PUBLISHABLE_KEY)</string>
 	<key>CFBundleDevelopmentRegion</key>

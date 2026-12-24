@@ -24,7 +24,7 @@ struct OffersPlusApp: App {
             .alert("Account deleted", isPresented: Binding(
                 get: { authState.deletionNotice != nil },
                 set: { if !$0 { authState.deletionNotice = nil } }
-            )) { Button("OK") {} } message: { Text(authState.deletionNotice ?? "") }
+            )) { Button("OK") { authState.deletionNotice = nil } } message: { Text(authState.deletionNotice ?? "") }
             .onReceive(NotificationCenter.default.publisher(for: ASAuthorizationAppleIDProvider.credentialRevokedNotification)) { _ in
                 guard authState.providers.contains("apple") else { return }
                 Task { try? await authState.signOut() }
