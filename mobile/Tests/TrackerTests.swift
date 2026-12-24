@@ -49,6 +49,10 @@ struct TrackerTests {
         guard let callback = LoginMethod.callback,
               var components = URLComponents(url: callback, resolvingAgainstBaseURL: false)
         else { preconditionFailure("Invalid sign-in callback configuration") }
+        var expected = URLComponents()
+        expected.scheme = "io.offerplus"
+        expected.host = "login-callback"
+        precondition(components == expected)
         let sample = URLQueryItem(name: "code", value: "sample")
         components.queryItems = [sample]
         precondition(components.url.flatMap(LoginMethod.emailCode) == sample.value)
