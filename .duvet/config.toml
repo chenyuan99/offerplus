@@ -710,3 +710,17 @@ format = "markdown"
 
 [[source]]
 pattern = "extension/wxt.config.ts"
+
+[[specification]]
+source = "openspec/changes/upgrade-ios-tracker/specs/ios-opportunities/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "mobile/Listing/Listing.swift"
+
+[[source]]
+pattern = "mobile/OffersPlus/Models/Opportunities.swift"
+
+[[source]]
+pattern = "mobile/Tests/OpportunityTests.swift"
+type = "test"

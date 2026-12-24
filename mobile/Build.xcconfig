@@ -1,0 +1,3 @@
+// Local and CI builds may supply the same publishable key as the web dashboard.
+#include? "Local.xcconfig"
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor

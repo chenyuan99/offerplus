@@ -10,14 +10,16 @@ struct OffersPlusApp: App {
             Group {
                 if authState.isLoading {
                     ProgressView()
-                } else if authState.isAuthenticated {
-                    DashboardView()
+                } else if let owner = authState.owner {
+                    TrackerTabs(owner: owner)
+                        .id(owner)
                         .environmentObject(authState)
                 } else {
                     LoginView()
                         .environmentObject(authState)
                 }
             }
+            .tint(Color.accentColor)
             .onOpenURL { url in Task { await authState.openEmailLink(url) } }
             .task { await authState.initialize() }
         }
