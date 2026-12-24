@@ -88,6 +88,7 @@ export async function deleteResumeVersion(userId: string, versionId: string): Pr
   await assertOwner(userId);
   const { data, error } = await supabase.from('resume_versions')
     .delete().eq('user_id', userId).eq('id', versionId).select('id').single();
+  if (error?.code === '23503') throw new Error('Clear the submission confirmation in ResumeGPT before deleting this version.');
   if (error || !data) throw new Error('Could not delete the resume version.');
   await assertOwner(userId);
 }

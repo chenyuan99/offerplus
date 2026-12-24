@@ -9,6 +9,9 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
 import { ResumeVersions } from '../components/ResumeVersions';
+import { OpportunityActions } from '../components/OpportunityActions';
+import type { JobSelection } from '../services/resumeOpportunity';
+import { Link } from 'react-router-dom';
 import { ResumeSemantic } from '../components/ResumeSemantic';
 import { loadProfileResume, saveProfileResume } from '../services/profileResume';
 
@@ -218,18 +221,19 @@ function JobRanking({ resumeText }: Readonly<{ resumeText: string }>) {
   );
 }
 
-function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
-  const [resumeText, setResumeText] = useState('');
-  const [jobDescription, setJobDescription] = useState('');
+function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selection?: JobSelection }>) {
+  const job = selection?.job;
+  const [resumeText, setResumeText] = useState(selection?.version?.resume_text ?? '');
+  const [jobDescription, setJobDescription] = useState(job?.description ?? '');
   const [profileText, setProfileText] = useState('');
   const [profileError, setProfileError] = useState('');
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileMessage, setProfileMessage] = useState('');
-  const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
+  const [selectedVersionId, setSelectedVersionId] = useState<string | null>(selection?.version?.id ?? null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [error, setError] = useState('');
-  const revision = useRef(0);
+  const revision = useRef(selection?.version ? 1 : 0);
 
   useEffect(() => {
     let active = true;
@@ -254,7 +258,7 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
     setResumeText(text);
     setSelectedVersionId(versionId);
     setProfileMessage('');
-    setAnalysis(null);
+    if (text !== resumeText) setAnalysis(null);
     setError('');
   }
 
@@ -301,7 +305,12 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
     <div className="max-w-5xl mx-auto space-y-6">
       <header>
         <h1 className="text-3xl font-bold text-gray-900">ResumeGPT</h1>
-        <p className="mt-1 text-gray-600">Compare your resume to a job description and identify relevant experience and skill gaps.</p>
+        {job ? <div className="mt-2 flex flex-wrap items-center gap-3">
+          <h2 className="text-lg font-medium wrap-anywhere">{job.title} · {job.company}</h2>
+          <Link to={job.applicationId ? '/dashboard' : '/saved-jobs'} className="text-sm underline">
+            {job.applicationId ? 'Back to dashboard' : 'Back to saved jobs'}
+          </Link>
+        </div> : <p className="mt-1 text-gray-600">Compare your resume to a job description and identify relevant experience and skill gaps.</p>}
       </header>
       <section className={panel} aria-label="Resume and job description">
         <div className="flex flex-wrap gap-2 items-center">
@@ -324,8 +333,6 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
           {profileMessage && <output className="text-sm text-green-700">{profileMessage}</output>}
         </div>
         <p className="text-xs text-gray-500">Saving updates your base resume in Profile, not your saved job-specific versions.</p>
-        <ResumeVersions userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
-          onSelect={updateResume} match={analysis} />
         <label className="block text-sm font-medium text-gray-700 space-y-1">
           <span>Job description</span>
           <textarea className={field} rows={8} value={jobDescription} maxLength={MAX_RESUME_MATCH_TEXT_LENGTH}
@@ -334,6 +341,10 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
         <p className="text-xs text-gray-500">Each text is limited to 20,000 characters. Text comparison runs locally.</p>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <button type="button" className={primary} onClick={analyze}>Analyze match</button>
+        <ResumeVersions userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
+          jobDescription={jobDescription} targetApplicationId={job?.applicationId}
+          onSelect={updateResume} match={analysis} />
+        {job && <OpportunityActions job={job} userId={userId} description={jobDescription} versionId={selectedVersionId} />}
       </section>
       {analysis && <>
         <AnalysisResults analysis={analysis} />
@@ -347,9 +358,9 @@ function ResumeWorkspace({ userId }: Readonly<{ userId: string }>) {
 
 //= openspec/changes/animate-workspace-loading/specs/workspace-loading/spec.md#requirement-workspace-startup
 //# JobGPT and ResumeGPT SHALL show a loading label immediately and the curious owl after 250 ms while opening.
-export function ResumeGPT() {
+export function ResumeGPT({ selection }: Readonly<{ selection?: JobSelection }>) {
   const { user, loading } = useAuth();
   if (loading) return <OwlfferLoader mood="curious" message="Loading resume workspace…" />;
   if (!user) return <p>Sign in to use ResumeGPT.</p>;
-  return <ResumeWorkspace key={user.id} userId={user.id} />;
+  return <ResumeWorkspace key={user.id} userId={user.id} selection={selection} />;
 }

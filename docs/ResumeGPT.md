@@ -12,11 +12,28 @@ ResumeGPT is an authenticated workspace at `/resumegpt`. It replaces the legacy 
 
 Each resume or job description is limited to 20,000 characters. Lexical matching runs locally without an AI service. Results are not persisted until you create a version or link it to an application.
 
+## Working from a saved job or application
+
+Choose **Open in ResumeGPT** on a saved job or **ResumeGPT** on a dashboard row. Paste the description once and save it explicitly. The Chrome extension still sends only listing metadata. Saving a bookmark draft leaves the application tracker unchanged. When the extension records an application, ResumeGPT uses the bookmark context until you save an application description.
+
+With a description entered, **Use recommended version** loads the highest positive local text-similarity match from your saved versions. Equal scores keep the first result in the newest-first list. Selection replaces the editable text. Save edits as a named version first if you want to keep them. Recommendations do not update the profile or confirm a submission.
+
+- On a bookmark, save the description and selected version together.
+- On an application, save the description and use **Link selected version** to keep a draft and optional comparison scores. Choose **Confirm I submitted this version** only after an actual submission. Confirmation records one user-reported text version per application. No document is sent.
+- Expand **Submitted resume** on the dashboard to inspect that confirmed text and open it in JobGPT. A later draft link leaves confirmation intact. Clear or replace confirmation before deleting the version. Retain original submitted files separately.
+- **Continue in JobGPT** opens the saved role and selected version for review. Deselect the version to exclude it. Generating sends the listed job details, prompt and included resume to OpenAI only after consent.
+
+### Integration points
+
+The shared `OpportunityRoute` loads owner-scoped context for tools registered in its static map. Use `opportunityHref` to pass either `applicationId` or `savedJobId`, plus an optional `versionId`. Keep descriptions and resume text out of URLs. A missing or inaccessible record stops the handoff. Standalone routes keep their existing profile workflow.
+
 ## Agents
 
 Authenticated Agent API clients can use `POST /resume/analyze` with `job_description` and optional `resume_text`. The MCP server exposes `analyze_resume` with the same fields and semantics. Omitting the resume uses the authenticated user's extracted profile text. See [API contract](API_CONTRACT.md) and [MCP guide](../mcp/README.md).
 
 ## Deployment
+
+For opportunity integration, apply `20261224010000_resume_opportunities.sql` after the resume versions and Chrome extension migrations. Deploy the updated `jobgpt-prompt` function before the web app. Dashboard reads use the new confirmation relationship. For rollback, revert the web app first and retain the owner-scoped tables.
 
 The changes target `develop`. Apply `20261207190000_resume_versions.sql` via the existing Supabase migration process. Configure the server-side `OPENAI_API_KEY` in the Supabase project (never expose it to the browser), then deploy `resume-semantic` and `resume-tailor` using the project's existing Supabase deployment mechanism. The UI remains usable without those optional functions configured. The existing frontend deployment must include source files outside the frontend root because the matcher is shared with the Edge Functions and MCP. The root Dockerfile copies this module explicitly.
 

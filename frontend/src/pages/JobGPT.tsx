@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { FileText, AlertCircle, Zap } from 'lucide-react';
 import { generateJobGPT, JOBGPT_MODEL } from '../services/jobgptService';
 import { loadProfileResume } from '../services/profileResume';
+import type { JobSelection } from '../services/resumeOpportunity';
 import { useAuth } from '../hooks/useAuth';
 import type { JobGPTMode, JobGPTState } from '../types/jobgpt';
 
@@ -26,27 +27,32 @@ const initialState: JobGPTState = {
 //# JobGPT and ResumeGPT SHALL show the curious owl during generation and ResumeGPT SHALL show discovery alongside local match results.
 //= openspec/changes/animate-workspace-loading/specs/workspace-loading/spec.md#requirement-workspace-startup
 //# JobGPT and ResumeGPT SHALL show a loading label immediately and the curious owl after 250 ms while opening.
-export function JobGPT() {
+export function JobGPT({ selection }: Readonly<{ selection?: JobSelection }>) {
   const { user, loading } = useAuth();
   if (loading) return <OwlfferLoader mood="curious" message="Loading JobGPT…" />;
   if (!user) return <p>Sign in to use JobGPT.</p>;
-  return <JobGPTWorkspace key={user.id} userId={user.id} />;
+  return <JobGPTWorkspace key={user.id} userId={user.id} selection={selection} />;
 }
 
-function JobGPTWorkspace({ userId }: Readonly<{ userId: string }>) {
+//= openspec/changes/connect-resume-opportunities/specs/resume-opportunities/spec.md#requirement-jobgpt-handoff
+//# JobGPT SHALL accept the selected opportunity and saved version by ID and require consent before sending their text.
+function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selection?: JobSelection }>) {
+  const job = selection?.job;
+  const version = selection?.version;
   const [state, setState] = useState<JobGPTState>(initialState);
   const [profileResume, setProfileResume] = useState('');
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState(false);
-  const [includeResume, setIncludeResume] = useState(false);
+  const [includeResume, setIncludeResume] = useState(Boolean(version));
   const [consent, setConsent] = useState(false);
-  const [companyName, setCompanyName] = useState('');
+  const [companyName, setCompanyName] = useState(job?.company ?? '');
   const [userBackground, setUserBackground] = useState('');
   const [showPrompts, setShowPrompts] = useState(false);
 
   //= openspec/changes/integrate-jobgpt-profile/specs/jobgpt-integration/spec.md#requirement-shared-resume-context
   //# The system SHALL load only the authenticated user's canonical profile resume for JobGPT and include it in an AI request only when the user explicitly selects it.
   useEffect(() => {
+    if (selection) return;
     let active = true;
     loadProfileResume(userId).then(text => {
       if (active) setProfileResume(text);
@@ -56,23 +62,25 @@ function JobGPTWorkspace({ userId }: Readonly<{ userId: string }>) {
       if (active) setProfileLoading(false);
     });
     return () => { active = false; };
-  }, [userId]);
+  }, [userId, selection]);
 
   function handleModeChange(mode: JobGPTMode) {
     setState({ ...initialState, mode });
-    setCompanyName('');
+    setCompanyName(job?.company ?? '');
     setUserBackground('');
     setShowPrompts(false);
     setConsent(false);
   }
 
   function handleInputChange(event: React.ChangeEvent<HTMLTextAreaElement>) {
-    setState(previous => ({ ...previous, input: event.target.value }));
+    setConsent(false);
+    const input = event.target.value;
+    setState(previous => ({ ...previous, input }));
   }
 
   async function handleSubmit() {
     if (state.isLoading || !consent) return;
-    const resumeText = includeResume ? profileResume : undefined;
+    const resumeText = includeResume ? (version?.resume_text ?? profileResume) : undefined;
     const input = state.mode === 'why_company' ? userBackground : state.input;
     const company = state.mode === 'why_company' ? companyName.trim() : undefined;
     if (state.mode === 'why_company' ? !company || (!input.trim() && !resumeText?.trim()) : !input.trim()) {
@@ -83,7 +91,10 @@ function JobGPTWorkspace({ userId }: Readonly<{ userId: string }>) {
     }
     setState(previous => ({ ...previous, isLoading: true, error: null, output: '', lastResponse: undefined }));
     try {
-      const response = await generateJobGPT({ mode: state.mode, input, companyName: company, resumeText, consent: true });
+      const response = await generateJobGPT({
+        mode: state.mode, input, companyName: company, resumeText, consent: true,
+        ...(job && { jobTitle: job.title, employer: job.company, jobDescription: job.description }),
+      });
       setState(previous => ({ ...previous, isLoading: false, output: response.response, lastResponse: response }));
     } catch (error) {
       setState(previous => ({ ...previous, isLoading: false, error: error instanceof Error ? error.message : 'JobGPT is temporarily unavailable.' }));
@@ -106,7 +117,26 @@ function JobGPTWorkspace({ userId }: Readonly<{ userId: string }>) {
           </p>
         </div>
 
-        <section className="bg-white rounded-lg shadow-sm p-6 mb-6" aria-label="Shared profile resume">
+        {job ? (
+          <section className="bg-white rounded-lg shadow-sm p-6 mb-6 space-y-3 wrap-anywhere" aria-label="Selected job and resume">
+            <h2 className="font-semibold">{job.title} · {job.company}</h2>
+            <details>
+              <summary className="cursor-pointer text-sm">Review job description</summary>
+              <div className="max-h-60 overflow-auto whitespace-pre-wrap text-sm">{job.description || 'No saved description.'}</div>
+            </details>
+            {version && <>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={includeResume} disabled={state.isLoading}
+                  onChange={event => { setIncludeResume(event.target.checked); setConsent(false); }} />
+                Include resume version “{version.name}”
+              </label>
+              <details>
+                <summary className="cursor-pointer text-sm">Review selected resume</summary>
+                <div className="max-h-60 overflow-auto whitespace-pre-wrap text-sm">{version.resume_text}</div>
+              </details>
+            </>}
+          </section>
+        ) : <section className="bg-white rounded-lg shadow-sm p-6 mb-6" aria-label="Shared profile resume">
           <div className="flex items-center gap-2 mb-4">
             <FileText className="h-5 w-5 text-[#861F41]" />
             <h2 className="text-lg font-semibold text-gray-900">Profile resume (optional)</h2>
@@ -122,7 +152,7 @@ function JobGPTWorkspace({ userId }: Readonly<{ userId: string }>) {
             </label>
           ) : <p className="text-sm text-gray-500">No saved profile resume yet. You can still use JobGPT.</p>)}
           <a href="/profile#resume-settings" className="inline-block mt-3 text-sm font-medium text-[#861F41] hover:underline">Manage profile resume</a>
-        </section>
+        </section>}
 
         {/* Mode Selection */}
         <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
@@ -166,7 +196,7 @@ function JobGPTWorkspace({ userId }: Readonly<{ userId: string }>) {
                   maxLength={200}
                   disabled={state.isLoading}
                   value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
+                  onChange={(e) => { setCompanyName(e.target.value); setConsent(false); }}
                 />
               </div>
               <div>
@@ -180,7 +210,7 @@ function JobGPTWorkspace({ userId }: Readonly<{ userId: string }>) {
                   maxLength={20000}
                   disabled={state.isLoading}
                   value={userBackground}
-                  onChange={(e) => setUserBackground(e.target.value)}
+                  onChange={(e) => { setUserBackground(e.target.value); setConsent(false); }}
                 />
               </div>
             </div>
@@ -211,7 +241,9 @@ function JobGPTWorkspace({ userId }: Readonly<{ userId: string }>) {
 
           <label className="flex items-start gap-2 mb-4 text-sm text-gray-700">
             <input type="checkbox" checked={consent} disabled={state.isLoading} onChange={event => setConsent(event.target.checked)} />
-            <span>I agree to send my prompt and any selected profile resume text to OpenAI to generate a response.</span>
+            <span>{job
+              ? 'I agree to send my prompt, employer, role, saved job description and any selected resume text to OpenAI.'
+              : 'I agree to send my prompt and any selected profile resume text to OpenAI to generate a response.'}</span>
           </label>
           {/* Action Button */}
           <div className="flex flex-wrap items-center gap-3">

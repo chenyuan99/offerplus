@@ -590,3 +590,29 @@ comment-style = { meta = "#=", content = "##" }
 pattern = "scripts/interview/test_validate.py"
 type = "test"
 comment-style = { meta = "#=", content = "##" }
+
+[[specification]]
+source = "openspec/changes/connect-resume-opportunities/specs/resume-opportunities/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/services/resumeOpportunity.ts"
+
+[[source]]
+pattern = "frontend/src/pages/OpportunityRoute.tsx"
+
+[[source]]
+pattern = "frontend/src/components/OpportunityActions.tsx"
+
+[[source]]
+pattern = "frontend/src/test/ResumeOpportunity.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "supabase/migrations/20261224010000_resume_opportunities.sql"
+comment-style = { meta = "--=", content = "--#" }
+
+[[source]]
+pattern = "supabase/functions/agent-api/integration/resume_opportunities.sql"
+type = "test"
+comment-style = { meta = "--=", content = "--#" }

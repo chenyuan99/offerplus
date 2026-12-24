@@ -8,6 +8,9 @@ interface JobGPTInput {
   input: string;
   companyName?: string;
   resumeText?: string;
+  jobTitle?: string;
+  employer?: string;
+  jobDescription?: string;
   consent: boolean;
 }
 
