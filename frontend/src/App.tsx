@@ -72,7 +72,10 @@ const PublicRoute = ({ children }: { children: React.ReactNode }) => {
     );
   }
 
-  if (user) {
+  // The cached landing page can load offline. Session verification on the
+  // dashboard requires a connection and could otherwise sign the user out.
+  const offlineHome = globalThis.location.pathname === '/' && !navigator.onLine;
+  if (user && !offlineHome) {
     return <Navigate to={destination} replace />;
   }
 

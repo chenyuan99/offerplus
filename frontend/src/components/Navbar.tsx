@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, FileText, BarChart2, LogOut, User as UserIcon, ChevronDown, Briefcase, MessagesSquare } from 'lucide-react';
 import { supabase, type User as SupabaseUser } from '../lib/supabase';
 import { ThemeSelector } from './ThemeSelector';
+import { InstallApp } from './InstallApp';
 
 interface NavbarProps {
   isMenuOpen: boolean;
@@ -233,6 +234,7 @@ export function Navbar({
             </div>
 
             <div className="flex items-center gap-2">
+              <InstallApp />
               <ThemeSelector />
               {/* Mobile menu button */}
               <div className="flex items-center lg:hidden">

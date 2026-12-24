@@ -1,5 +1,6 @@
 """Offline referral leak checks. Never emit matching data, paths, or git diagnostics."""
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -9,6 +10,14 @@ import unicodedata
 from urllib.parse import unquote
 
 LIMIT = 16 * 1024 * 1024
+# Exact reviewed output of the pinned SVG renderer. Never allow arbitrary
+# binaries by extension, and keep the Git object scan strictly text-only.
+INSTALL_ICONS = {
+    'dist/icons/apple-touch-icon.png': '69bb0151d5026ab78445e4fd617ba196779da55850d67d887feaa05168550cc1',
+    'dist/icons/icon-192.png': '341df16b91b33daa5e18d5ebbc9e133619875b366e3da6f0893e0f1afd4c5b8e',
+    'dist/icons/icon-512.png': '417df03c088c57b6e8b1b0ab832c772e61860961ff7f160f71975b177c87e9e8',
+    'dist/icons/icon-maskable-512.png': '401b534c66c2544ecacf6ed3cc95ff520b7d4ee79be711806250963f89c1500a',
+}
 EXPORT = re.compile(
     r"(^|[._ /-])(refer|referrals?|referral[-_ ]contacts|contacts?)"
     r"([._ -](private|raw|backup|export|dump|data|contacts|[0-9]+))*"
@@ -161,10 +170,10 @@ def scan_artifacts(needles):
     repo = checkout()
     if root.is_relative_to(repo) or repo.is_relative_to(root):
         raise Blocked('artifact-location')
-    artifacts(root, needles)
+    artifacts(root, needles, root)
 
 
-def artifacts(path, needles):
+def artifacts(path, needles, root):
     check(path.name.encode(), needles, filename=True)
     if path.is_symlink():
         raise Blocked('manual-review')
@@ -173,9 +182,14 @@ def artifacts(path, needles):
         if not children:
             raise Blocked('empty-target')
         for child in children:
-            artifacts(child, needles)
+            artifacts(child, needles, root)
     elif path.is_file() and path.stat().st_nlink == 1 and path.stat().st_size <= LIMIT:
-        check(path.read_bytes(), needles)
+        data = path.read_bytes()
+        digest = INSTALL_ICONS.get(path.relative_to(root).as_posix())
+        if digest is None:
+            check(data, needles)
+        elif hashlib.sha256(data).hexdigest() != digest:
+            raise Blocked('manual-review')
     else:
         raise Blocked('manual-review')
 
