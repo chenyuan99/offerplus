@@ -55,7 +55,7 @@ function EmployerRow({ item }: Readonly<{ item: Employer }>) {
         <p className="mt-2">{item.filings} filings · {item.certified} certified · {item.certified_withdrawn} certified then withdrawn · {item.denied} denied · {item.withdrawn} withdrawn</p>
         {item.common_roles && <p className="mt-3 wrap-anywhere"><strong>Common roles</strong><br />{item.common_roles}</p>}
         <p className="my-3">Median annual starting wage {wage}</p>
-        <form method="dialog"><button className={button}>Close</button></form>
+        <form method="dialog"><button type="submit" className={button}>Close</button></form>
       </dialog>
     </li>
   );
@@ -65,7 +65,7 @@ export function EmployerExplorer() {
   const [params, setParams] = useSearchParams();
   const term = params.get('employer') ?? params.get('search') ?? '';
   const [page, setPage] = useState(0);
-  const [attempt, retry] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ rows: Employer[]; total: number }>();
   const [failed, setFailed] = useState(false);
 
@@ -101,9 +101,9 @@ export function EmployerExplorer() {
           }} />
       </div>
       <p className="mb-4 text-sm text-gray-600">Select a company for roles and filing outcomes. Median pay uses at least five yearly starting wages. Filings do not guarantee visa approval or future sponsorship.</p>
-      {failed && <div role="alert">Could not load employers. <button className={button} onClick={() => { navigate(page); retry(value => value + 1); }}>Retry</button></div>}
+      {failed && <div role="alert">Could not load employers. <button className={button} onClick={() => { navigate(page); setAttempt(value => value + 1); }}>Retry</button></div>}
       {!failed && !result && <OwlfferLoader mood="searching" message="Loading employers…" />}
-      {result && (result.rows.length === 0 ? <p role="status">No matching employers</p> : <>
+      {result && (result.rows.length === 0 ? <output>No matching employers</output> : <>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <output className="text-sm">{(page * size + 1).toLocaleString('en-US')}–{(page * size + result.rows.length).toLocaleString('en-US')} of {result.total.toLocaleString('en-US')} employers</output>
           <div className="flex gap-2">

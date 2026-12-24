@@ -40,7 +40,7 @@ BEGIN
     THEN RAISE EXCEPTION 'legacy match'; END IF;
   IF public.employer_filings(legal_name)->>'filings' IS DISTINCT FROM '1'
     OR public.employer_filings('expl')->>'filings' IS DISTINCT FROM '1'
-    OR public.employer_filings(employer)->>'state' IS DISTINCT FROM 'review' THEN RAISE EXCEPTION 'filings'; END IF;
+    OR public.employer_filings(employer)->>'state' IS DISTINCT FROM 'review' THEN RAISE EXCEPTION 'Unexpected employer summary'; END IF;
 END $$;
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub='22222222-2222-2222-2222-222222222222';

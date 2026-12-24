@@ -32,5 +32,6 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(dict(zip(FIELDS, rows[0]))["median_annual_wage"], 30000)
 
     def test_duplicate_filing_blocks_export(self):
+        source = io.StringIO(HEADER + example("a") * 2)
         with self.assertRaises(ValueError):
-            summarize(io.StringIO(HEADER + example("a") * 2))
+            summarize(source)

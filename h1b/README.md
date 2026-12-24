@@ -3,7 +3,7 @@
 The live explorer and browser extension use `public.h1b_employers`. For the FY2025 Q3 year-to-date disclosure, run the following command from the repository root. Keep the source and generated file outside Git.
 
 ```sh
-python h1b/summarize_employers.py /path/to/disclosure.csv /path/to/employers.csv
+python h1b/summarize_employers.py < /path/to/disclosure.csv > /path/to/employers.csv
 ```
 
 The script checks the decision window, filters to H-1B and rejects duplicate case numbers. It groups legal names by case and whitespace, preserving corporate suffixes. It reports up to three recurring job titles and a median starting wage only for groups with at least five positive annual wage observations. The CSV contains no filing identifiers or contact fields.

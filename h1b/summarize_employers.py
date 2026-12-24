@@ -1,6 +1,6 @@
 """Build one employer row per legal name from the FY2025 Q3 LCA disclosure CSV."""
-import argparse
 import csv
+import sys
 from collections import Counter
 from datetime import datetime
 from decimal import Decimal
@@ -79,14 +79,10 @@ def summarize(source):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source")
-    parser.add_argument("output")
-    args = parser.parse_args()
-    with open(args.source, encoding="utf-8-sig", newline="") as src:
-        rows = summarize(src)
-    with open(args.output, "x", encoding="utf-8", newline="") as dest:
-        writer = csv.writer(dest)
-        writer.writerow(FIELDS)
-        writer.writerows(rows)
-    print(f"{len(rows)} employers, {sum(row[2] for row in rows)} filings")
+    sys.stdin.reconfigure(encoding="utf-8-sig", newline="")
+    sys.stdout.reconfigure(encoding="utf-8", newline="")
+    rows = summarize(sys.stdin)
+    writer = csv.writer(sys.stdout)
+    writer.writerow(FIELDS)
+    writer.writerows(rows)
+    print(f"{len(rows)} employers, {sum(row[2] for row in rows)} filings", file=sys.stderr)
