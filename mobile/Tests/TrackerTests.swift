@@ -58,7 +58,40 @@ struct TrackerTests {
         precondition(EmployerMark.logo(name: "a@b.com", website: nil, token: "pk_test") == nil)
     }
 
+    //= openspec/changes/prepare-ios-store/specs/store-accounts/spec.md#requirement-sharing
+    //# The iOS targets SHALL use shared Keychain credentials and isolate cached applications by account.
+    static func snapshotIsolation() {
+        let owner = UUID()
+        let snapshot = SharedSession.Snapshot(owner: owner, rows: Data([1]))
+        precondition(snapshot.data(for: owner) == Data([1]))
+        precondition(snapshot.data(for: UUID()) == nil && snapshot.data(for: nil) == nil)
+    }
+
+    //= openspec/changes/prepare-ios-store/specs/store-accounts/spec.md#requirement-access
+    //# The iOS app SHALL offer native Apple sign-in and require explicit confirmation in account settings before requesting deletion.
+    static func accountControls() {
+        let current = LoginProviders(external: ["apple": false, "google": true])
+        precondition(current.google && !current.apple && !current.github)
+        let enabled = LoginProviders(external: ["apple": true, "github": true])
+        precondition(enabled.apple && enabled.github)
+        let first = AppleChallenge()
+        precondition(first.hash.count == 64 && first.hash != AppleChallenge().hash)
+        let id = UUID()
+        precondition(DeletionRequest(owner: nil, confirmation: "DELETE") == nil)
+        precondition(DeletionRequest(owner: id, confirmation: "DELET") == nil)
+        precondition(DeletionRequest(owner: id, confirmation: "DELETE")?.owner == id)
+        for link in [OfferPlusLinks.privacy, OfferPlusLinks.support, OfferPlusLinks.terms] {
+            precondition(link.scheme == "https" && link.host == "www.offerplus.io")
+            precondition(link.pathComponents.count == 2 && link.query == nil && link.fragment == nil)
+        }
+        precondition(OfferPlusLinks.privacy.lastPathComponent == "privacy")
+        precondition(OfferPlusLinks.support.lastPathComponent == "support")
+        precondition(OfferPlusLinks.terms.lastPathComponent == "terms")
+    }
+
     static func main() async {
+        snapshotIsolation()
+        accountControls()
         filtersAndLogos()
         login()
         await loading()

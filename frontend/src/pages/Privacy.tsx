@@ -1,87 +1,42 @@
-import React from 'react';
+import { HelpPage, supportEmail } from '../components/HelpPage';
+
+const sections = [
+  ['Your account and job search',
+    'We use your email, account ID, profile and sign-in provider information to identify you and sync your work. Supabase handles authentication, database storage and file storage. Apple, Google or other providers receive your sign-in request and may share your name, profile picture or email with us.',
+    'We store the content you add, including job links, employers, applications, status history, notes, saved jobs, reapplication dates, referrals, interview practice, résumés, documents and writing drafts. This lets you return to your work, review changes and use it across devices.'],
+  ['On your iPhone',
+    'The iOS app shares a short-lived sign-in token with its widget and share extension through the Keychain. The widget caches employer names, job titles, application IDs and stages on the device. Anyone who can see your widget may see job details. Signing out clears the shared session and widget cache.',
+    'When you save a shared job, the extension sends the link and details you confirm to OfferPlus. Cooldown reminders are scheduled locally with your permission. You can turn off notification previews in iOS Settings.',
+    'With employer logos enabled, the app requests images from Logo.dev using the employer name or domain. The provider receives your IP address as part of that request. Switch off Employer logos in Applications → Settings to use initials.'],
+  ['Files, AI tools and connected services',
+    'Only upload information you have permission to use. A résumé shared through a public file link may be accessible to anyone with that link. Keep links private. Deletion cannot recall copies that other people have already saved.',
+    'When you choose AI features that use OpenAI, relevant inputs such as résumé text, job descriptions and prompts may be sent to OpenAI to generate results. Review the information before submitting it. Connected agents and browser extensions can access the data you authorize.',
+    'When you email support, we use your contact details and message to respond. We use service providers to operate OfferPlus and may share information with your consent, to process payments where applicable or when required by law.'],
+  ['Analytics and cookies',
+    'We use Vercel to measure website traffic. Browser settings let you manage cookies and local storage. For signed-in users, Supabase stores daily feature counts linked to your account ID. These include application updates, job saves, cooldowns, résumé tools, referrals and interview practice. We use these counts to understand which tools people use.',
+    'Counts exclude job details, résumé text, prompts, search terms and contact information. Searching with swelist sends no analytics to OfferPlus.'],
+  ['Retention and account deletion',
+    'We retain account data while your account is active. We remove daily usage counts older than 90 days the next time usage is recorded. Deleting your account removes its usage counts. Other analytics data is retained for 14 months after your last activity.',
+    'On iOS, open Applications → Settings → Delete account. Save what you need first, type DELETE and confirm. This removes your account, uploaded files and associated records across the app and website. Uninstalling the app only removes the app from that device.'],
+];
 
 export function Privacy() {
   return (
-    <div className="min-h-screen bg-gray-50 py-16">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-white rounded-lg shadow-xs p-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-8">Privacy Policy</h1>
-          <p className="text-gray-600 mb-6">Last updated: December 24, 2026</p>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-semibold text-gray-900 mb-4">GDPR</h2>
-            <h3 className="text-xl font-medium text-gray-900 mb-3">Personal data collected, and why!</h3>
-            <ol className="list-decimal pl-6 space-y-2 text-gray-600">
-              <li>Username you choose - This is how you are identified on the website</li>
-              <li>Password - this is how we confirm it's really you</li>
-              <li>Email - this is how you can recover your account. We do not require email validation</li>
-              <li>Application tracking data - Information about your job applications and their status</li>
-              <li>Account activity - Including login times and feature usage to improve our service</li>
-            </ol>
-          </section>
-
-          <section className="mb-8">
-            <h3 className="text-xl font-medium text-gray-900 mb-3">Data Retention</h3>
-            <p className="text-gray-600 mb-4">
-              Your data is retained for as long as you maintain an active account with us. You can request data deletion at any time.
-              We remove daily product usage counts older than 90 days when we next record usage.
-              Deleting your account also removes your usage counts. Other analytics data is retained for 14 months after your last activity.
-            </p>
-          </section>
-
-          <section className="mb-8">
-            <h3 className="text-xl font-medium text-gray-900 mb-3">Data Sharing</h3>
-            <p className="text-gray-600 mb-4">
-              We do not share your personal data with third parties except:
-            </p>
-            <ul className="list-disc pl-6 space-y-2 text-gray-600">
-              <li>When required by law</li>
-              <li>With your explicit consent</li>
-              <li>For processing payments (with our payment processor)</li>
-            </ul>
-          </section>
-
-          <section className="mb-8">
-            <h3 className="text-xl font-medium text-gray-900 mb-3">Your Rights</h3>
-            <p className="text-gray-600 mb-4">
-              You have the right to:
-            </p>
-            <ul className="list-disc pl-6 space-y-2 text-gray-600">
-              <li>Access your personal data</li>
-              <li>Correct your personal data</li>
-              <li>Delete your personal data</li>
-              <li>Export your personal data</li>
-              <li>Withdraw consent at any time</li>
-            </ul>
-            <p className="text-gray-600 mt-4">
-              To exercise any of these rights, please contact us at{' '}
-              <a href="mailto:support@offersplus.com" className="text-indigo-600 hover:text-indigo-800">
-                support@offersplus.com
-              </a>
-            </p>
-          </section>
-
-          <section className="mb-8">
-            <h3 className="text-xl font-medium text-gray-900 mb-3">Analytics and Cookies</h3>
-            <p className="text-gray-600">
-              We use analytics tools to improve our service. These tools may use cookies and similar technologies.
-              We use Vercel for page traffic. For signed-in users, we store daily counts of feature visits and
-              actions in Supabase with your account ID to measure how many people use each tool. These include
-              application updates, resume and writing tools, interview practice, and new and repeated saves by
-              channel. Counts exclude job details, resume text, prompts, search terms and contact information.
-              Searching with swelist sends no analytics to OfferPlus. You can control cookies through your browser settings.
-            </p>
-          </section>
-
-          <section>
-            <h3 className="text-xl font-medium text-gray-900 mb-3">Changes to Privacy Policy</h3>
-            <p className="text-gray-600">
-              We may update this privacy policy from time to time. We will notify you of any changes by posting the new
-              privacy policy on this page and updating the "Last updated" date.
-            </p>
-          </section>
-        </div>
-      </div>
-    </div>
+    <HelpPage title="Privacy policy" page="privacy" summary="How OfferPlus uses your information on the web, in the iOS app and in connected tools.">
+      <p className="text-sm text-gray-500">Last updated December 24, 2026</p>
+      {sections.map(([heading, ...paragraphs]) => (
+        <section key={heading} className="space-y-3">
+          <h2 className="text-xl font-semibold text-gray-900">{heading}</h2>
+          {paragraphs.map(text => <p key={text}>{text}</p>)}
+        </section>
+      ))}
+      <section className="space-y-3">
+        <h2 className="text-xl font-semibold text-gray-900">Your rights and questions</h2>
+        <p>To request access, corrections, an export or deletion of your data, or to withdraw consent, email{' '}
+          <a className="break-all font-semibold text-[#861F41] underline" href={'mailto:' + supportEmail}>{supportEmail}</a>.
+          We may ask you to verify your account before acting on a request.</p>
+        <p>We’ll post changes to this policy here and update the date above.</p>
+      </section>
+    </HelpPage>
   );
 }

@@ -3,7 +3,6 @@ import UniformTypeIdentifiers
 
 @objc(ShareViewController)
 final class ShareViewController: UIViewController {
-    private let defaults = UserDefaults(suiteName: "group.io.offerplus")
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -33,9 +32,7 @@ final class ShareViewController: UIViewController {
     }
 
     private var account: UUID? {
-        guard defaults?.bool(forKey: "isSignedIn") == true,
-              let raw = defaults?.string(forKey: "sessionOwner") else { return nil }
-        return UUID(uuidString: raw)
+        SharedSession.current?.owner
     }
 
     private func sharedLink(_ providers: [NSItemProvider]) async -> String {
@@ -55,13 +52,13 @@ final class ShareViewController: UIViewController {
 
     // Reuse the widget's short-lived access token. Refresh credentials stay in the app.
     private func submit(_ listing: Listing) async throws -> ListingReceipt {
-        guard account == listing.expectedOwner, let token = defaults?.string(forKey: "accessToken") else {
+        guard let session = SharedSession.current, session.owner == listing.expectedOwner else {
             throw URLError(.userAuthenticationRequired)
         }
         var request = URLRequest(url: Config.supabaseURL.appendingPathComponent("rest/v1/rpc/tailor_listing"))
         request.httpMethod = "POST"
         request.timeoutInterval = 20
-        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer " + session.accessToken, forHTTPHeaderField: "Authorization")
         request.setValue(Config.supabaseAnonKey, forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(listing)

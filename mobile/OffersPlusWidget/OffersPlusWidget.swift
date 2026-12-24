@@ -2,14 +2,6 @@ import WidgetKit
 import SwiftUI
 import UIKit
 
-// MARK: - Shared storage
-
-let appGroupID = "group.io.offerplus"
-
-func widgetDefaults() -> UserDefaults {
-    UserDefaults(suiteName: appGroupID) ?? .standard
-}
-
 // MARK: - Models
 
 struct WidgetApp: Codable, Identifiable {
@@ -87,27 +79,18 @@ struct ActiveApplicationsProvider: TimelineProvider {
     // MARK: Private
 
     private func loadCached() -> ActiveApplicationsEntry {
-        let defaults = widgetDefaults()
-        let isSignedIn = defaults.bool(forKey: "isSignedIn")
-        guard let data = defaults.data(forKey: "activeApplications"),
-              let apps = try? JSONDecoder().decode([WidgetApp].self, from: data)
-        else {
-            return ActiveApplicationsEntry(date: .now, apps: [], isSignedIn: isSignedIn)
-        }
-        return ActiveApplicationsEntry(date: .now, apps: apps, isSignedIn: isSignedIn)
+        let session = SharedSession.current
+        let apps = session?.cachedRows.flatMap { try? JSONDecoder().decode([WidgetApp].self, from: $0) }
+        return ActiveApplicationsEntry(date: .now, apps: apps ?? [], isSignedIn: session != nil)
     }
 
     private func fetchLive(completion: @escaping (ActiveApplicationsEntry) -> Void) {
-        let defaults = widgetDefaults()
-        guard
-            let jwt = defaults.string(forKey: "accessToken"),
-            let anonKey = defaults.string(forKey: "anonKey"),
-            let baseURL = defaults.string(forKey: "supabaseURL")
-        else {
-            completion(ActiveApplicationsEntry(date: .now, apps: [], isSignedIn: false))
+        guard let session = SharedSession.current else {
+            completion(loadCached())
             return
         }
 
+        let baseURL = Config.supabaseURL.absoluteString
         var comps = URLComponents(string: "\(baseURL)/rest/v1/applications")!
         comps.queryItems = [
             URLQueryItem(name: "status", value: "in.(oa,vo,interview)"),
@@ -117,12 +100,13 @@ struct ActiveApplicationsProvider: TimelineProvider {
         ]
 
         var req = URLRequest(url: comps.url!)
-        req.setValue("Bearer \(jwt)", forHTTPHeaderField: "Authorization")
-        req.setValue(anonKey,         forHTTPHeaderField: "apikey")
+        req.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+        req.setValue(Config.supabaseAnonKey, forHTTPHeaderField: "apikey")
 
         URLSession.shared.dataTask(with: req) { data, _, _ in
-            if let data, let apps = try? JSONDecoder().decode([WidgetApp].self, from: data) {
-                defaults.set(data, forKey: "activeApplications")
+            if SharedSession.current?.owner == session.owner, let data,
+               let apps = try? JSONDecoder().decode([WidgetApp].self, from: data) {
+                SharedSession.cache(data, owner: session.owner)
                 completion(ActiveApplicationsEntry(date: .now, apps: apps, isSignedIn: true))
             } else {
                 completion(self.loadCached())

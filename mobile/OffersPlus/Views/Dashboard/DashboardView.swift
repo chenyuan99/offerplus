@@ -6,7 +6,8 @@ import UIKit
 //= openspec/changes/integrate-owlffer-milestones/specs/transition-feedback/spec.md#requirement-ios-transitions
 //# The iOS tracker SHALL show acceptance once on a confirmed edit to accepted, keep encouragement inside the rejection undo bar and reserve success haptics for offers.
 struct DashboardView: View {
-    @EnvironmentObject var authState: AuthState
+    @EnvironmentObject private var authState: AuthState
+    @State private var showingSettings = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var vm = DashboardViewModel()
     @State private var showingAddSheet = false
@@ -147,21 +148,13 @@ struct DashboardView: View {
                         } label: {
                             Label("Add application", systemImage: "plus")
                         }.disabled(vm.isLoading)
-                        Menu {
-                            Button("Refresh") { Task { await vm.load() } }
-                            Button("Sign out", role: .destructive) {
-                                vm.dismissNotice()
-                                Task {
-                                    do { try await authState.signOut() }
-                                    catch { vm.error = error.localizedDescription }
-                                }
-                            }
-                        } label: {
-                            Label("Account", systemImage: "person.crop.circle")
+                        Button { showingSettings = true } label: {
+                            Label("Settings", systemImage: "person.crop.circle")
                         }
                     }
                 }
             }
+            .sheet(isPresented: $showingSettings) { SettingsView().environmentObject(authState) }
             .sheet(isPresented: $showingAddSheet) {
                 AddApplicationView { newApp in
                     vm.didAdd(newApp)

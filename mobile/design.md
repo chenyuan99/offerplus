@@ -61,6 +61,12 @@ Status colors use system semantic colors so they adapt correctly to light/dark m
 
 ## Components
 
+### Account settings
+
+The profile button in Applications opens Settings. The summary shows connected providers. Open Your profile to see the email address and extension connection. The logo switch uses initials when off. Help, privacy and terms are also accessible before sign-in.
+
+Deletion requires a signed-in owner, typed confirmation and a final destructive alert showing the account email. Cancel leaves the account intact. See [Build 3 rollout](build-3.md) for server and signing dependencies.
+
 ### Applications
 
 - Six tappable stage counts use 44 pt targets. The selected stage combines with company and title search. The filter menu exposes individual stages.
@@ -107,4 +113,4 @@ Use dynamic foreground colors and the adaptive AccentColor and OwlMint assets. L
 | Company name extraction | `extractCompanyNameFromUrl()` in TS | `CompanyNameExtractor.extract()` in Swift |
 | Status labels | Same strings | Same `displayName` values |
 | Data source | Supabase JS SDK | supabase-swift SDK, same project |
-| Auth | Supabase email + Google OAuth | Same providers, same redirect handling |
+| Auth | Supabase email + Google OAuth | Password, email links, enabled OAuth providers and native Apple sign-in |

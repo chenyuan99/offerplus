@@ -1,12 +1,13 @@
 import SwiftUI
 
 struct EmployerLogo: View {
+    @AppStorage("showEmployerLogos") private var showLogos = true
     let name: String
     var website: String? = nil
 
     var body: some View {
         let token = Bundle.main.object(forInfoDictionaryKey: "LogoDevToken") as? String
-        let url = EmployerMark.logo(name: name, website: website, token: token)
+        let url = EmployerMark.logo(name: name, website: website, token: showLogos ? token : nil)
         AsyncImage(url: url) { phase in
             if let image = phase.image {
                 image.resizable().scaledToFit().padding(5)
