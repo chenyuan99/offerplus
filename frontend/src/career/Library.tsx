@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { countTerms, type ResumeMatch } from '../../../supabase/functions/_shared/resume-match';
 import {
   assemble,
@@ -369,11 +369,9 @@ function evidenceIndex(resume: string, entries: Achievement[]) {
 }
 
 function Evidence({ library, resume, job, analysis, replace, role }: Readonly<DraftProps & { library: Library }>) {
-  const [addition, setAddition] = useState<{ resume: string; job: string; text: string }>();
-  const pending = addition?.resume === resume && addition.job === job ? addition.text : '';
-  const setPending = (text: string) => setAddition({ resume, job, text });
-  useEffect(() => {
-    setAddition(undefined);
+  const [pending, setPending] = useState('');
+  useLayoutEffect(() => {
+    setPending('');
   }, [resume, job, library]);
   const [undo, setUndo] = useState<{ before: string; after: string; job: string }>();
   const { draft, approved } = useMemo(() => evidenceIndex(resume, library.entries), [resume, library]);

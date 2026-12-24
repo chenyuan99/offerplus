@@ -6,7 +6,7 @@ import { generateJobGPT } from '../services/jobgptService';
 import { button, card, input, primary, useRead } from './ui';
 
 async function readEmployer(owner: string, company: string) {
-  const exact = company.replace(/[\\%_]/g, String.raw`\'\\$&'`);
+  const exact = company.replace(/[\\%_]/g, String.raw`\$&`);
   const [cooldowns, roles, contacts, filings] = await Promise.all([
     supabase.from('employer_cooldowns').select('*').eq('user_id', owner).ilike('company_name', exact),
     supabase

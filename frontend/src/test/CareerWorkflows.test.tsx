@@ -9,7 +9,7 @@ import { summarize, verifyOriginal } from '../career/events';
 import { InterviewPrep } from '../career/InterviewPrep';
 import { ReferralResume } from '../career/ReferralResume';
 import { TailorListing } from '../career/Discovery';
-import { ExcerptPrompt } from '../career/Context';
+import { EmployerContext, ExcerptPrompt } from '../career/Context';
 import { CaptureResume, associate } from '../career/Capture';
 import { generateJobGPT } from '../services/jobgptService';
 
@@ -47,6 +47,7 @@ function query(data: unknown) {
     select: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     is: vi.fn().mockReturnThis(),
+    ilike: vi.fn().mockReturnThis(),
     range: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
     insert: vi.fn().mockReturnThis(),
@@ -112,7 +113,8 @@ it('reviews local source evidence, accepts, undoes and invalidates stale proposa
   expect(screen.getByText('java · In draft')).toBeVisible();
   click('kafka · Available in library');
   click('Add to draft');
-  change('Edit addition', 'Built Kafka services');
+  const editor = await screen.findByRole('textbox', { name: 'Edit addition' });
+  fireEvent.change(editor, { target: { value: 'Built Kafka services' } });
   click('Accept addition');
   expect(replace).toHaveBeenCalledWith('Java\nBuilt Kafka services', undefined);
   rerender(view('Java\nBuilt Kafka services', 'Java Kafka Python'));
@@ -250,4 +252,17 @@ it('links a chosen version without confirming it and counts confirmed outcomes o
       { label: 'With referral', n: 1, counts: [['Interview', 1]] },
     ]),
   );
+});
+
+it('escapes wildcard characters in the employer history filters', async () => {
+  for (const table of ['employer_cooldowns', 'applications', 'referral_contacts', 'h1b_employers']) {
+    tables.set(table, query([]));
+  }
+  render(<EmployerContext owner="owner" job={{ ...job, company: 'Example_50%' }} />);
+  await screen.findByText('Historical H-1B filings');
+  const literal = String.raw`Example\_50\%`;
+  expect(tables.get('h1b_employers')?.ilike).toHaveBeenCalledWith('employer_name', literal);
+  expect(tables.get('employer_cooldowns')?.ilike).toHaveBeenCalledWith('company_name', literal);
+  expect(tables.get('referral_contacts')?.ilike).toHaveBeenCalledWith('employer', literal);
+  expect(tables.get('applications')?.ilike).toHaveBeenCalledWith('company_name', literal);
 });
