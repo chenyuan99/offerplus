@@ -73,6 +73,7 @@ for migration in 20240122000000_align_legacy_h1b_applications.sql 20240123_creat
   20240126_create_h1b_filter_functions.sql 20240127_optimize_h1b_performance.sql; do
   psql -d h1b_status_test < "$MIGRATIONS/$migration"
 done
+psql -d h1b_status_test -1 -f - < "$MIGRATIONS/20261224030000_h1b_explorer_disclosures.sql"
 psql -d h1b_status_test < ../../../tests/h1b-status-options.sql
 psql -d h1b_status_test < ../../../scripts/h1b/create-h1b-unique-value-functions.sql
 psql -d h1b_status_test < ../../../tests/h1b-status-options.sql

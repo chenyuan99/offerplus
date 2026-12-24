@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { H1BStatisticsService } from './h1bStatisticsService';
 import { H1BFilters, H1BRecord, PaginatedData, H1BStatistics } from '../types/h1b';
 
 export interface H1BFilterOptions {
@@ -115,128 +116,17 @@ export class H1BNativeFilterService {
     return query;
   }
 
-  /**
-   * Get unique employers using native Supabase query
-   */
-  static async getUniqueEmployers(limit: number = 50): Promise<string[]> {
-    try {
-      const { data, error } = await supabase
-        .from(this.TABLE_NAME)
-        .select('employer_name')
-        .not('employer_name', 'is', null)
-        .neq('employer_name', '')
-        .limit(limit * 2); // Get more to ensure uniqueness after filtering
-
-      if (error) {
-        console.error('Error fetching unique employers:', error);
-        throw new Error(`Failed to fetch unique employers: ${error.message}`);
-      }
-
-      // Extract unique values and sort by frequency (simplified)
-      const uniqueEmployers = [...new Set(
-        (data || [])
-          .map(item => item.employer_name)
-          .filter(name => name && name.trim() !== '')
-      )].sort((a, b) => a.localeCompare(b)).slice(0, limit);
-
-      return uniqueEmployers;
-    } catch (error) {
-      console.error('Native unique employers error:', error);
-      
-      // Return empty array instead of throwing for better UX
-      if (error instanceof Error && (
-        error.message.includes('timeout') || 
-        error.message.includes('canceling statement') ||
-        error.message.includes('relation') ||
-        error.message.includes('does not exist')
-      )) {
-        console.warn('Returning empty employers due to database issue:', error.message);
-        return [];
-      }
-      
-      throw error;
-    }
+  // Group before limiting. A single PostgREST page can contain only one status.
+  static getUniqueEmployers(limit = 50) {
+    return H1BStatisticsService.getUniqueEmployers(limit);
   }
 
-  /**
-   * Get unique case statuses using native Supabase query
-   */
-  static async getUniqueStatuses(): Promise<string[]> {
-    try {
-      const { data, error } = await supabase
-        .from(this.TABLE_NAME)
-        .select('case_status')
-        .not('case_status', 'is', null)
-        .neq('case_status', '')
-        .order('case_status');
-
-      if (error) {
-        console.error('Error fetching unique statuses:', error);
-        throw new Error(`Failed to fetch unique statuses: ${error.message}`);
-      }
-
-      // Get unique values
-      const uniqueStatuses = [...new Set((data || []).map(item => item.case_status))];
-      return uniqueStatuses.sort((a, b) => a.localeCompare(b));
-    } catch (error) {
-      console.error('Native unique statuses error:', error);
-      
-      // Return empty array instead of throwing for better UX
-      if (error instanceof Error && (
-        error.message.includes('timeout') || 
-        error.message.includes('canceling statement') ||
-        error.message.includes('relation') ||
-        error.message.includes('does not exist')
-      )) {
-        console.warn('Returning empty statuses due to database issue:', error.message);
-        return [];
-      }
-      
-      throw error;
-    }
+  static getUniqueStatuses() {
+    return H1BStatisticsService.getUniqueStatuses();
   }
 
-  /**
-   * Get unique job titles using native Supabase query
-   */
-  static async getUniqueJobTitles(limit: number = 30): Promise<string[]> {
-    try {
-      const { data, error } = await supabase
-        .from(this.TABLE_NAME)
-        .select('job_title')
-        .not('job_title', 'is', null)
-        .neq('job_title', '')
-        .limit(limit * 2); // Get more to ensure uniqueness after filtering
-
-      if (error) {
-        console.error('Error fetching unique job titles:', error);
-        throw new Error(`Failed to fetch unique job titles: ${error.message}`);
-      }
-
-      // Extract unique values and sort by frequency (simplified)
-      const uniqueJobTitles = [...new Set(
-        (data || [])
-          .map(item => item.job_title)
-          .filter(title => title && title.trim() !== '')
-      )].sort((a, b) => a.localeCompare(b)).slice(0, limit);
-
-      return uniqueJobTitles;
-    } catch (error) {
-      console.error('Native unique job titles error:', error);
-      
-      // Return empty array instead of throwing for better UX
-      if (error instanceof Error && (
-        error.message.includes('timeout') || 
-        error.message.includes('canceling statement') ||
-        error.message.includes('relation') ||
-        error.message.includes('does not exist')
-      )) {
-        console.warn('Returning empty job titles due to database issue:', error.message);
-        return [];
-      }
-      
-      throw error;
-    }
+  static getUniqueJobTitles(limit = 30) {
+    return H1BStatisticsService.getUniqueJobTitles(limit);
   }
 
   /**
