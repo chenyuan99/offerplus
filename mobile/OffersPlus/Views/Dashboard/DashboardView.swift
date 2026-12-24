@@ -17,8 +17,10 @@ struct DashboardView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                StatsView(stats: vm.stats)
-                    .padding(.vertical, 12)
+                if vm.loaded && !vm.applications.isEmpty {
+                    StatsView(stats: vm.stats, stage: $vm.stage)
+                        .padding(.bottom, 4)
+                }
 
                 List {
                     //= openspec/changes/animate-application-loading/specs/tracker-loading/spec.md#requirement-loading-applications
@@ -50,6 +52,11 @@ struct DashboardView: View {
                             Button("Clear search and filters") { vm.clearFilters() }
                         }.padding(.vertical)
                     } else {
+                        if vm.stage == .all && vm.searchText.isEmpty && vm.stats.count(.preparation) > 0 {
+                            PreparationBanner(count: vm.stats.count(.preparation)) { vm.stage = .preparation }
+                                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 6, trailing: 16))
+                                .listRowSeparator(.hidden)
+                        }
                         ForEach(vm.filtered) { app in
                             Button {
                                 vm.dismissNotice()
@@ -75,7 +82,7 @@ struct DashboardView: View {
                     }
                 }
                 .listStyle(.plain)
-                .searchable(text: $vm.searchText, prompt: "Search company or title")
+                .searchable(text: $vm.searchText, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search company or title")
                 .refreshable { await vm.load() }
             }
             .safeAreaInset(edge: .top) {
@@ -117,14 +124,17 @@ struct DashboardView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Menu {
-                        Button("All") { vm.statusFilter = nil }
+                        Button("All") { vm.stage = .all }
+                        Button("Active") { vm.stage = .active }
+                        Button("Interview prep") { vm.stage = .preparation }
+                        Button("Offers") { vm.stage = .offers }
                         Divider()
                         ForEach(ApplicationStatus.allCases) { status in
                             Button(status.displayName) { vm.statusFilter = status }
                         }
                     } label: {
                         Label(
-                            vm.statusFilter?.displayName ?? "Filter",
+                            vm.stage == .all ? "Filter" : vm.stage.title,
                             systemImage: "line.3.horizontal.decrease.circle"
                         )
                     }
@@ -132,17 +142,13 @@ struct DashboardView: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HStack {
                         Button {
-                            Task { await vm.load() }
-                        } label: {
-                            Label("Refresh", systemImage: "arrow.clockwise")
-                        }
-                        Button {
                             vm.dismissNotice()
                             showingAddSheet = true
                         } label: {
                             Label("Add application", systemImage: "plus")
                         }.disabled(vm.isLoading)
                         Menu {
+                            Button("Refresh") { Task { await vm.load() } }
                             Button("Sign out", role: .destructive) {
                                 vm.dismissNotice()
                                 Task {

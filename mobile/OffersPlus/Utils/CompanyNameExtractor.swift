@@ -69,3 +69,41 @@ enum CompanyNameExtractor {
             .joined(separator: " ")
     }
 }
+
+enum EmployerMark {
+    static func initials(_ name: String) -> String {
+        let letters = name.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .prefix(2).compactMap(\.first)
+        return letters.isEmpty ? "?" : String(letters).uppercased()
+    }
+
+    // Never forward a job URL, its query parameters, or the candidate's information.
+    static func logo(name: String, website: String?, token: String?) -> URL? {
+        guard let token, token.hasPrefix("pk_") else { return nil }
+        let value = website?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        var path: String?
+        if let site = URL(string: value.contains("://") ? value : "https://" + value),
+           let host = site.host?.lowercased(), host.contains("."), site.user == nil, site.password == nil,
+           ["https", "http"].contains(site.scheme?.lowercased() ?? "") {
+            let shared = ["linkedin.com", "greenhouse.io", "lever.co", "myworkdayjobs.com",
+                          "eightfold.ai", "ashbyhq.com", "smartrecruiters.com", "indeed.com",
+                          "workable.com", "icims.com", "workday.com", "jobs.com"]
+            if !shared.contains(where: { host == $0 || host.hasSuffix("." + $0) }) {
+                path = host.replacingOccurrences(of: "^(www|jobs|careers)\\.", with: "", options: .regularExpression)
+            }
+        }
+        if path == nil {
+            guard name != "Unknown Company", name.count <= 100,
+                  name.rangeOfCharacter(from: CharacterSet(charactersIn: "/:?@#%\\")) == nil,
+                  name.contains(where: { $0.isLetter || $0.isNumber }) else { return nil }
+            path = "name/" + name
+        }
+        var url = URLComponents()
+        url.scheme = "https"
+        url.host = "img.logo.dev"
+        url.path = "/" + (path ?? "")
+        url.queryItems = [URLQueryItem(name: "token", value: token), URLQueryItem(name: "size", value: "128"),
+                          URLQueryItem(name: "fallback", value: "404")]
+        return url.url
+    }
+}

@@ -9,7 +9,7 @@
 | Mint | `#A9D6C5` | App icon background |
 | Cream | `#FFF1CE` | Owl’ffer’s face |
 
-The iOS accent color is set in `Assets.xcassets/AccentColor.colorset` and matches the web primary exactly. In dark mode it shifts slightly lighter to maintain contrast.
+The iOS accent matches the web primary in light mode and uses rose `#FF9DBA` in dark mode. OwlMint surfaces use `#DEF5EA` and `#153D34`.
 
 ---
 
@@ -61,40 +61,32 @@ Status colors use system semantic colors so they adapt correctly to light/dark m
 
 ## Components
 
-### ApplicationRow
-- Company name: `.headline` weight
-- Job title: `.subheadline`, `.secondary` color, single line truncated
-- Date: `.caption`, `.tertiary` color
-- Status badge: capsule shape, status color at 15% opacity background
+### Applications
 
-### StatsView
-- Horizontal scroll, no scrollbar
-- Each card: 72pt wide, `.regularMaterial` background, 12pt corner radius
-- Value: `.title2.bold()` in status color
-- Label: `.caption` in `.secondary`
+- Six tappable stage counts use 44 pt targets. The selected stage combines with company and title search. The filter menu exposes individual stages.
+- The mint Owl’ffer banner opens the same group as Prep, including interviews, online assessments and virtual onsites.
+- Rows show a 44 pt employer mark, company, colored status, up to two lines of job title and a secondary date. Status text adjusts brightness for contrast.
+- The detail sheet reads the confirmed version name separately. Opening it fetches the confirmed text on demand. Unconfirmed and unavailable states stay distinct.
 
-### StatusBadge
-- Capsule shape
-- Background: status color at 15% opacity
-- Text: status color at 100% opacity
+### Saved Jobs
 
----
+The app and Share Extension use the same review form. Check the HTTPS link, company and title before saving. The listing service reuses matching bookmarks and preserves descriptions. Reopen the app if a share session expires.
 
-## Spacing & Layout
+### Reapply
 
-| Token | Value |
-|---|---|
-| Screen horizontal padding | 16pt |
-| Card corner radius | 12pt |
-| List row vertical padding | 4pt |
-| Stats card width | 72pt |
-| Stats card vertical padding | 12pt |
+The date fields use UTC calendar days to match the web. Unknown end dates keep active restrictions blocked. The bell opts into a one-time reminder at 9 am local time on the eligible day, or at midnight UTC if later. A refresh updates reminders when dates change. Clearing a record or signing out removes its pending reminders. Verify employer policy before applying.
+
+## Build configuration
+
+Use `mobile/project.yml` to regenerate the project with XcodeGen. The app, widget and Share Extension share `group.io.offerplus` and the same build number. Provision `io.offerplus.share` with that group for distribution.
+
+For logos, set `LOGO_DEV_PUBLISHABLE_KEY` to the web dashboard’s public Logo.dev key in the ignored `mobile/Local.xcconfig` or supply it as an Xcode build setting. Only employer domains or names are used for lookup. Missing keys, invalid input, failed lookups and offline loading fall back to initials.
 
 ---
 
 ## Motion
 
-No custom animations. Uses SwiftUI defaults:
+Owl’ffer respects Reduce Motion. Navigation uses native SwiftUI transitions.
 - `.sheet` presentation for Add / Edit / Detail views
 - List swipe actions use native spring physics
 - Pull-to-refresh uses native `refreshable` modifier
@@ -103,7 +95,7 @@ No custom animations. Uses SwiftUI defaults:
 
 ## Dark Mode
 
-All colors use system semantic values or `AccentColor` from the asset catalog. No hardcoded light-only colors. The maroon accent shifts ~10% lighter in dark mode for legibility.
+Use dynamic foreground colors and the adaptive AccentColor and OwlMint assets. Logos retain a white backing so transparent artwork stays readable.
 
 ---
 

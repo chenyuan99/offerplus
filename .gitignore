@@ -47,3 +47,4 @@ db_backup*.sql
 *.backup.gz
 *.sql.gz
 *.storage.zip
+/mobile/Local.xcconfig

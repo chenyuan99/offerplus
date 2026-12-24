@@ -29,11 +29,15 @@ jobs:
             OffersPlus/ViewModels/DashboardViewModel.swift OffersPlus/Views/Auth/LoginView.swift \
             Shared/OwlfferView.swift Tests/TrackerTests.swift -o "$RUNNER_TEMP/tracker"
           "$RUNNER_TEMP/tracker"
+      - name: Test saved listings, reminders and submitted resumes
+        run: |
+          swiftc Listing/Listing.swift OffersPlus/Models/Opportunities.swift Tests/OpportunityTests.swift -o "$RUNNER_TEMP/opportunities"
+          "$RUNNER_TEMP/opportunities"
       - name: Test widget prompts
         run: |
           swiftc OffersPlusWidget/WidgetPrompt.swift Tests/WidgetPromptTests.swift -o "$RUNNER_TEMP/widgetprompt"
           "$RUNNER_TEMP/widgetprompt"
-      - name: Build app and widget without signing
+      - name: Build app, widget and Share Extension without signing
         run: |
           xcodebuild -project OffersPlus.xcodeproj -scheme OffersPlus -configuration Debug \
             -destination 'generic/platform=iOS' -disableAutomaticPackageResolution \

@@ -23,8 +23,8 @@ struct ApplicationDetailView: View {
                         get: { application.company_name ?? "" },
                         set: { application.company_name = $0.isEmpty ? nil : $0 }
                     ))
-                    if let link = application.company_link {
-                        Link(link, destination: URL(string: link) ?? URL(string: "https://example.com")!)
+                    if let link = application.company_link, let url = webLink(link) {
+                        Link(url.host ?? link, destination: url)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
@@ -33,8 +33,8 @@ struct ApplicationDetailView: View {
 
                 Section("Role") {
                     TextField("Job title", text: $application.job_title)
-                    if let link = application.job_link {
-                        Link("View posting", destination: URL(string: link) ?? URL(string: "https://example.com")!)
+                    if let link = application.job_link, let url = webLink(link) {
+                        Link("View posting", destination: url)
                             .font(.caption)
                     }
                 }
@@ -47,6 +47,8 @@ struct ApplicationDetailView: View {
                     }
                     .pickerStyle(.menu)
                 }
+
+                SubmittedResumeSection(application: application)
 
                 Section("Notes") {
                     TextEditor(text: Binding(
@@ -76,6 +78,13 @@ struct ApplicationDetailView: View {
                 }
             }
         }
+    }
+
+    private func webLink(_ input: String) -> URL? {
+        guard let url = URL(string: input), let scheme = url.scheme?.lowercased(),
+              ["http", "https"].contains(scheme), url.host != nil,
+              url.user == nil, url.password == nil else { return nil }
+        return url
     }
 
     private func save() async {

@@ -18,7 +18,11 @@ class DashboardViewModel: ObservableObject {
     @Published var isLoading = false
     @Published var error: String?
     @Published var searchText = ""
-    @Published var statusFilter: ApplicationStatus?
+    @Published var stage: TrackerStage = .all
+    var statusFilter: ApplicationStatus? {
+        get { if case .one(let value) = stage { return value }; return nil }
+        set { stage = newValue.map(TrackerStage.one) ?? .all }
+    }
 
     @Published private(set) var lastRejection: Application?
     @Published private(set) var showEncouragement = false
@@ -68,22 +72,12 @@ class DashboardViewModel: ObservableObject {
             let matchesSearch = searchText.isEmpty
                 || app.displayCompanyName.localizedCaseInsensitiveContains(searchText)
                 || app.job_title.localizedCaseInsensitiveContains(searchText)
-            let matchesStatus = statusFilter == nil || app.status == statusFilter
+            let matchesStatus = stage.includes(app.status)
             return matchesSearch && matchesStatus
         }
     }
 
-    var stats: Stats {
-        Stats(
-            total: applications.count,
-            active: applications.filter { [.applied, .in_progress, .interview, .oa, .vo].contains($0.status) }.count,
-            applied: applications.filter { $0.status == .applied }.count,
-            oa: applications.filter { $0.status == .oa }.count,
-            vo: applications.filter { $0.status == .vo }.count,
-            offers: applications.filter { $0.status == .offer || $0.status == .accepted }.count,
-            rejected: applications.filter { $0.status == .rejected }.count
-        )
-    }
+    var stats: Stats { Stats(rows: applications) }
 
     func load() async {
         guard !saving && !isLoading else { return }
@@ -195,6 +189,44 @@ class DashboardViewModel: ObservableObject {
     }
 }
 
+//= openspec/changes/upgrade-ios-tracker/specs/ios-opportunities/spec.md#requirement-tracker
+//# The iOS tracker SHALL use adaptive burgundy and mint, show employer logos with initials as fallback and combine tappable stage counts with search.
+enum TrackerStage: Hashable {
+    case all, active, preparation, offers, one(ApplicationStatus)
+
+    static let shortcuts: [Self] = [.all, .active, .one(.applied), .preparation, .offers, .one(.rejected)]
+
+    var title: String {
+        switch self {
+        case .all: return "All"
+        case .active: return "Active"
+        case .preparation: return "Interview prep"
+        case .offers: return "Offers"
+        case .one(let status): return status.displayName
+        }
+    }
+
+    func includes(_ status: ApplicationStatus) -> Bool {
+        switch self {
+        case .all: return true
+        case .active: return [.applied, .in_progress, .interview, .oa, .vo].contains(status)
+        case .preparation: return [.interview, .oa, .vo].contains(status)
+        case .offers: return [.offer, .accepted].contains(status)
+        case .one(let value): return value == status
+        }
+    }
+}
+
 struct Stats {
-    let total, active, applied, oa, vo, offers, rejected: Int
+    private let counts: [ApplicationStatus: Int]
+    init(rows: [Application]) {
+        counts = rows.reduce(into: [:]) { $0[$1.status, default: 0] += 1 }
+    }
+
+    func count(_ stage: TrackerStage) -> Int {
+        counts.reduce(0) { $0 + (stage.includes($1.key) ? $1.value : 0) }
+    }
+    var active: Int { count(.active) }
+    var offers: Int { count(.offers) }
+    var rejected: Int { count(.one(.rejected)) }
 }

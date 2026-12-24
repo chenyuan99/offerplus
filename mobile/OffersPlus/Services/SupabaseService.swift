@@ -15,7 +15,8 @@ let supabase = SupabaseClient(
 
 @MainActor
 class AuthState: ObservableObject {
-    @Published var isAuthenticated = false
+    @Published var owner: UUID?
+    var isAuthenticated: Bool { owner != nil }
     @Published var isLoading = true
     @Published var openingLink = false
     @Published var linkError: String?
@@ -23,21 +24,25 @@ class AuthState: ObservableObject {
 
     func initialize() async {
         for await state in supabase.auth.authStateChanges {
-            isAuthenticated = state.session != nil
+            owner = state.session?.user.id
             if isAuthenticated { UserDefaults.standard.removeObject(forKey: pendingLinkKey) }
             isLoading = false
             syncCredentialsToWidget(session: state.session)
+            if state.session == nil { await CooldownStore.removeReminders() }
         }
     }
 
     private func syncCredentialsToWidget(session: Session?) {
         let defaults = UserDefaults(suiteName: "group.io.offerplus")
         if let session {
+            defaults?.set(session.user.id.uuidString, forKey: "sessionOwner")
             defaults?.set(Config.supabaseURL.absoluteString, forKey: "supabaseURL")
             defaults?.set(Config.supabaseAnonKey,             forKey: "anonKey")
             defaults?.set(session.accessToken,                forKey: "accessToken")
             defaults?.set(true,                               forKey: "isSignedIn")
         } else {
+            defaults?.removeObject(forKey: "sessionOwner")
+            defaults?.removeObject(forKey: "activeApplications")
             defaults?.removeObject(forKey: "accessToken")
             defaults?.set(false, forKey: "isSignedIn")
         }

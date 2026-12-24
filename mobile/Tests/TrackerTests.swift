@@ -29,7 +29,30 @@ final class ApplicationService {
 @main
 @MainActor
 struct TrackerTests {
+    //= openspec/changes/upgrade-ios-tracker/specs/ios-opportunities/spec.md#requirement-tracker
+    //# The iOS tracker SHALL use adaptive burgundy and mint, show employer logos with initials as fallback and combine tappable stage counts with search.
+    static func filtersAndLogos() {
+        let vm = DashboardViewModel()
+        vm.applications = [ApplicationStatus.accepted, .offer, .interview, .vo, .oa].enumerated().map {
+            Application(id: $0.offset, user_id: nil, job_title: "Engineer", company_name: $0.offset == 1 ? "B" : "Acme",
+                        status: $0.element, date_applied: "2026-01-01", created_at: "", updated_at: "")
+        }
+        vm.stage = .offers
+        vm.searchText = "acme"
+        precondition(vm.stats.offers == 2 && vm.filtered.map(\.id) == [0])
+        vm.stage = .preparation
+        precondition(vm.filtered.count == 3 && vm.stats.active == 3)
+        vm.clearFilters()
+        precondition(vm.filtered.count == 5)
+        precondition(EmployerMark.initials("Acme Labs") == "AL")
+        let url = EmployerMark.logo(name: "Acme", website: "https://jobs.acme.com/a?private=yes", token: "pk_test")
+        precondition(url?.path == "/acme.com" && url?.absoluteString.contains("private") == false)
+        precondition(EmployerMark.logo(name: "Acme", website: "https://jobs.lever.co/acme", token: "pk_test")?.path == "/name/Acme")
+        precondition(EmployerMark.logo(name: "a@b.com", website: nil, token: "pk_test") == nil)
+    }
+
     static func main() async {
+        filtersAndLogos()
         login()
         await loading()
         await tracker()
