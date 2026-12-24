@@ -76,6 +76,7 @@ function Popup() {
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [job, setJob] = useState<Listing>()
   const [checks, setChecks] = useState<Checks>()
+  const [review, setReview] = useState<string>()
   const [saved, setSaved] = useState('')
   const [feedback, setFeedback] = useState<'saved' | 'wink' | 'calm'>('calm')
   const [busy, setBusy] = useState(false)
@@ -84,6 +85,7 @@ function Popup() {
   const [date, setDate] = useState(dateInput)
   const revision = useRef(0)
   function reset() {
+    setReview(undefined)
     setChecks(undefined)
     setSaved('')
     setFeedback('calm')
@@ -159,6 +161,18 @@ function Popup() {
   }, [snapshot, busy])
   const valid = job?.title.trim() && job?.company.trim()
   const key = snapshot?.key ?? ''
+  async function tailor() {
+    if (!job || !valid || review === undefined) return
+    const result = await send<{ applicationId?: number; savedJobId?: string }>({
+      type:'tailor', key, job:fields(job), reviewed:review, confirmed:true,
+    })
+    const params = new URLSearchParams()
+    if(result.applicationId) params.set('applicationId',String(result.applicationId))
+    else if(result.savedJobId) params.set('savedJobId',result.savedJobId)
+    else throw new Error('Review the listing again.')
+    await chrome.tabs.create({ url:web + '/resumegpt?' + params })
+    reset()
+  }
   async function execute(type: 'check' | 'save' | 'record') {
     if (!job || !valid) return
     const payload = { job: fields(job), key }
@@ -231,6 +245,14 @@ function Popup() {
               <button disabled={busy || !valid} onClick={() => act(() => execute('check'))}>
                 {checks ? 'Refresh checks' : 'Check job'}
               </button>
+              {review === undefined ? <button disabled={busy || !valid} onClick={()=>act(async()=>{
+                setReview(await send<string>({type:'review',key,job:fields(job)}))
+              })}>Use description in ResumeGPT</button> : <>
+                <label>Review description<textarea style={{width:'100%'}} rows={6} maxLength={20000} disabled={busy} value={review} onChange={e=>setReview(e.target.value)}/></label>
+                <p>Save this job without applying. Text replaces the saved description. Leave blank to keep it or paste later.</p>
+                <button disabled={busy} onClick={()=>act(tailor)}>Approve and open ResumeGPT</button>
+                <button disabled={busy} onClick={()=>setReview(undefined)}>Cancel transfer</button>
+              </>}
               {!saved ? (
                 <button disabled={busy || !valid} onClick={() => act(() => execute('save'))}>
                   Save job

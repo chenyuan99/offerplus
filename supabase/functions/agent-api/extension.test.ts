@@ -45,6 +45,7 @@ function fixture() {
       lastBody = init.body
       if (path.endsWith('/posting_history')) return rows({ possible_id: 8 })
       if (path.endsWith('/record_posting')) return rows(null)
+      if (path.endsWith('/tailor_posting')) return rows({ applicationId: 42 })
       if (path.endsWith('/save_posting')) return rows({ id: 'saved' })
       throw new Error('unexpected route')
     },
@@ -150,4 +151,16 @@ Deno.test('checks distinguish missing, review, restricted and failed results', a
   assert.equal(result.history.possible_id, 8)
   assert.equal(result.cooldown.state, 'unavailable')
   assert.equal(result.filings.filings, 2)
+})
+
+Deno.test('description transfer binds the grant owner and requires review', async () => {
+  const db = fixture()
+  const access = await db.login()
+  const input = { ...job, owner_id: 'foreign', reviewed:'Reviewed requirements' }
+  const path = '/saved-jobs/tailor'
+  assert.equal((await db.call(path,input,access)).status,400)
+  assert.equal((await db.call(path,{...input,confirmed:true},access)).status,200)
+  assert.deepEqual(db.lastBody,{...job,owner_id:userId,reviewed:input.reviewed})
+  db.grant.expires_at='2001-01-01'
+  assert.equal((await db.call(path,{...input,confirmed:true},access)).status,401)
 })

@@ -1,0 +1,268 @@
+import '@testing-library/jest-dom/vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { expect, it, vi, beforeEach } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+import { assemble, reviewLibrary, mergeLibrary, verifyText, emptyLibrary } from '../career/store';
+import { CareerLibrary, parseLines } from '../career/Library';
+import { analyzeResume } from '../../../supabase/functions/_shared/resume-match';
+import { summarize, verifyOriginal } from '../career/events';
+import { InterviewPrep } from '../career/InterviewPrep';
+import { ReferralResume } from '../career/ReferralResume';
+import { TailorListing } from '../career/Discovery';
+import { EmployerContext, ExcerptPrompt } from '../career/Context';
+import { CaptureResume, associate } from '../career/Capture';
+import { generateJobGPT } from '../services/jobgptService';
+
+const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), user: vi.fn(), saved: vi.fn(), generate: vi.fn() }));
+vi.mock('../lib/supabase', () => ({ supabase: { from: mocks.from, rpc: mocks.rpc, auth: { getUser: mocks.user } } }));
+vi.mock('../services/resumeVersions', () => ({ loadSavedResumes: mocks.saved }));
+vi.mock('../services/jobgptService', () => ({ generateJobGPT: mocks.generate }));
+const version = {
+  id: '11111111-1111-1111-1111-111111111111',
+  name: 'Original',
+  resume_text: 'Java skill',
+  created_at: '2026-12-24',
+};
+const draft = { ...version, id: '22222222-2222-2222-2222-222222222222', name: 'Next', resume_text: 'Updated' };
+const job = {
+  applicationId: 1,
+  savedJobId: null,
+  title: 'Engineer',
+  company: 'Example',
+  description: 'Changed',
+  confirmedId: version.id,
+  draftId: draft.id,
+} as const;
+const listing = {
+  id: '77',
+  company_name: 'Example',
+  title: 'Engineer',
+  url: 'https://example.test/role',
+  description: 'Original job',
+};
+const bookmark = '33333333-3333-3333-3333-333333333333';
+const library = { ...emptyLibrary, entries: parseLines('Built Kafka services\nMaintained SQL', 'Example') };
+function query(data: unknown) {
+  return {
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    ilike: vi.fn().mockReturnThis(),
+    range: vi.fn().mockReturnThis(),
+    order: vi.fn().mockReturnThis(),
+    insert: vi.fn().mockReturnThis(),
+    upsert: vi.fn().mockReturnThis(),
+    maybeSingle: vi.fn().mockResolvedValue({ data }),
+    single: vi.fn().mockResolvedValue({ data }),
+    then: (done: (row: unknown) => unknown) => Promise.resolve({ data }).then(done),
+  };
+}
+const tables = new Map<string, ReturnType<typeof query>>();
+beforeEach(() => {
+  vi.resetAllMocks();
+  tables.clear();
+  tables.set('career_libraries', query({ content: library, revision: 1 }));
+  tables.set('jobgpt_jobposting', query(listing));
+  tables.set('resume_versions', query([version, draft]));
+  tables.set('resume_events', query([{ kind: 'employer', version_id: version.id, description: 'Original job' }]));
+  mocks.from.mockImplementation((name: string) => tables.get(name));
+  mocks.saved.mockResolvedValue({ versions: [version, draft] });
+  mocks.user.mockResolvedValue({ data: { user: { id: 'owner' } } });
+});
+const click = (label: string) => fireEvent.click(screen.getByText(label, { exact: true }));
+const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+//= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-career-library
+//# Candidates SHALL review imports, maintain approved achievements and assemble ordered role profiles without changing frozen versions.
+it('reviews categories, rejects missing data, deduplicates portable imports and freezes distinct assemblies', () => {
+  const entries = parseLines('Experience\nA\nProjects\nB\nEducation\nC\nSkills\nD\nCredentials\nE', 'Example');
+  expect(new Set(entries.map((e) => e.category)).size).toBe(5);
+  expect(() => reviewLibrary({ ...library, entries: parseLines('Unattributed', '') })).toThrow();
+  expect(() => reviewLibrary({ ...library, schema: 2 })).toThrow();
+  const profiles = [
+    { id: 'a', name: 'Backend', entries: [entries[1].id, entries[0].id] },
+    { id: 'b', name: 'Data', entries: [entries[0].id] },
+  ];
+  const snapshot = reviewLibrary({ schema: 1, entries, profiles });
+  const copy = mergeLibrary(snapshot, reviewLibrary(JSON.parse(JSON.stringify(snapshot))));
+  expect(copy).toEqual(snapshot);
+  const first = assemble(copy, profiles[0]);
+  expect(first.indexOf('• B')).toBeLessThan(first.indexOf('• A'));
+  expect(assemble(copy, profiles[1])).not.toContain('Projects');
+  copy.entries[0].wording = 'Changed';
+  expect(assemble(copy, profiles[1])).toContain('Changed');
+  expect(first).not.toContain('Changed');
+});
+
+//= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-evidence-review
+//# ResumeGPT SHALL distinguish draft, library and unsupported requirements and allow reviewed additions and undo locally.
+it('reviews local source evidence, accepts, undoes and invalidates stale proposals', async () => {
+  const replace = vi.fn();
+  const view = (resume: string, description: string) => (
+    <CareerLibrary
+      owner="owner"
+      resume={resume}
+      job={description}
+      analysis={analyzeResume(resume, description)}
+      replace={replace}
+    />
+  );
+  const { rerender } = render(view('Java', 'Java Kafka Python'));
+  await screen.findByText('kafka · Available in library');
+  expect(screen.getByText(/python · No verified evidence/)).toBeVisible();
+  expect(screen.getByText('java · In draft')).toBeVisible();
+  click('kafka · Available in library');
+  click('Add to draft');
+  const editor = await screen.findByRole('textbox', { name: 'Edit addition' });
+  fireEvent.change(editor, { target: { value: 'Built Kafka services' } });
+  click('Accept addition');
+  expect(replace).toHaveBeenCalledWith('Java\nBuilt Kafka services', undefined);
+  rerender(view('Java\nBuilt Kafka services', 'Java Kafka Python'));
+  click('Undo addition');
+  expect(replace).toHaveBeenLastCalledWith('Java', undefined);
+  rerender(view('Java', 'Java Kafka Python'));
+  click('Add to draft');
+  rerender(view('New', 'SQL'));
+  expect(screen.queryByText('Accept addition')).toBeNull();
+  expect(generateJobGPT).not.toHaveBeenCalled();
+  expect(tables.get('career_libraries')?.eq).toHaveBeenCalledWith('user_id', 'owner');
+});
+
+//= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-document-export
+//# Candidates SHALL preview, reorder and verify DOCX and PDF exports of a saved version before downloading.
+it('detects missing words and damaged contact details independently', () => {
+  const source = 'Zoë · qa@example.test ' + 'Long bullet '.repeat(60);
+  expect(verifyText(source, source)).toEqual([]);
+  expect(verifyText(source, source.replace('@', '@\n'))).toEqual([expect.stringContaining('contact')]);
+  expect(verifyText(source, 'Missing')).toHaveLength(2);
+});
+
+//= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-submission-history
+//# Owners SHALL record separate dated recruiter and employer events with frozen context and optional private checksummed files.
+it('checks the original bytes on retrieval and rejects a modified document', async () => {
+  const digest = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
+  expect(await (await verifyOriginal('\\x616263', digest)).text()).toBe('abc');
+  await expect(verifyOriginal('\\x616264', digest)).rejects.toThrow('integrity');
+});
+
+//= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-discovery
+//# Listings and the extension SHALL open an owned opportunity by ID with explicit review before description transfer.
+it('opens a listing for review and cancels without creating a bookmark', async () => {
+  render(
+    <MemoryRouter>
+      <TailorListing listing={listing} />
+    </MemoryRouter>,
+  );
+  click('Tailor resume');
+  await screen.findByDisplayValue('Original job');
+  click('Cancel');
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  tables.set('jobgpt_jobposting', query({ ...listing, title: 'Different' }));
+  click('Tailor resume');
+  await screen.findByRole('alert');
+  expect(screen.getByText('Save and open ResumeGPT')).toBeDisabled();
+});
+
+//= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-interview-preparation
+//# Candidates SHALL review confirmed material or labeled alternatives and consent to specific interview excerpts.
+it('practices the confirmed snapshot and original requirements, keeping alternate drafts explicit', async () => {
+  render(
+    <MemoryRouter>
+      <InterviewPrep owner="owner" selection={{ job, version }} />
+    </MemoryRouter>,
+  );
+  await screen.findByText('Original role requirements');
+  expect(screen.getByText('Confirmed submission · Original')).toBeInTheDocument();
+  expect(screen.getAllByText('Original job').length).toBeGreaterThan(0);
+  change('Practice resume', draft.id);
+  expect(screen.getByText('Alternate draft · Next')).toBeInTheDocument();
+  expect(tables.get('resume_events')?.eq).toHaveBeenCalledWith('user_id', 'owner');
+  expect(generateJobGPT).not.toHaveBeenCalled();
+});
+it('resets consent when the exact excerpts change and sends only the reviewed input', async () => {
+  mocks.generate.mockResolvedValue({ response: 'Question' });
+  render(<ExcerptPrompt task="Practice" role="Developer" resume="Java\nExcluded" description="Original job" />);
+  change('Approved evidence', 'Java');
+  click('Review with JobGPT');
+  fireEvent.click(screen.getByRole('checkbox'));
+  change('Review the exact JobGPT prompt', 'Edited excerpt');
+  expect(screen.getByText('Generate draft')).toBeDisabled();
+  fireEvent.click(screen.getByRole('checkbox'));
+  click('Generate draft');
+  await screen.findByText('Question');
+  expect(generateJobGPT).toHaveBeenCalledWith({ mode: 'general', consent: true, input: 'Edited excerpt' });
+});
+
+//= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-referral-context
+//# Candidates SHALL associate a referral with an owned opportunity and separately record a dated shared version.
+it('stores each contact’s pre-application association separately and shares only on request', async () => {
+  tables.set('applications', query([]));
+  const saved = query([{ id: bookmark, company_name: 'Example', job_title: 'Engineer', created_at: '2026-12-23' }]);
+  saved.single.mockResolvedValue({ data: { company_name: 'Example', job_title: 'Engineer', application_id: null } });
+  tables.set('saved_jobs', saved);
+  tables.set('resume_opportunities', query(null));
+  const links = query(null);
+  tables.set('referral_resumes', links);
+  for (const request of ['one', 'two']) {
+    const view = render(<ReferralResume owner="owner" application={null} employer="Example" request={request} />);
+    await screen.findByLabelText('Referral opportunity');
+    change('Referral opportunity', '/resumegpt?savedJobId=' + bookmark);
+    change('Referral resume', version.id);
+    click('Save association');
+    await screen.findByText('Selection saved.');
+    expect(links.upsert).toHaveBeenLastCalledWith(
+      expect.objectContaining({ user_id: 'owner', saved_job_id: bookmark, shared_on: null, request_id: request }),
+      expect.anything(),
+    );
+    click('Mark resume already shared');
+    await screen.findByText(/Recorded as shared/);
+    expect(links.upsert).toHaveBeenLastCalledWith(
+      expect.objectContaining({ version_id: version.id, shared_on: expect.any(String) }),
+      expect.anything(),
+    );
+    view.unmount();
+  }
+  expect(generateJobGPT).not.toHaveBeenCalled();
+});
+
+//= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-application-workflow
+//# The dashboard SHALL connect draft choice, tailoring, context, JobGPT tasks and confirmed outcome counts.
+it('links a chosen version without confirming it and counts confirmed outcomes only', async () => {
+  const link = query(null);
+  tables.set('application_resume_versions', link);
+  const select = vi.fn();
+  render(<CaptureResume select={select} />);
+  click('Choose or tailor resume');
+  await screen.findByText('Link draft · Original');
+  change('Resume after saving', version.id);
+  await waitFor(() => expect(select).toHaveBeenCalledWith(version.id));
+  await associate('owner', 1, version.id);
+  expect(link.insert).toHaveBeenCalledWith({ user_id: 'owner', application_id: 1, resume_version_id: version.id });
+  const row = {
+    application_id: 1,
+    version_id: version.id,
+    version_name: 'A',
+    role_profile: 'Backend',
+    referred: true,
+    outcome: 'Interview',
+  };
+  expect(summarize([row, { ...row, outcome: null }])).toEqual(
+    expect.arrayContaining([
+      { label: 'Profile · Backend', n: 1, counts: [['Interview', 1]] },
+      { label: 'With referral', n: 1, counts: [['Interview', 1]] },
+    ]),
+  );
+});
+
+it('escapes wildcard characters in the employer history filters', async () => {
+  for (const table of ['employer_cooldowns', 'applications', 'referral_contacts', 'h1b_employers']) {
+    tables.set(table, query([]));
+  }
+  render(<EmployerContext owner="owner" job={{ ...job, company: 'Example_50%' }} />);
+  await screen.findByText('Historical H-1B filings');
+  const literal = String.raw`Example\_50\%`;
+  expect(tables.get('h1b_employers')?.ilike).toHaveBeenCalledWith('employer_name', literal);
+  expect(tables.get('employer_cooldowns')?.ilike).toHaveBeenCalledWith('company_name', literal);
+  expect(tables.get('referral_contacts')?.ilike).toHaveBeenCalledWith('employer', literal);
+  expect(tables.get('applications')?.ilike).toHaveBeenCalledWith('company_name', literal);
+});

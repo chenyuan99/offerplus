@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { compareResumeLines } from '../services/resumeDiff';
+import { compareResumeLines } from '../../../supabase/functions/_shared/resume-diff';
 import { ResumeVersions } from '../components/ResumeVersions';
 import { deleteResumeVersion, linkResumeVersion, loadSavedResumes, saveResumeVersion } from '../services/resumeVersions';
 

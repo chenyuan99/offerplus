@@ -8,6 +8,7 @@ export interface ResumeVersion {
   name: string;
   resume_text: string;
   created_at: string;
+  role_profile?: string | null;
 }
 
 export interface MatchSummary {
@@ -37,7 +38,7 @@ export interface SavedResumeData {
   links: ApplicationResumeLink[];
 }
 
-const VERSION_COLUMNS = 'id,name,resume_text,created_at';
+const VERSION_COLUMNS = 'id,name,resume_text,created_at,role_profile';
 const LINK_COLUMNS = 'application_id,resume_version_id,similarity_score,keyword_coverage,linked_at';
 
 async function assertOwner(expectedUserId: string): Promise<void> {
@@ -53,7 +54,7 @@ export async function loadSavedResumes(userId: string): Promise<SavedResumeData>
   await assertOwner(userId);
   const [versions, applications, links] = await Promise.all([
     supabase.from('resume_versions')
-      .select(VERSION_COLUMNS).eq('user_id', userId)
+      .select(VERSION_COLUMNS).eq('user_id', userId).is('archived_at', null)
       .order('created_at', { ascending: false }),
     supabase.from('applications')
       .select('id,job_title,company_name,date_applied,resume_confirmations(resume_version_id)').eq('user_id', userId).is('deleted_at', null)
@@ -68,7 +69,7 @@ export async function loadSavedResumes(userId: string): Promise<SavedResumeData>
   return { versions: versions.data ?? [], applications: applications.data ?? [], links: links.data ?? [] };
 }
 
-export async function saveResumeVersion(userId: string, name: string, resumeText: string): Promise<ResumeVersion> {
+export async function saveResumeVersion(userId: string, name: string, resumeText: string, roleProfile?: string): Promise<ResumeVersion> {
   const cleanName = name.trim();
   if (!cleanName || cleanName.length > MAX_RESUME_VERSION_NAME_LENGTH) {
     throw new Error('Enter a version name of 1–120 characters.');
@@ -78,7 +79,7 @@ export async function saveResumeVersion(userId: string, name: string, resumeText
   }
   await assertOwner(userId);
   const { data, error } = await supabase.from('resume_versions')
-    .insert({ user_id: userId, name: cleanName, resume_text: resumeText })
+    .insert({ user_id: userId, name: cleanName, resume_text: resumeText, ...(roleProfile && { role_profile: roleProfile }) })
     .select(VERSION_COLUMNS).single();
   if (error || !data) throw new Error('Could not save the resume version.');
   await assertOwner(userId);
@@ -89,7 +90,7 @@ export async function deleteResumeVersion(userId: string, versionId: string): Pr
   await assertOwner(userId);
   const { data, error } = await supabase.from('resume_versions')
     .delete().eq('user_id', userId).eq('id', versionId).select('id').single();
-  if (error?.code === '23503') throw new Error('Clear the submission confirmation in ResumeGPT before deleting this version.');
+  if (error?.code === '23503') throw new Error('This version is referenced by a submission or referral. Keep it or remove that association first.');
   if (error || !data) throw new Error('Could not delete the resume version.');
   await assertOwner(userId);
 }

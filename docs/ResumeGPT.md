@@ -44,3 +44,25 @@ The changes target `develop`. Apply `20261207190000_resume_versions.sql` via the
 Verify the new route, authenticated lexical comparison, stored versions and links, AI functions using synthetic input, and Agent API/MCP before releasing to users. Never run tests against real resumes or live applicant records.
 
 See [legacy audit](resumegpt-legacy-audit.md) for the migration scope and remaining retirement gates. Vector database notebooks were experimental: a pgvector index is deferred until a corpus search feature needs it. Old contact/entity/section extraction scripts and trend experiments are not imported. Do not delete the legacy repo until the maintained feature set and remaining legacy functionality have been reviewed, the new deployment has passed, and a recoverable history backup is verified.
+
+## Career library and evidence
+
+In **Career library and requirement evidence**, review lines from the current draft or open a schema 1 JSON library. Supply an employer or project, exclude personal contact lines and check the category, original wording, approved wording, skill tags and verified impact before adding items. The importer skips repeated source text at the same organization. Concurrent library edits require a reload. The portable file contains private data.
+
+Select and order approved items under **Role profiles**, assemble a preview and edit it before using it as your draft. Saving a version freezes the text. Analyzing a job shows draft evidence, approved alternatives and unanswered questions. Review an addition before accepting it. Undo is available until the draft or job changes.
+
+## Output and history
+
+**Preview and export** breaks sections on blank lines and uses a one- or two-page target. The browser generates both files, reads them back and checks content before enabling downloads. PDF pagination uses embedded fonts. The DOCX uses explicit breaks but final layout can vary by viewer and installed fonts. Unsupported glyphs stop verification.
+
+For an application open **Submission history and exports**. Recording a past event captures current description text and a named version. If the final document differed, attach the exact PDF or DOCX up to 5 MB. Files are stored in a private PostgreSQL bytea column with a generated SHA-256 checksum, checked again on retrieval. No record sends an application. Confirming a version also creates a text-only event with today's confirmation date. Correct the date if needed. Legacy confirmations have an unknown date and no reconstructed job description. Clearing a current confirmation keeps the timeline. To remove an event and its file use **Correct or remove**.
+
+Confirm outcomes on individual employer events, including email updates you reviewed. Dashboard counts are descriptive and use confirmed events as the denominator. One application can have more than one event.
+
+## Entry points
+
+- Job Postings and the connected Chrome popup let you review a description before opening ResumeGPT. Leaving it blank preserves existing context. Review employer cooldowns and historical filings separately from skills.
+- Add Application can link a version or open tailoring. Dashboard keeps general practice alongside interview preparation from confirmed evidence. JobGPT includes dedicated writing tasks.
+- Referrals lets you choose a role and version per request. Saving an association, recording prior sharing and preparing a message are independent. JobGPT receives only the reviewed prompt in the interview and referral flows.
+
+Apply migration `20261224050000_career_workflows.sql` before deploying the web and agent-api changes. Reconnect the extension for the additional description permission. Test with synthetic data only.

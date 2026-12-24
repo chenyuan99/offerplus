@@ -1,5 +1,5 @@
 import { apiOrigin, fields, validMessage, web, type Message, type Snapshot } from './contracts.ts'
-type Session = { access: string; expires_at: string }
+type Session = { identity?: string; access: string; expires_at: string }
 const random = () => crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '')
 const store = () => chrome.storage.session
 const current = async () => (await store().get('session')).session as Session | undefined
@@ -61,7 +61,7 @@ async function connect() {
   const expires = Date.parse(session?.expires_at)
   if (!/^ext_[a-f0-9]{64}$/.test(session?.access) || !Number.isFinite(expires) || expires <= Date.now())
     throw new Error('OfferPlus did not return a valid session. Try connecting again.')
-  await store().set({ session: { access: session.access, expires_at: session.expires_at } })
+  await store().set({ session: { identity: crypto.randomUUID(), access: session.access, expires_at: session.expires_at } })
 }
 
 async function capture(): Promise<Snapshot> {
@@ -76,12 +76,12 @@ async function capture(): Promise<Snapshot> {
   const session = await current()
   const connected = Boolean(session && Date.parse(session.expires_at) > Date.now())
   if (session && !connected) await forget(session.access)
-  const key = JSON.stringify([tab.id, injection.documentId, listing, connected ? session?.expires_at : null])
+  const key = JSON.stringify([tab.id, injection.documentId, listing, connected ? [session?.identity,session?.expires_at] : null])
   return { listing, key, connected }
 }
 async function verify(key: string, link: string) {
   const snapshot = await capture()
-  if (key !== snapshot.key || link !== snapshot.listing.link)
+  if (!snapshot.connected || key !== snapshot.key || link !== snapshot.listing.link)
     throw new Error('Listing or account changed. Reopen OfferPlus.')
 }
 
@@ -103,6 +103,21 @@ async function run(msg: Message) {
   if (!('job' in msg)) throw new Error('Unknown action')
   await verify(msg.key, msg.job.link)
   const job = fields(msg.job)
+  if (msg.type === 'review') {
+    const [tab] = await chrome.tabs.query({ active:true, currentWindow:true })
+    if (tab?.id === undefined) throw new Error('Open a job first.')
+    const [capture] = await chrome.scripting.executeScript({
+      target: { tabId:tab.id },
+      func: () => document.querySelector('#job-details, .description__text, .job__description, .posting-page .content, .posting-description, [data-automation-id="jobPostingDescription"], main #content')?.textContent?.trim().slice(0,20000) ?? '',
+    })
+    await verify(msg.key,job.link)
+    return capture.result ?? ''
+  }
+  if (msg.type === 'tailor') {
+    const target = await request('/saved-jobs/tailor', { ...job, reviewed:msg.reviewed, confirmed:true }, session.access)
+    await verify(msg.key,job.link)
+    return target
+  }
   if (msg.type === 'record') {
     // Confirmation covers the current reviewed fields, even for a previously saved job.
     const bookmark = await request('/saved-jobs', job, session.access)

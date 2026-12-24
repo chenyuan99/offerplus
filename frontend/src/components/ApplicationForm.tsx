@@ -1,3 +1,4 @@
+import { CaptureResume, associate } from '../career/Capture';
 import React, { useState } from 'react';
 import { applicationsService } from '../services/api';
 import type { ApplicationInsert } from '../types/supabase';
@@ -14,6 +15,7 @@ interface ApplicationFormProps {
 //# The web form SHALL save the chosen application date and optional job and company URLs.
 export function ApplicationForm({ onSuccess }: Readonly<ApplicationFormProps>) {
   const navigate = useNavigate();
+  const [resume,setResume]=useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [formData, setFormData] = useState<ApplicationInsert>(() => ({
@@ -41,6 +43,12 @@ export function ApplicationForm({ onSuccess }: Readonly<ApplicationFormProps>) {
 
     try {
       const created = await applicationsService.create(formData);
+      const path=resume ? '/resumegpt?applicationId='+created.id : '';
+      if(resume==='tailor') { navigate(path); return; }
+      if(resume) {
+        try { await associate(created.user_id,created.id,resume); }
+        catch { navigate(path+'&versionId='+encodeURIComponent(resume),{state:{linkFailed:true}}); return; }
+      }
       if (onSuccess) {
         onSuccess();
       } else {
@@ -124,6 +132,7 @@ export function ApplicationForm({ onSuccess }: Readonly<ApplicationFormProps>) {
         ))}
 
         <div>
+          <CaptureResume select={setResume}/>
           <label htmlFor="notes" className="block text-sm font-medium text-gray-700 mb-1">
             Notes
           </label>

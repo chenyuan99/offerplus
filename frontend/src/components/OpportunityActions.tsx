@@ -65,13 +65,13 @@ export function OpportunityActions({ job, userId, description, versionId, onSave
         <output>{canSave ? 'Unsaved job changes' : 'Job is up to date'}</output>
       </div>
       {!versionId && <p>Select or save a resume version to continue with JobGPT{bookmark ? '.' : ' or confirm a submission.'}</p>}
-      {changed && versionId && <p>Save the description to use it in JobGPT.</p>}
+      {changed && versionId && <p>Save the description for JobGPT and submission history.</p>}
       <div className="flex flex-wrap items-center gap-3">
         {versionId && !changed && !busy && (
           <Link className="font-semibold text-[#861F41] hover:underline" to={opportunityHref('jobgpt', target, versionId)}>Continue in JobGPT →</Link>
         )}
         {!bookmark && versionId && confirmed !== versionId && (
-          <button type="button" className={action} disabled={busy} onClick={() => void confirmVersion(versionId)}>
+          <button type="button" className={action} disabled={busy || changed} onClick={() => void confirmVersion(versionId)}>
             Confirm I submitted this version
           </button>
         )}

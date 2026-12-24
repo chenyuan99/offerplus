@@ -167,7 +167,8 @@ test('connected build binds consent to the PKCE exchange and stores only a valid
   }
   response = { access, expires_at, extra: 'ignored' }
   assert.equal((await worker.send({type: 'connect'})).error, undefined)
-  assert.deepEqual(stored, {session: {access, expires_at}})
+  assert.match(stored.session.identity,/^[a-f0-9-]{36}$/)
+  assert.deepEqual(stored, {session: {identity:stored.session.identity, access, expires_at}})
 })
 
 test('denied consent never calls the API or changes an existing session', async () => {
@@ -195,4 +196,23 @@ test('even the trusted popup cannot request private referrals', () => {
     assert.equal(worker.reject({ type, company: 'Example Robotics' }, popup), false)
   }
   assert.equal(worker.calls, 0)
+})
+
+test('review stays local and only explicit approval transfers the description', async () => {
+  const worker = setup()
+  const { key } = (await worker.send({ type:'capture' })).value
+  const sent = []
+  globalThis.fetch = async (url, options) => {
+    sent.push(JSON.parse(options.body))
+    return Response.json({ applicationId:42 })
+  }
+  await worker.send({ type:'review', key, job })
+  assert.equal(sent.length,0)
+  const message={ type:'tailor',key,job,reviewed:'Synthetic SQL' }
+  assert.equal(worker.reject(message,popup),false)
+  await worker.send({ ...message, confirmed:true })
+  assert.deepEqual(sent,[{ ...job, reviewed:message.reviewed, confirmed:true }])
+  worker.change()
+  assert.match((await worker.send({ ...message, confirmed:true })).error,/changed/)
+  assert.equal(sent.length,1)
 })

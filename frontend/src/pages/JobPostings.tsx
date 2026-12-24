@@ -1,3 +1,4 @@
+import { TailorListing } from '../career/Discovery';
 import { OwlfferLoader } from '../components/OwlfferLoader';
 import { Owlffer } from '../components/Owlffer';
 import { useState, useEffect } from 'react';
@@ -209,6 +210,7 @@ export function JobPostings() {
                       )}
                     </div>
 
+                    <TailorListing listing={posting}/>
                     {posting.url && (
                       <a
                         href={posting.url}

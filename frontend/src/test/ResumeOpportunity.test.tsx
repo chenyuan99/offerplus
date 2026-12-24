@@ -212,7 +212,7 @@ it('keeps applications usable while confirmations load and when the resume migra
   api.from.mockReturnValueOnce(applications).mockReturnValueOnce(confirmations);
   open('/dashboard');
   expect(await screen.findByRole('button', { name: 'Edit Backend at Example' })).toBeVisible();
-  expect(applications.select).toHaveBeenCalledWith('*');
+  expect(applications.select).toHaveBeenCalledWith('*,resume_opportunities(description),application_resume_versions(resume_versions(id,name))');
   expect(api.from).toHaveBeenNthCalledWith(2, 'resume_confirmations');
   expect(confirmations.eq).toHaveBeenCalledWith('user_id', 'owner');
   finish({ data: null, error: { code: 'PGRST205' } });

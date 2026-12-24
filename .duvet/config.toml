@@ -647,3 +647,38 @@ pattern = "frontend/src/components/VersionReview.tsx"
 [[source]]
 pattern = "frontend/src/test/ResumeWorkflows.test.tsx"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/connect-career-workflows/specs/career-workflows/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "supabase/functions/_shared/career.ts"
+
+[[source]]
+pattern = "mcp/src/career.js"
+
+[[source]]
+pattern = "frontend/src/career/Library.tsx"
+
+[[source]]
+pattern = "frontend/src/career/documents.ts"
+
+[[source]]
+pattern = "frontend/src/career/events.ts"
+
+[[source]]
+pattern = "frontend/src/career/Discovery.tsx"
+
+[[source]]
+pattern = "frontend/src/career/InterviewPrep.tsx"
+
+[[source]]
+pattern = "frontend/src/career/ReferralResume.tsx"
+
+[[source]]
+pattern = "frontend/src/career/Capture.tsx"
+
+[[source]]
+pattern = "frontend/src/test/CareerWorkflows.test.tsx"
+type = "test"

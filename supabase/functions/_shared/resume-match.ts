@@ -99,7 +99,7 @@ const STOP_WORDS = new Set([
   "your",
 ]);
 
-function countTerms(text: string): Map<string, number> {
+export function countTerms(text: string): Map<string, number> {
   const normalized = text.normalize("NFKC").toLowerCase()
     .replace(/\bspring[ \t-]+boot\b/g, "spring.boot");
   // Match words, dotted names (Node.js), and suffixes used by C++ and C#.

@@ -1,3 +1,6 @@
+import { CareerLibrary } from '../career/Library';
+import { EmployerContext } from '../career/Context';
+import { Panel } from '../career/ui';
 import { Owlffer } from '../components/Owlffer';
 import { OwlfferLoader } from '../components/OwlfferLoader';
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -284,6 +287,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
   const current = workspaceHref(job);
   const draftKey = current + (selection?.explicitVersionId ?? '');
   const [kept] = useState(() => drafts?.get(draftKey));
+  const [roleProfile, setRoleProfile] = useState<string>();
   const [confirmedId, setConfirmedId] = useState(job?.confirmedId ?? null);
   const [resumeText, setResumeText] = useState(kept?.resume ?? selection?.version?.resume_text ?? '');
   const [jobDescription, setJobDescription] = useState(kept?.description ?? job?.description ?? '');
@@ -336,6 +340,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
     setRevision(value => value + 1);
     setResumeText(text);
     setSelectedVersionId(versionId);
+    if (versionId) setRoleProfile(undefined);
     setProfileMessage('');
     if (text !== resumeText) setAnalysis(null);
     setError('');
@@ -357,6 +362,12 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
     } finally {
       setProfileSaving(false);
     }
+  }
+
+  function useEvidence(text: string, role?: string) {
+    updateResume(text);
+    setRoleProfile(role);
+    if (jobDescription.trim() && text.trim()) setAnalysis(analyzeResume(text,jobDescription));
   }
 
   function updateJob(text: string) {
@@ -406,6 +417,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
         </div>
       </header>
 
+      {job && <Panel title="Employer history and posting context"><EmployerContext owner={userId} job={job}/></Panel>}
       {kept && (resumeDirty || jobDirty) && <p className="text-sm text-gray-600">Unsaved edits restored for this workspace.</p>}
       <section className="rounded-xl border border-gray-200 bg-white shadow-sm" aria-label="Resume and job description">
         <div className="grid gap-5 p-4 sm:p-6 md:grid-cols-2 md:gap-6">
@@ -453,8 +465,11 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
       </section>
 
       {analysis && <AnalysisResults analysis={analysis} onEdit={editResume} />}
+      <Panel title="Career library and requirement evidence">
+        <CareerLibrary owner={userId} analysis={analysis} resume={resumeText} job={jobDescription} role={roleProfile} dirty={resumeDirty} replace={useEvidence}/>
+      </Panel>
       {review && resumeDirty && <p className="text-sm text-gray-600">Save your draft as a named version before switching jobs.</p>}
-      <ResumeVersions ref={versions} userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
+      <ResumeVersions job={job} roleProfile={roleProfile} ref={versions} userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
         jobDescription={jobDescription} targetApplicationId={job?.applicationId} confirmedId={confirmedId} dirty={resumeDirty}
         onSelect={updateResume} onEdit={editResume} match={analysis} />
       <div className={analysis ? 'grid items-start gap-5 md:grid-cols-2' : undefined}>

@@ -85,7 +85,7 @@ export function ConnectExtension() {
         Allow access for one hour as <strong>{user.email}</strong>.
       </p>
       <p>
-        The extension can read and save jobs, check application history, cooldowns and H-1B filings, and
+        The extension can save a description to ResumeGPT after review, read and save jobs, check application history, cooldowns and H-1B filings, and
         record applications you confirm. It cannot submit to employers or read your resume.
       </p>
       <p className="text-sm break-all">

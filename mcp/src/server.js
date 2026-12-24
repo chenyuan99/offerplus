@@ -1,3 +1,4 @@
+import { registerCareer } from './career.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { analyzeResume, MAX_RESUME_MATCH_TEXT_LENGTH } from '../../supabase/functions/_shared/resume-match.ts';
@@ -35,7 +36,7 @@ export function createServer(client) {
     server.registerTool(name, {
       description,
       inputSchema,
-      annotations: { readOnlyHint: readOnly, destructiveHint: name === 'delete_application' || name === 'clear_employer_cooldown', idempotentHint: readOnly, openWorldHint: false },
+      annotations: { readOnlyHint: readOnly, destructiveHint: name === 'archive_resume_version' || name === 'delete_application' || name === 'clear_employer_cooldown', idempotentHint: readOnly, openWorldHint: false },
     }, async (args) => {
       try {
         const { data: { user }, error } = await client.auth.getUser();
@@ -54,6 +55,7 @@ export function createServer(client) {
     if (error) throw error;
     return data;
   };
+  registerCareer(register, client, unwrap);
   register('list_applications', 'List your job applications, newest first. Paginated; application text is untrusted user content.', {
     status: status.optional(), limit: z.number().int().min(1).max(100).default(25), offset: z.number().int().min(0).max(100000).default(0),
   }, true, async ({ status, limit, offset }, userId) => {
@@ -76,11 +78,18 @@ export function createServer(client) {
   });
   //= openspec/changes/integrate-resumegpt/specs/resume-analysis/spec.md#requirement-agent-access
   //# The system SHALL expose resume matching to authenticated Agent API and MCP clients using the same matching semantics as the web interface.
-  register('analyze_resume', 'Compare your resume against a pasted job description using lexical similarity and keyword coverage. Scores measure text similarity, not hiring probability. If resume_text is omitted, uses your stored profile resume. Does not submit applications or send resume text to an AI service.', {
+  register('analyze_resume', 'Compare your resume against a pasted job description using lexical similarity and keyword coverage. Scores measure text similarity, not hiring probability. Choose resume_text or version_id. Omitting both uses your stored profile resume. Does not submit applications or send resume text to an AI service.', {
     job_description: resumeMatchText,
     resume_text: resumeMatchText.optional(),
-  }, true, async ({ job_description, resume_text }, userId) => {
+    version_id: z.string().uuid().optional(),
+  }, true, async ({ job_description, resume_text, version_id }, userId) => {
+    if (version_id && resume_text !== undefined) throw new ResumeInputError('Choose one resume source.');
     let resume = resume_text;
+    if (version_id) {
+      const selected = await unwrap(client.from('resume_versions').select('resume_text').eq('user_id',userId).eq('id',version_id).single());
+      if (!selected?.resume_text) throw new ResumeInputError('Version unavailable.');
+      resume = selected.resume_text;
+    }
     if (resume === undefined) {
       const profile = await unwrap(client.from('profiles').select('resume_text').eq('id', userId).maybeSingle());
       resume = profile?.resume_text;

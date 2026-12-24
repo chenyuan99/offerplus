@@ -1,3 +1,5 @@
+import { ReferralResume } from '../career/ReferralResume';
+import { Panel } from '../career/ui';
 import { useEffect, useState } from 'react';
 import { today as localDay } from '../utils/applicationTracker';
 import { Copy } from 'lucide-react';
@@ -5,6 +7,7 @@ import { sameEmployer } from './types';
 import type { ApplicationOption, Contact, ReferralRequest, RequestPatch, Stage } from './types';
 
 type TrackerProps = Readonly<{
+  owner?: string;
   contacts: Contact[];
   requests: ReferralRequest[];
   applications: ApplicationOption[];
@@ -43,13 +46,13 @@ function Draft({ employer, jobTitle }: Readonly<{ employer: string; jobTitle?: s
   );
 }
 
-type RowProps = Pick<TrackerProps, 'applications' | 'onUpdate' | 'onDelete'> & {
+type RowProps = Pick<TrackerProps, 'owner' | 'applications' | 'onUpdate' | 'onDelete'> & {
   contact: Contact;
   request: ReferralRequest;
   today: string;
 };
 
-function RequestRow({ contact, request, applications, today, onUpdate, onDelete }: Readonly<RowProps>) {
+function RequestRow({ owner, contact, request, applications, today, onUpdate, onDelete }: Readonly<RowProps>) {
   const [stage, setStage] = useState(request.stage);
   const [applicationId, setApplicationId] = useState(request.application_id);
   const [date, setDate] = useState(request.follow_up_on ?? '');
@@ -129,13 +132,14 @@ function RequestRow({ contact, request, applications, today, onUpdate, onDelete 
           </>
         )}
       </div>
+    {owner && <Panel title="Role, resume and message"><ReferralResume key={request.id} request={request.id} employer={contact.employer} owner={owner} application={request.application_id}/></Panel>}
     </li>
   );
 }
 
 //= openspec/changes/add-referral-manager/specs/referral-manager/spec.md#requirement-request-tracking
 //# Users SHALL be able to change stages, link applications, see follow-ups and conversion counts, and copy a draft without sending it.
-export function RequestTracker({ contacts, requests, applications, onUpdate, onDelete }: TrackerProps) {
+export function RequestTracker({ owner, contacts, requests, applications, onUpdate, onDelete }: TrackerProps) {
   const [today, setToday] = useState(localDay);
   useEffect(() => {
     const timer = window.setInterval(() => setToday(localDay()), 60_000);
@@ -164,7 +168,7 @@ export function RequestTracker({ contacts, requests, applications, onUpdate, onD
         {sorted.map(request => {
           const contact = owners.get(request.contact_id);
           if (!contact) return <li key={request.id} className="p-4 text-sm text-gray-600">Contact unavailable. Refresh to retry.</li>;
-          return <RequestRow key={request.id} contact={contact} request={request}
+          return <RequestRow owner={owner} key={request.id} contact={contact} request={request}
             applications={applications} today={today} onUpdate={onUpdate} onDelete={onDelete} />;
         })}
       </ul>

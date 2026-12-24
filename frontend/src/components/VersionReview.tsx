@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { compareResumeLines } from '../services/resumeDiff';
+import { compareResumeLines } from '../../../supabase/functions/_shared/resume-diff';
 import { linkedVersion } from '../services/resumeOpportunity';
 import type { ResumeVersion, SavedResumeData } from '../services/resumeVersions';
 
@@ -51,7 +51,7 @@ function VersionChoice({ props, label, value, select, allowDraft }: Readonly<{
   );
 }
 
-function Differences({ before, after }: Readonly<{ before: string; after: string }>) {
+export function Differences({ before, after }: Readonly<{ before: string; after: string }>) {
   const changes = useMemo(() => compareResumeLines(before, after).filter(row => row.change !== 'Unchanged'), [before, after]);
   const [stacked, setStacked] = useState(false);
   const [limit, setLimit] = useState(50);
