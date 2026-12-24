@@ -1,6 +1,8 @@
 # Owl’ffer for OfferPlus
 
-Keep the OfferPlus wordmark and app icon. Owl’ffer accompanies a short, visible message. The owl carries no information that a screen reader would miss.
+The browser tab and installed web app use a static Owl’ffer portrait. Keep the OfferPlus wordmark, native app icon and extension toolbar icon unchanged. Within the app, Owl’ffer accompanies a short, visible message. The owl carries no information that a screen reader would miss.
+
+The tab and regular launcher use `frontend/public/icons/owlffer.svg`. The full-bleed `owlffer-maskable.svg` leaves room for launcher masks and iOS corners. Vite builds five PNGs including a 32-pixel tab fallback. After changing the artwork, inspect the rendered files at small sizes and update their exact hashes in `scripts/privacy/guard.py`.
 
 | Pose | When to use it |
 | --- | --- |

@@ -234,7 +234,7 @@ class PublicationTests(unittest.TestCase):
         self.env['REFERRAL_ARTIFACT_DIR'] = str(out)
         icons = out / 'dist' / 'icons'
         icons.mkdir(parents=True)
-        (icons / 'icon-192.png').write_bytes(b'\x89PNG\r\n\x1a\n\0altered')
+        (icons / 'owlffer-192.png').write_bytes(b'\x89PNG\r\n\x1a\n\0altered')
         self.check_guard('--artifacts')
 
     def test_font_review_requires_exact_path_and_bytes(self):
