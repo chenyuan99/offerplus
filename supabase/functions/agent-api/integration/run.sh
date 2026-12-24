@@ -41,13 +41,13 @@ for pass in 1 2; do
   psql < "$MIGRATIONS/20240125235959_align_legacy_h1b_applications.sql"
   psql < "$MIGRATIONS/20240126_create_h1b_filter_functions.sql"
   psql < "$MIGRATIONS/20240127_optimize_h1b_performance.sql"
+  psql < "$MIGRATIONS/20240621000000_profile_username_default.sql"
   psql < "$MIGRATIONS/20240622_remove_django_auth.sql"
   psql < "$MIGRATIONS/20250509_cleanup_legacy_tables.sql"
   psql < "$MIGRATIONS/20260522_backfill_company_names_and_create_api_keys.sql"
   psql < "$MIGRATIONS/20260523_fix_rls_policies.sql"
   psql < "$MIGRATIONS/20260718000000_create_documents_table.sql"
 done
-psql < legacy_replay.sql
 psql < "$MIGRATIONS/20261107_application_events_and_soft_delete.sql"
 
 psql < "$MIGRATIONS/20261207000000_employer_cooldowns.sql"
@@ -61,6 +61,7 @@ for pass in 1 2; do
   psql < "$MIGRATIONS/20261224010000_resume_opportunities.sql"
 done
 psql < resume_opportunities.sql
+psql < legacy_replay.sql
 
 # Exercise the H1B status-option functions in a separate disposable database.
 psql -c "CREATE DATABASE h1b_status_test;"

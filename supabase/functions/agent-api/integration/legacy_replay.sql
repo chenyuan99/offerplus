@@ -1,4 +1,12 @@
 BEGIN;
+INSERT INTO auth.users(id) VALUES (gen_random_uuid()), (gen_random_uuid());
+DO $$ BEGIN
+  IF (SELECT count(DISTINCT username) FROM public.profiles) <> 3
+    OR NOT EXISTS (SELECT FROM public.profiles WHERE username='existing') THEN
+    RAISE EXCEPTION 'Signups must coexist with previously unnamed profiles';
+  END IF;
+END $$;
+
 INSERT INTO public.h1b_applications(case_number, case_status) VALUES ('test-case','CERTIFIED')
   ON CONFLICT (case_number) DO UPDATE SET case_status = excluded.case_status;
 DO $$

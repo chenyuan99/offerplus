@@ -13,6 +13,9 @@ INSERT INTO public.tracks_job VALUES (1);
 CREATE TABLE public.jobgpt_jobposting (active boolean, is_visible boolean);
 CREATE TABLE public.resumes (user_id uuid);
 ALTER TABLE public.profiles ADD COLUMN email text, ADD COLUMN created_at timestamptz, ADD COLUMN updated_at timestamptz;
+ALTER TABLE public.profiles ADD COLUMN username text;
+UPDATE public.profiles SET username='existing' WHERE id='11111111-1111-1111-1111-111111111111';
+ALTER TABLE public.profiles ADD UNIQUE NULLS NOT DISTINCT (username);
 ALTER TABLE auth.users ADD COLUMN created_at timestamptz, ADD COLUMN updated_at timestamptz;
 
 -- Minimal Storage shim for the document migration.
