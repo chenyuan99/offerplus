@@ -1,0 +1,312 @@
+import { useCallback, useState } from 'react';
+import type { ResumeVersion } from '../services/resumeVersions';
+import type { Opportunity } from '../services/resumeOpportunity';
+import { Differences } from '../components/VersionReview';
+import { supabase } from '../lib/supabase';
+import { amend, history, original, record, summarize, type HistoryRow } from './events';
+import { button, input, primary, card, download, useRead } from './ui';
+import { Export } from './Export';
+
+type Run = (fn: () => Promise<void>) => void;
+interface Props {
+  owner: string;
+  job: Opportunity;
+  version?: ResumeVersion;
+  draft: string;
+}
+function Recorder({ job, version, owner, run }: Readonly<Props & { version: ResumeVersion; run: Run }>) {
+  const [file, setFile] = useState<File>();
+  const [fields, set] = useState(() => ({
+    action_id: crypto.randomUUID(),
+    kind: 'employer',
+    occurred_on: new Date().toISOString().slice(0, 10),
+    method: '',
+    requisition: '',
+  }));
+  return (
+    <div className={card}>
+      <ExportChoice version={version} attach={setFile} />
+      <p>
+        Record only material already shared. This stores the selected version and current job description privately.
+        Nothing is sent.
+      </p>
+      <label>
+        Stage
+        <select className={input} value={fields.kind} onChange={(e) => set({ ...fields, kind: e.target.value })}>
+          <option value="employer">Employer submission</option>
+          <option value="recruiter">Recruiter review</option>
+        </select>
+      </label>
+      <label>
+        Shared on
+        <input
+          className={input}
+          type="date"
+          value={fields.occurred_on}
+          onChange={(e) => set({ ...fields, occurred_on: e.target.value })}
+        />
+      </label>
+      <label>
+        Method
+        <input
+          className={input}
+          placeholder="Portal or email"
+          value={fields.method}
+          maxLength={200}
+          onChange={(e) => set({ ...fields, method: e.target.value })}
+        />
+      </label>
+      <label>
+        Requisition (optional)
+        <input
+          className={input}
+          value={fields.requisition}
+          onChange={(e) => set({ ...fields, requisition: e.target.value })}
+        />
+      </label>
+      <label>
+        Final external file (optional)
+        <input
+          className={input}
+          type="file"
+          accept=".pdf,.docx"
+          onChange={(e) => {
+            setFile(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+      </label>
+      {file ? (
+        <p>
+          Original · {file.name}{' '}
+          <button className={button} onClick={() => setFile(undefined)}>
+            Remove attachment
+          </button>
+        </p>
+      ) : (
+        <p>Text only</p>
+      )}
+      <button
+        className={primary}
+        disabled={!fields.occurred_on || !fields.method.trim()}
+        onClick={() =>
+          run(async () => {
+            await record(owner, job, version, fields, file);
+            set({ ...fields, action_id: crypto.randomUUID(), method: '' });
+            setFile(undefined);
+          })
+        }
+      >
+        Record past event · {version.name}
+      </button>
+    </div>
+  );
+}
+
+function ExportChoice({ version, attach }: Readonly<{ version: ResumeVersion; attach: (f: File) => void }>) {
+  const [open, set] = useState(false);
+  return (
+    <>
+      <button className={button} aria-expanded={open} onClick={() => set(!open)}>
+        Preview and export
+      </button>
+      {open && <Export version={version} attach={attach} />}
+    </>
+  );
+}
+function EventActions({ row, owner, run }: Readonly<{ row: HistoryRow; owner: string; run: Run }>) {
+  const [note, setNote] = useState('');
+  const [date, setDate] = useState(row.occurred_on ?? '');
+  const [method, setMethod] = useState(row.method);
+  const [outcome, setOutcome] = useState(row.outcome ?? '');
+  const [email, setEmail] = useState(row.outcome_source === 'Email confirmed');
+  const [referred, setReferred] = useState(Boolean(row.referred));
+  return (
+    <>
+      {row.kind === 'employer' && (
+        <details>
+          <summary>Confirm outcome</summary>
+          <select
+            aria-label="Confirmed outcome"
+            className={input}
+            value={outcome}
+            onChange={(e) => setOutcome(e.target.value)}
+          >
+            <option value="">No outcome</option>
+            {['Interview', 'Offer', 'Accepted', 'Rejected', 'Withdrawn'].map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+          <label className="block">
+            <input type="checkbox" checked={email} onChange={(e) => setEmail(e.target.checked)} /> I verified this email
+            update
+          </label>
+          <label className="block">
+            <input type="checkbox" checked={referred} onChange={(e) => setReferred(e.target.checked)} /> Referred for
+            this role
+          </label>
+          <button
+            className={button}
+            onClick={() =>
+              run(() =>
+                amend(owner, row.id, {
+                  outcome: outcome || null,
+                  referred,
+                  outcome_source: email ? 'Email confirmed' : 'Manual',
+                }),
+              )
+            }
+          >
+            Confirm for this submission
+          </button>
+        </details>
+      )}
+      <details>
+        <summary>Correct or remove</summary>
+        <label>
+          Correct date
+          <input className={input} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        <label>
+          Correct method
+          <input className={input} value={method} onChange={(e) => setMethod(e.target.value)} />
+        </label>
+        <label>
+          Correction note
+          <input className={input} value={note} onChange={(e) => setNote(e.target.value)} />
+        </label>
+        <button
+          className={button}
+          disabled={!note.trim() || !date || !method.trim()}
+          onClick={() => run(() => amend(owner, row.id, { occurred_on: date, method, correction: note }))}
+        >
+          Save correction
+        </button>
+        <button
+          className={button}
+          onClick={() => {
+            if (window.confirm('Remove this event, its outcome and original file permanently?'))
+              run(() => amend(owner, row.id));
+          }}
+        >
+          Remove event
+        </button>
+      </details>
+    </>
+  );
+}
+
+function EventCard({ row, owner, run, draft }: Readonly<{ row: HistoryRow; owner: string; run: Run; draft: string }>) {
+  const [compare, set] = useState(false);
+  return (
+    <article className={card}>
+      <strong>
+        {row.occurred_on ?? 'Date unknown'} · {row.kind} · {row.method}
+      </strong>
+      <p>
+        {row.employer} · {row.role} {row.requisition} · {row.version_name}
+      </p>
+      {row.correction && <p>Correction · {row.correction}</p>}
+      {row.outcome && (
+        <p>
+          {row.outcome} · {row.outcome_source}
+        </p>
+      )}
+      {row.file_name ? (
+        <>
+          <button
+            className={button}
+            onClick={() => run(async () => download(await original(owner, row), row.file_name!))}
+          >
+            Download original · {row.file_name}
+          </button>
+          <p>SHA-256 · {row.checksum}</p>
+        </>
+      ) : (
+        <p>Text only · No file on record</p>
+      )}
+      <details>
+        <summary>Frozen resume and description</summary>
+        <p className="whitespace-pre-wrap">{row.resume_text}</p>
+        <hr />
+        <p className="whitespace-pre-wrap">{row.description || 'Description unavailable'}</p>
+      </details>
+      {draft && (
+        <button className={button} onClick={() => set(!compare)}>
+          Compare with draft
+        </button>
+      )}
+      {compare && <Differences before={row.resume_text} after={draft} />}
+      <EventActions row={row} owner={owner} run={run} />
+    </article>
+  );
+}
+
+export function Timeline({
+  owner,
+  application,
+  draft = '',
+  recording,
+}: Readonly<{ owner: string; application: number; draft?: string; recording?: Props }>) {
+  const read = useCallback(() => history(owner, application), [owner, application]);
+  const { value, setValue, error } = useRead(read);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const run: Run = async (task) => {
+    setBusy(true);
+    try {
+      await task();
+      setMessage('History updated.');
+      setValue(await read());
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : 'Refresh to verify this change.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!value) return <p>{error || 'Reading submission history…'}</p>;
+  return (
+    <fieldset disabled={busy} className="min-w-0 space-y-3">
+      {recording?.version && (
+        <Recorder key={recording.version.id} {...recording} version={recording.version} run={run} />
+      )}
+      <output>{message}</output>
+      {!value.length && <p>No recorded submissions.</p>}
+      {value.map((row) => (
+        <EventCard key={row.id} row={row} draft={draft} owner={owner} run={run} />
+      ))}
+    </fieldset>
+  );
+}
+
+export function Outcomes({ owner }: Readonly<{ owner: string }>) {
+  const { value, error } = useRead(
+    useCallback(async () => {
+      const result = await supabase
+        .from('resume_events')
+        .select('application_id,version_id,version_name,role_profile,outcome,referred')
+        .eq('user_id', owner)
+        .eq('kind', 'employer')
+        .not('outcome', 'is', null);
+      if (result.error) throw result.error;
+      return summarize(result.data);
+    }, [owner]),
+  );
+  return (
+    <div className="space-y-2">
+      <p>
+        Confirmed submission events only. Multiple submissions can count separately. These counts cannot establish
+        cause.
+      </p>
+      {!value?.length && <p>{error || 'No confirmed outcomes yet.'}</p>}
+      {value?.map((group) => (
+        <p key={group.label}>
+          <strong>
+            {group.label} (n={group.n})
+          </strong>{' '}
+          · {group.counts.map(([key, n]) => key + ' ' + n).join(' · ')}
+        </p>
+      ))}
+    </div>
+  );
+}

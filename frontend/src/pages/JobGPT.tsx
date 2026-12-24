@@ -180,6 +180,14 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
           <a href="/profile#resume-settings" className="inline-block mt-3 text-sm font-medium text-[#861F41] hover:underline">Manage profile resume</a>
         </section>}
 
+        {job && <section className="mb-4 flex flex-wrap gap-2" aria-label="JobGPT writing tasks">
+          {['Cover letter', 'Application answer', 'Recruiter reply'].map(task =>
+            <button className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" key={task} disabled={state.isLoading}
+              onClick={() => {
+                handleModeChange('general');
+                setState({ ...initialState, mode:'general', input: task + ' for this role. Use only my reviewed background. Ask about missing facts.\n' });
+              }}>{task}</button>)}
+        </section>}
         {/* Mode Selection */}
         <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
           <h2 className="text-lg font-semibold text-gray-900 mb-4">Select Mode</h2>

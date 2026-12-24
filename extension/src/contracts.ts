@@ -19,6 +19,8 @@ export type Checks = {
 export type Message =
   | { type: 'capture' | 'connect' | 'disconnect' }
   | { type: 'check' | 'save'; key: string; job: Job }
+  | { type: 'review'; key: string; job: Job }
+  | { type: 'tailor'; key: string; job: Job; reviewed: string; confirmed: true }
   | { type: 'record'; key: string; job: Job; id: string; submitted: string; confirmed: true }
 
 export function validMessage(input: Message) {
@@ -29,6 +31,8 @@ export function validMessage(input: Message) {
   if (![title, company, platform].every((x) => typeof x === 'string' && x.trim() && x.length <= 300))
     return false
   if (typeof link !== 'string' || link.length > 2000 || !link.startsWith('https://')) return false
+  if (input.type === 'review') return true
+  if (input.type === 'tailor') return input.confirmed === true && typeof input.reviewed === 'string' && input.reviewed.length <= 20000
   if (input.type === 'record')
     return (
       input.confirmed === true &&

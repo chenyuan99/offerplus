@@ -13,6 +13,7 @@ const scopes = [
   'applications:create',
   'saved_jobs:read',
   'saved_jobs:write',
+  'resume_description:write',
   'cooldowns:read',
   'h1b:read',
 ]
@@ -34,9 +35,9 @@ function field(value: unknown, max = 300) {
     throw new ApiError(400, 'Invalid field')
   return value.trim()
 }
-async function parse(req: Request): Promise<Fields> {
+async function parse(req: Request, limit = 8192): Promise<Fields> {
   const raw = await req.text()
-  if (raw.length > 8192) throw new ApiError(413, 'Request too large')
+  if (raw.length > limit) throw new ApiError(413, 'Request too large')
   try {
     const data = JSON.parse(raw)
     if (data && typeof data === 'object' && !Array.isArray(data)) return data
@@ -179,6 +180,15 @@ export async function extensionRequest(req: Request, rest: Rest, path: string, c
           `/saved_jobs?user_id=eq.${owner_id}&select=id,job_title,company_name,job_url,application_id&order=created_at.desc`,
         ),
       )
+    case 'POST /saved-jobs/tailor': {
+      requireScopes(allowed, 'saved_jobs:write', 'applications:read', 'resume_description:write')
+      const body = await parse(req, 130000)
+      if (body.confirmed !== true || typeof body.reviewed !== 'string' || body.reviewed.length > 20000)
+        throw new ApiError(400, 'Review the description first')
+      return rpc(rest, 'tailor_posting', {
+        owner_id, ...jobFields(body), platform: field(body.platform, 40), reviewed: body.reviewed,
+      })
+    }
     case 'POST /saved-jobs': {
       requireScopes(allowed, 'saved_jobs:write')
       const body = await parse(req)

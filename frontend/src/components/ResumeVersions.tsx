@@ -1,3 +1,7 @@
+import { Export } from '../career/Export';
+import { Timeline } from '../career/History';
+import { Panel } from '../career/ui';
+import type { Opportunity } from '../services/resumeOpportunity';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { VersionReview } from './VersionReview';
 import { recommendVersion } from '../services/resumeOpportunity';
@@ -23,6 +27,8 @@ interface ResumeVersionsProps {
   match?: MatchSummary | null;
   jobDescription?: string;
   dirty?: boolean;
+  job?: Opportunity;
+  roleProfile?: string;
   confirmedId?: string | null;
   targetApplicationId?: number | null;
 }
@@ -38,7 +44,7 @@ export function ResumeVersions(props: Readonly<ResumeVersionsProps>) {
 }
 
 function ResumeVersionsPanel({
-  ref, userId, resumeText, selectedVersionId, onSelect, onEdit, match, jobDescription = '', targetApplicationId, confirmedId, dirty,
+  ref, userId, resumeText, selectedVersionId, onSelect, onEdit, match, jobDescription = '', targetApplicationId, confirmedId, dirty, job, roleProfile,
 }: Readonly<ResumeVersionsProps>) {
   const [data, setData] = useState(EMPTY_DATA);
   const [name, setName] = useState('');
@@ -87,7 +93,7 @@ function ResumeVersionsPanel({
 
   async function save() {
     await run(async () => {
-      const version = await saveResumeVersion(userId, name, resumeText);
+      const version = await saveResumeVersion(userId, name, resumeText, roleProfile);
       setData(previous => ({ ...previous, versions: [version, ...previous.versions] }));
       setName('');
       if (draft.current.text === resumeText && draft.current.versionId === selectedVersionId) {
@@ -154,6 +160,11 @@ function ResumeVersionsPanel({
               onClick={() => loadVersion(best.version)}>Use recommended version</button>}
         </div>
       )}
+      {job?.applicationId ? <Panel title="Submission history and exports">
+        <Timeline key={confirmedId ?? 'unconfirmed'} owner={userId} application={job.applicationId} draft={resumeText}
+          recording={{ owner: userId, job: { ...job, description: jobDescription }, draft: resumeText, version: currentSnapshot ? current : undefined }} />
+        {!currentSnapshot && <p>Select or save a version to export or record a past event.</p>}
+      </Panel> : current && currentSnapshot && <Panel title="Preview and export"><Export key={current.id} version={current}/></Panel>}
       <VersionReview data={data} draft={resumeText} applicationId={targetApplicationId}
         confirmedId={confirmedId} disabled={locked} restore={version => loadVersion(version, true)} />
       {notice && <output className="block text-sm text-green-700">{notice}</output>}

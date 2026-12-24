@@ -35,7 +35,7 @@ async function fixture(t, authenticated = true, profile = { resume_text: 'Java S
 
 test('discovers tools and enforces owner filters on reads and mutations', async t => {
   const { client, calls } = await fixture(t);
-  assert.equal((await client.listTools()).tools.length, 10);
+  assert.equal((await client.listTools()).tools.length, 17);
   for (const [name, args] of [
     ['list_applications', {}], ['get_application', { id: 1 }],
     ['list_employer_cooldowns', {}], ['check_employer_cooldown', { company: 'Example' }], ['clear_employer_cooldown', { id: 1, confirm: true }],
@@ -153,4 +153,24 @@ test('resume tool ignores benefits copy while matching a technical phrase', asyn
   const result = JSON.parse(response.content[0].text);
   assert.equal(result.keywordCoverage, 75);
   assert.deepEqual(result.missingKeywords, ['kafka']);
+});
+
+//= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-career-tools
+//# MCP SHALL scope career review, assembly, preview and verification to the owner and separate saves from archival.
+test('career review scopes reads and separates explicit archive and save', async t => {
+  const {client,calls}=await fixture(t);
+  const version_id='55555555-5555-4555-8555-555555555555';
+  for (const [name,args] of [['list_resume_versions',{}],['archive_resume_version',{version_id,confirm:true}]]) {
+    calls.length=0;
+    assert.equal((await client.callTool({name,arguments:args})).isError,false);
+    assert.ok(calls.some(([m,k,v])=>m==='eq' && k==='user_id' && v==='user-a'));
+  }
+  calls.length=0;
+  for(const name of ['save_resume_version','archive_resume_version']) {
+    assert.equal((await client.callTool({name,arguments:{version_id}})).isError,true);
+  }
+  assert.equal(calls.length,0);
+  const saved=await client.callTool({ name:'save_resume_version',arguments:{ name:'Test',resume_text:'Synthetic',confirm:true } });
+  assert.equal(saved.isError,false);
+  assert.equal(calls.find(([method])=>method==='insert')[1].user_id,'user-a');
 });

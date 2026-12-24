@@ -146,7 +146,7 @@ function Manager({ owner, entry, data, setData, onImported, imported }: Readonly
             onDelete={() => removeContact(contact.id)} />)}
         </ul>
       </section>}
-      {panel === 'requests' && <RequestTracker {...data}
+      {panel === 'requests' && <RequestTracker {...data} owner={owner}
         onUpdate={async (id, patch) => {
           const saved = await updateRequest(owner, id, patch);
           change(current => ({ ...current, requests: current.requests.map(r => r.id === id ? saved : r) }));

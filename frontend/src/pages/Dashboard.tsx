@@ -1,3 +1,5 @@
+import { Outcomes, Timeline } from '../career/History';
+import { Panel } from '../career/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
@@ -15,14 +17,16 @@ import { displayDate, stages, website } from '../utils/applicationTracker';
 import { readVersion, opportunityHref } from '../services/resumeOpportunity';
 
 type Confirmation = { application_id: number; resume_versions: { id: string; name: string } | null };
-type TrackedApplication = Application & { resume_confirmations?: Confirmation };
+type TrackedApplication = Application & { resume_opportunities?: { description: string } | null; application_resume_versions?: { resume_versions: { name: string } } | null; resume_confirmations?: Confirmation };
 
 const ITEMS_PER_PAGE = 10;
 
 async function loadApplications() {
   try {
-    return await supabase.from('applications').select('*')
+    const response=await supabase.from('applications').select('*,resume_opportunities(description),application_resume_versions(resume_versions(name))')
       .order('date_applied', { ascending: false });
+    if (!response.error) return response;
+    return await supabase.from('applications').select('*').order('date_applied', { ascending: false });
   } catch (error) {
     return { data: null, error };
   }
@@ -191,6 +195,7 @@ export function Dashboard() {
           </button>
         </div>
 
+        {applications[0]?.user_id && <Panel title="Confirmed outcomes by resume"><Outcomes key={applications[0].user_id} owner={applications[0].user_id}/></Panel>}
         <ApplicationNotice key={location.key} />
         {/* Error Alert */}
         {error && (
@@ -428,6 +433,12 @@ function ApplicationRow({ app, tone, edit, resumeUnavailable }: Readonly<RowProp
             Practice
           </Link>
         )}
+      </div>
+      <div className="col-span-full space-y-2 text-sm text-gray-700">
+        <p>Draft · {app.application_resume_versions?.resume_versions?.name ?? 'Unlinked'} · Submitted · {app.resume_confirmations?.resume_versions?.name ?? 'Unconfirmed'} · Description · {app.resume_opportunities?.description ? 'Saved' : 'Check workspace'}</p>
+        {preparing ? <Link className="font-semibold underline" to={opportunityHref('jobgpt',{ applicationId: app.id }) + '&prepare=1'}>Prepare from submitted resume</Link>
+          : <Link className="font-semibold underline" to={opportunityHref('resumegpt',{applicationId:app.id})}>{app.resume_opportunities?.description ? 'Review match' : 'Review job description'}</Link>}
+        <Panel title="Submission activity"><Timeline key={app.user_id} owner={app.user_id} application={app.id}/></Panel>
       </div>
       <SubmittedText key={app.resume_confirmations?.resume_versions?.id} app={app} />
     </li>

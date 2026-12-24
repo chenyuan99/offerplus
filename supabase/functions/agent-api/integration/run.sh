@@ -68,6 +68,11 @@ for pass in 1 2; do
   psql < "$MIGRATIONS/20261224010000_resume_opportunities.sql"
 done
 psql < resume_opportunities.sql
+psql < "$MIGRATIONS/20261214010000_referral_manager.sql"
+for pass in 1 2; do
+  psql < "$MIGRATIONS/20261224050000_career_workflows.sql"
+done
+psql < career.sql
 psql < legacy_replay.sql
 
 # Exercise the H1B status-option functions in a separate disposable database.
