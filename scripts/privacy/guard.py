@@ -11,7 +11,7 @@ from urllib.parse import unquote
 
 LIMIT = 16 * 1024 * 1024
 # Exact output of the pinned SVG renderer and unmodified Fontsource WOFF files.
-# Review path and bytes on dependency updates. Git objects stay text-only.
+# Review path and bytes on dependency updates. These pins apply only to exported artifacts.
 REVIEWED_ASSETS = {
     'dist/assets/noto-sans-cyrillic-400-normal-BDYvNhAR.woff': 'e199c2ac3c8bd6c99ec9e44cc3363128d86c94eed54d2f22d5b6ef9ca16bc484',
     'dist/assets/noto-sans-greek-400-normal-Be2BcUUc.woff': '4c5ed8867362c35cb02a6b29d7c62aeeb4067c60883e708a9f618ece360460aa',
@@ -22,6 +22,24 @@ REVIEWED_ASSETS = {
     'dist/icons/icon-192.png': '341df16b91b33daa5e18d5ebbc9e133619875b366e3da6f0893e0f1afd4c5b8e',
     'dist/icons/icon-512.png': '417df03c088c57b6e8b1b0ab832c772e61860961ff7f160f71975b177c87e9e8',
     'dist/icons/icon-maskable-512.png': '401b534c66c2544ecacf6ed3cc95ff520b7d4ee79be711806250963f89c1500a',
+}
+# Public CI only. Re-review the source and reproduce all exports before updating.
+ICON_DIR = 'mobile/OffersPlus/Assets.xcassets/AppIcon.appiconset'
+REVIEWED_PUBLIC_ICONS = {
+    'mobile/Assets/logo-source.png': 'fde3347323b734f99a672ff30cd28c4b9b955820ed45d5ea3ec0d74765fe46b5',
+    f'{ICON_DIR}/AppIcon-1024.png': '03587a3273905303020dde15a071131c76acca266f166cf3657bc178a1d580f1',
+    f'{ICON_DIR}/AppIcon-120.png': 'fe41418994f8f566977fa4ce9eeb0543d95ba8bb012b62fe8c32fd9d596ee29e',
+    f'{ICON_DIR}/AppIcon-152.png': 'cabfbe5d765b02e86fb4d26e8765f53affc468799601d293507bfdbfda0cf7ad',
+    f'{ICON_DIR}/AppIcon-167.png': 'c16c47cf32d33653639872af00ab748417d3dc05b676a06a87bd9270df3486d3',
+    f'{ICON_DIR}/AppIcon-180.png': '3df015409f203d838ada9b5d1c7e571f3d3262d67168bee6bef7cd76c3fc4332',
+    f'{ICON_DIR}/AppIcon-20.png': 'c1bdeb54cc8e2fdf6315942f2daeef9bb8ac393d00f32b927e52dc37e8b19821',
+    f'{ICON_DIR}/AppIcon-29.png': '481b506fcacbec830f04ac3e02289af3ab4cb25a50ca8b64d96c7f669820ecad',
+    f'{ICON_DIR}/AppIcon-40.png': '2fec6794438bae9bca29370dc4fcce0ace18d6d52a1c7bc002ceeea2f12670f6',
+    f'{ICON_DIR}/AppIcon-58.png': '2ce507ff87147c65acc9daa2316d8b0275ac47bba60b281b291ec5df740ef5ad',
+    f'{ICON_DIR}/AppIcon-60.png': '29e5b2fa8c4faca4946700db359c7c0aa9c5c71f1e973ea25d8fb03c072f5468',
+    f'{ICON_DIR}/AppIcon-76.png': '9749e387cab97eecd6bb15832d2640a395b8671e9fddcaaac8f5fb12c6800e17',
+    f'{ICON_DIR}/AppIcon-80.png': '608b3ffa255888d3998060df4399806794bb625ce7fa929bc428144b569bf6b8',
+    f'{ICON_DIR}/AppIcon-87.png': 'c529e934b3724331df056358f6006b2570a22f7c93c218c82a236f121aaea847',
 }
 EXPORT = re.compile(
     r"(^|[._ /-])(refer|referrals?|referral[-_ ]contacts|contacts?)"
@@ -88,12 +106,26 @@ def check(raw, needles, *, filename=False):
         raise Blocked('private-match')
 
 
-def inspect_object(oid, needles):
+def reviewed_icon(data, entries):
+    # An object can appear at more than one path, even within one commit.
+    for mode, name in entries:
+        digest = REVIEWED_PUBLIC_ICONS.get(name)
+        if digest is None:
+            continue
+        if len(entries) != 1 or mode != b'100644' or hashlib.sha256(data).hexdigest() != digest:
+            raise Blocked('manual-review')
+        return True
+    return False
+
+
+def inspect_object(oid, needles, entries=()):
     kind = git('cat-file', '-t', oid).strip()
     if int(git('cat-file', '-s', oid)) > LIMIT:
         raise Blocked('manual-review')
     if kind != b'tree':
-        check(git('cat-file', '-p', oid), needles)
+        data = git('cat-file', '-p', oid)
+        if kind != b'blob' or not reviewed_icon(data, entries):
+            check(data, needles)
         return
     for entry in git('ls-tree', '-z', oid).split(b'\0'):
         if entry:
@@ -121,12 +153,31 @@ def require_history():
         raise Blocked('incomplete-history')
 
 
-def inspect_range(revs, needles):
-    objects = git('rev-list', '--objects', '--no-object-names', *revs).splitlines()
+#= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-reviewed-ios-icons
+## Public CI SHALL accept only the reviewed bytes at each pinned iOS icon path with mode 100644 and reject unreviewed binaries throughout the proposed history.
+def public_blob_entries(revs):
+    # rev-list deduplicates blobs and gives at most one path. Include every
+    # introduction, including copies of base blobs and changes later reverted.
+    raw = git('log', '--format=', '--raw', '-z', '--no-abbrev', '--no-renames',
+              '--root', '-m', '--diff-filter=AMT', *revs)
+    fields = iter(raw.removesuffix(b'\0').split(b'\0') if raw else ())
+    entries = {}
+    for header, name in zip(fields, fields, strict=True):
+        _, mode, _, oid, _ = header.split()
+        if mode not in (b'100644', b'100755'):
+            raise Blocked('manual-review')
+        check(name, (), filename=True)
+        entries.setdefault(oid.decode(), set()).add((mode, name.decode()))
+    return entries
+
+
+def inspect_range(revs, needles, *, public=False):
+    objects = git('rev-list', '--objects', '--no-object-names', *revs).decode().splitlines()
     if not objects:
         raise Blocked('empty-range')
-    for oid in objects:
-        inspect_object(oid.decode(), needles)
+    entries = public_blob_entries(revs) if public else {}
+    for oid in dict.fromkeys([*objects, *entries]):
+        inspect_object(oid, needles, entries.get(oid, ()))
 
 
 #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-outgoing-history
@@ -216,7 +267,7 @@ def main():
         if not OID.fullmatch(start) or not OID.fullmatch(end):
             raise Blocked('ref-format')
         require_history()
-        inspect_range([end, '^' + start], ())
+        inspect_range([end, '^' + start], (), public=True)
         return
     needles = references(Path(os.environ['REFERRAL_REFERENCE_FILE']))
     if args.artifacts:

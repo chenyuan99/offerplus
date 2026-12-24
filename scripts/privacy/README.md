@@ -30,3 +30,18 @@ duvet report --ci --require-citations --require-tests
 ```
 
 Install project dependencies and Playwright Chromium first. The browser test bundles the isolated importer. The SQL harness includes the same migration that creates the production tables. Before rollout, repeat these checks against the wired UI, real authentication events, deployed policies and private diagnostics using synthetic accounts. Do not treat an untested surface as cleared.
+
+## Reviewed iOS icons in public CI
+
+Only `--public-range` recognizes the 14 Owl’ffer PNGs in `REVIEWED_PUBLIC_ICONS`.
+Each entry binds one repository path to the SHA-256 of the complete file, including
+metadata. The file must have mode `100644`. CI checks every commit, so a copy
+at a different path or a temporary substitution still requires review. Private
+checks and exported artifact rules are independent.
+
+For a replacement, review the source image and its metadata privately. Regenerate
+the 13 exports in a clean copy with `bash mobile/Assets/generate-icons.sh` on macOS
+and compare them byte for byte with the proposed files. Review the exact paths and
+SHA-256 values before changing any pins. Run the synthetic tests and the public
+range check against the proposed history. Never derive trusted pins from the
+candidate files during CI.

@@ -107,3 +107,18 @@ Referral data SHALL stay out of extension, MCP, AI and automatic messaging flows
 
 - **WHEN** the user opens a contact or copies a draft
 - **THEN** no message, lookup or referral payload goes to external tools
+
+### Requirement: Reviewed iOS icons
+
+Public CI SHALL accept only the reviewed bytes at each pinned iOS icon path with mode 100644 and reject unreviewed binaries throughout the proposed history.
+
+#### Scenario: Reviewed artwork
+
+- **WHEN** the proposed commits introduce the reviewed Owl’ffer source and its 13 exact PNG exports
+- **THEN** the public check accepts the icons and still scans the remaining objects
+- **AND** the private staging, push and history checks still require separate review of binary data
+
+#### Scenario: Unexpected content or path
+
+- **WHEN** a commit changes the bytes or mode, copies an icon to another path, or adds an unreviewed binary
+- **THEN** public CI blocks the range even if another commit restores the expected files
