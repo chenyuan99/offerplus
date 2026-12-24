@@ -81,20 +81,20 @@ export function Navbar({
     <>
       {/* Top Navbar */}
       <nav className="fixed top-0 left-0 right-0 bg-white shadow-xs z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto px-2 min-[360px]:px-4 sm:px-6 lg:px-8">
           <div className="flex justify-between h-16">
             <div className="flex items-center">
-              <Link to="/" className="text-2xl font-bold tracking-tight">
+              <Link to="/" className="text-xl min-[360px]:text-2xl font-bold tracking-tight">
                 <span className="text-[#861F41]">OfferPlus</span>
               </Link>
             </div>
 
-            <div className="ml-auto mr-4 hidden lg:flex lg:items-center lg:space-x-2">
+            <div className="ml-auto mr-3 hidden lg:flex lg:items-center lg:space-x-1">
               {user ? (
                 <>
                   <Link
                     to="/dashboard"
-                    className={`px-3 py-2 rounded-md text-sm font-medium ${
+                    className={`px-2 py-2 rounded-md text-sm font-medium ${
                       location.pathname === '/dashboard'
                         ? 'bg-gray-100 text-gray-900'
                         : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
@@ -107,7 +107,7 @@ export function Navbar({
                   </Link>
                   <Link
                     to="/add-application"
-                    className={`px-3 py-2 rounded-md text-sm font-medium ${
+                    className={`px-2 py-2 rounded-md text-sm font-medium ${
                       location.pathname === '/add-application'
                         ? 'bg-gray-100 text-gray-900'
                         : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
@@ -120,13 +120,13 @@ export function Navbar({
                   </Link>
                   <NavLink
                     to="/referrals"
-                    className="rounded-md px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 aria-[current=page]:bg-gray-100 aria-[current=page]:text-gray-900"
+                    className="rounded-md px-2 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 aria-[current=page]:bg-gray-100 aria-[current=page]:text-gray-900"
                   >
                     Referrals
                   </NavLink>
                   <Link
                     to="/jobgpt"
-                    className={`px-3 py-2 rounded-md text-sm font-medium ${
+                    className={`px-2 py-2 rounded-md text-sm font-medium ${
                       location.pathname === '/jobgpt'
                         ? 'bg-gray-100 text-gray-900'
                         : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
@@ -137,7 +137,7 @@ export function Navbar({
                   <Link
                     to="/resumegpt"
                     aria-current={location.pathname === '/resumegpt' ? 'page' : undefined}
-                    className={`px-3 py-2 rounded-md text-sm font-medium ${
+                    className={`px-2 py-2 rounded-md text-sm font-medium ${
                       location.pathname === '/resumegpt'
                         ? 'bg-gray-100 text-gray-900'
                         : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
@@ -147,7 +147,7 @@ export function Navbar({
                   </Link>
                   <Link
                     to="/job-postings"
-                    className={`px-3 py-2 rounded-md text-sm font-medium ${
+                    className={`px-2 py-2 rounded-md text-sm font-medium ${
                       location.pathname === '/job-postings'
                         ? 'bg-gray-100 text-gray-900'
                         : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
@@ -173,7 +173,7 @@ export function Navbar({
                           <UserIcon className="h-5 w-5 text-gray-500" />
                         )}
                       </div>
-                      <span className="hidden xl:block max-w-44 truncate">{user.email}</span>
+                      <span className="hidden xl:block max-w-36 truncate">{user.email}</span>
                       <ChevronDown className="h-4 w-4" />
                     </button>
 
@@ -233,7 +233,7 @@ export function Navbar({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1 min-[360px]:gap-2">
               <InstallApp />
               <ThemeSelector />
               {/* Mobile menu button */}

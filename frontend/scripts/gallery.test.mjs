@@ -21,7 +21,8 @@ test('phone visitors can browse Owl’ffer by keyboard with or without motion', 
   await page.getByRole('link', { name: 'Meet Owl’ffer' }).click();
   await page.waitForURL('**/owlffer');
   await page.locator('figure [data-owlffer="searching"]').waitFor();
-  assert.equal(await page.getByRole('radio').count(), 12);
+  const expressions = page.getByRole('group', { name: 'Choose an expression' });
+  assert.equal(await expressions.getByRole('radio').count(), 12);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   await page.getByRole('radio', { name: 'Searching' }).focus();
   await page.keyboard.press('ArrowRight');

@@ -40,21 +40,27 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-theme');
 });
 
+function theme(name: string) {
+  return screen.getByRole('radio', { name });
+}
+
 describe('Theme preferences', () => {
   //= openspec/changes/add-dark-mode/specs/theme-preferences/spec.md#requirement-theme-selection-and-persistence
   //# The system SHALL expose a theme selector with System, Light and Dark options in the common navigation and persist the selected preference locally.
   it('persists an explicit dark mode, restores it after remount and keeps explicit light', () => {
     const view = render(<ThemeSelector />);
-    const selector = screen.getByRole('combobox', { name: 'Color theme' });
-    expect(selector).toHaveValue('system');
-    fireEvent.change(selector, { target: { value: 'dark' } });
+    expect(screen.getAllByRole('radio')).toHaveLength(3);
+    expect(theme('System')).toBeChecked();
+    fireEvent.click(theme('Dark'));
+    expect(theme('Dark')).toBeChecked();
+    expect(theme('System')).not.toBeChecked();
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
     view.unmount();
     render(<ThemeSelector />);
-    expect(screen.getByRole('combobox', { name: 'Color theme' })).toHaveValue('dark');
+    expect(theme('Dark')).toBeChecked();
     changeSystem(true);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Color theme' }), { target: { value: 'light' } });
+    fireEvent.click(theme('Light'));
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
   });
@@ -67,22 +73,21 @@ describe('Theme preferences', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     changeSystem(false);
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
-    const selector = screen.getByRole('combobox', { name: 'Color theme' });
-    fireEvent.change(selector, { target: { value: 'dark' } });
+    fireEvent.click(theme('Dark'));
     changeSystem(false);
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
-    fireEvent.change(selector, { target: { value: 'system' } });
+    fireEvent.click(theme('System'));
+    expect(theme('System')).toBeChecked();
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
     expect(listeners.size).toBe(1);
   });
 
   it('updates another theme consumer and synchronizes settings across tabs', async () => {
     render(<><ThemeSelector /><ThemeConsumer /></>);
-    const selector = screen.getByRole('combobox', { name: 'Color theme' });
-    fireEvent.change(selector, { target: { value: 'dark' } });
+    fireEvent.click(theme('Dark'));
     expect(await screen.findByText('dark', { selector: 'output' })).toBeInTheDocument();
     act(() => window.dispatchEvent(new StorageEvent('storage', { key: THEME_STORAGE_KEY, newValue: 'light' })));
-    expect(selector).toHaveValue('light');
+    expect(theme('Light')).toBeChecked();
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
     expect(await screen.findByText('light', { selector: 'output' })).toBeInTheDocument();
   });
@@ -91,9 +96,8 @@ describe('Theme preferences', () => {
     storage.getItem.mockImplementation(() => { throw new Error('Storage blocked'); });
     storage.setItem.mockImplementation(() => { throw new Error('Storage blocked'); });
     render(<ThemeSelector />);
-    const selector = screen.getByRole('combobox', { name: 'Color theme' });
-    expect(selector).toHaveValue('system');
-    fireEvent.change(selector, { target: { value: 'dark' } });
+    expect(theme('System')).toBeChecked();
+    fireEvent.click(theme('Dark'));
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(parseThemePreference('unknown')).toBe('system');
     expect(resolveTheme('system', true)).toBe('dark');
