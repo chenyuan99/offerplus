@@ -162,10 +162,10 @@ export function SavedJobs() {
         setAdding(false)
         setSaved(target)
       }} />}
-      {!adding && saved && <div role="status" className="rounded-lg bg-gray-100 p-3 text-sm">
+      {!adding && saved && <output className="block rounded-lg bg-gray-100 p-3 text-sm">
         {'applicationId' in saved ? 'Already in your applications.' : 'Job saved.'}{' '}
         <ResumeLink target={saved} />
-      </div>}
+      </output>}
       {loadFailed && <p role="alert">Could not refresh saved jobs. Try refreshing the page.</p>}
       {!rows && !loadFailed && <OwlfferLoader mood="waiting" message="Loading saved jobs…" />}
       {!loadFailed && rows?.length === 0 && !adding && (

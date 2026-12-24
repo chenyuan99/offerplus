@@ -143,7 +143,7 @@ it('opens the chosen dashboard application without a resume and waits for consen
   expect(selected.eq).toHaveBeenCalledWith('id', 73);
   expect(selected.eq).toHaveBeenCalledWith('user_id', 'owner');
   expect(screen.getByLabelText('Company Name')).toHaveValue('Sample Labs');
-  expect(api.from).toHaveBeenCalledWith('profiles');
+  await waitFor(() => expect(api.from).toHaveBeenCalledWith('profiles'));
   expect(api.from).not.toHaveBeenCalledWith('resume_versions');
   fireEvent.change(screen.getByLabelText(/Your Background/), { target: { value: 'Data analysis' } });
   expect(screen.getByText('Generate')).toBeDisabled();

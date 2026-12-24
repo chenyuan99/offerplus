@@ -5,6 +5,11 @@ import { savedAction } from './usage';
 
 export type Target = { applicationId: number } | { savedJobId: string };
 
+function fieldText(fields: FormData, name: string) {
+  const value = fields.get(name);
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 function listingUrl(value: string) {
   const url = new URL(value.trim());
   if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.href.length > 2000) {
@@ -24,15 +29,15 @@ export function SaveJob({ onSaved, cancel }: Readonly<{ onSaved: (target: Target
     event.preventDefault();
     if (busy) return;
     const fields = new FormData(event.currentTarget);
-    const company = String(fields.get('company') ?? '').trim();
-    const title = String(fields.get('title') ?? '').trim();
+    const company = fieldText(fields, 'company');
+    const title = fieldText(fields, 'title');
     if (!company || !title) {
       setError('Enter a company and job title.');
       return;
     }
     let link;
     try {
-      link = listingUrl(String(fields.get('link')));
+      link = listingUrl(fieldText(fields, 'link'));
     } catch {
       setError('Use an HTTPS job link without credentials or a fragment.');
       return;
