@@ -12,6 +12,8 @@
 - [x] 3.1 Implement optional semantic comparison; test provider and UI errors using synthetic vectors.
 - [x] 3.2 Implement authenticated Agent API and MCP matching; run handler and MCP protocol tests.
 
+- [x] 3.3 Place responsive editors and local results together, provide direct access to saved versions and verify keyboard navigation and invalidation.
+
 ## 4. Verification
 - [ ] 4.1 Validate OpenSpec and Duvet report, run build and integration checks, document limitations.
 - [ ] 4.2 Open a reviewable PR, verify deployment and latest-head SonarCloud before merging.

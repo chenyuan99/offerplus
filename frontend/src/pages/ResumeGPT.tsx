@@ -1,6 +1,7 @@
 import { Owlffer } from '../components/Owlffer';
 import { OwlfferLoader } from '../components/OwlfferLoader';
 import { useEffect, useRef, useState } from 'react';
+import { ArrowUp, BriefcaseBusiness, ChartColumn, FileText, Layers, ShieldCheck } from 'lucide-react';
 import {
   analyzeResume,
   MAX_RESUME_MATCH_TEXT_LENGTH,
@@ -17,19 +18,20 @@ import { loadProfileResume, saveProfileResume } from '../services/profileResume'
 
 type Analysis = ReturnType<typeof analyzeResume>;
 
-const panel = 'rounded-lg border border-gray-200 bg-white p-5 shadow-sm space-y-4';
+const panel = 'rounded-xl border border-gray-200 bg-white p-4 sm:p-6 shadow-sm space-y-4';
+const textAction = 'inline-flex items-center gap-1.5 py-2 text-sm font-medium text-[#861F41] hover:underline';
 const field = 'w-full rounded-md border border-gray-300 p-3 text-sm text-gray-900 focus-visible:outline-2 focus-visible:outline-[#861F41]';
 const primary = 'rounded-md bg-[#861F41] px-4 py-2 text-sm font-semibold text-white hover:bg-[#621531] disabled:opacity-50';
 const secondary = 'rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50';
 
-function KeywordList({ title, keywords }: Readonly<{ title: string; keywords: string[] }>) {
+function KeywordList({ title, keywords, tone }: Readonly<{ title: string; keywords: string[]; tone?: string }>) {
   return (
     <div className="space-y-2">
       <h3 className="text-sm font-semibold text-gray-900">{title} ({keywords.length})</h3>
       {keywords.length ? (
         <ul className="flex flex-wrap gap-2">
           {keywords.map(keyword => (
-            <li key={keyword} className="rounded-md bg-gray-100 px-2 py-1 text-sm text-gray-700 break-all">
+            <li key={keyword} className={`rounded-md px-2 py-1 text-sm break-all ${tone ?? 'bg-gray-100 text-gray-700'}`}>
               {keyword}
             </li>
           ))}
@@ -44,32 +46,76 @@ function SimilarityMetric({ label, value }: Readonly<{ label: string; value: num
     <div className="space-y-2">
       <p className="text-sm font-medium text-gray-700">{label}</p>
       <p className="text-3xl font-semibold text-gray-900 tabular-nums">{value}%</p>
-      <progress aria-label={label} value={value} max={100} className="w-full h-2 accent-[#861F41]" />
+      <progress aria-label={label} value={value} max={100}
+        className="block h-2 w-full appearance-none overflow-hidden rounded-full border-0 bg-gray-200 text-[#861F41] [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-current [&::-moz-progress-bar]:bg-current" />
+    </div>
+  );
+}
+
+function focusSection(element: HTMLElement | null) {
+  element?.focus({ preventScroll: true });
+  element?.scrollIntoView?.({ block: 'start' });
+}
+
+interface EditorProps {
+  id: 'resume-text' | 'job-description';
+  inputRef?: React.Ref<HTMLTextAreaElement>;
+  label: string;
+  value: string;
+  placeholder: string;
+  onChange: (text: string) => void;
+}
+
+function TextEditor({ id, label, value, placeholder, onChange, inputRef }: Readonly<EditorProps>) {
+  const Icon = id === 'resume-text' ? FileText : BriefcaseBusiness;
+  return (
+    <div className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label htmlFor={id} className="flex items-center gap-2 font-semibold text-gray-900">
+          <Icon aria-hidden="true" className="size-4 text-[#861F41]" />{label}
+        </label>
+        <span id={id + '-count'} className="text-xs tabular-nums text-gray-500">
+          {value.length.toLocaleString('en-US')} / {MAX_RESUME_MATCH_TEXT_LENGTH.toLocaleString('en-US')}
+          <span className="sr-only"> characters</span>
+        </span>
+      </div>
+      <textarea ref={inputRef} id={id} aria-describedby={id + '-count'} value={value}
+        className={`${field} block min-h-36 scroll-mt-32 resize-y bg-gray-50 leading-6 md:min-h-64`}
+        rows={6} maxLength={MAX_RESUME_MATCH_TEXT_LENGTH}
+        onChange={event => onChange(event.target.value)} placeholder={placeholder} />
     </div>
   );
 }
 
 //= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-ai-feedback
 //# JobGPT and ResumeGPT SHALL show the curious owl during generation and ResumeGPT SHALL show discovery alongside local match results.
-function AnalysisResults({ analysis }: Readonly<{ analysis: Analysis }>) {
+function AnalysisResults({ analysis, onEdit }: Readonly<{ analysis: Analysis; onEdit: () => void }>) {
+  const results = useRef<HTMLElement>(null);
+  useEffect(() => { focusSection(results.current); }, [analysis]);
   return (
-    <section className={panel} aria-label="Resume match results">
-      <div className="flex items-center gap-2">
+    <section ref={results} tabIndex={-1} className={`${panel} scroll-mt-20 focus-visible:outline-[#861F41]`} aria-label="Resume match results">
+      <div className="flex flex-wrap items-center gap-2">
         <Owlffer mood="discovery" size={40} />
-        <h2 className="text-lg font-semibold text-gray-900">Match analysis</h2>
+        <h2 className="grow text-lg font-semibold text-gray-900">Match analysis</h2>
+        <button type="button" className={textAction} onClick={onEdit}>
+          <ArrowUp aria-hidden="true" className="size-4" /> Edit resume
+        </button>
       </div>
-      <div className="grid sm:grid-cols-2 gap-6">
+      <div className="grid gap-4 rounded-lg bg-gray-50 p-4 sm:grid-cols-2 sm:gap-8">
         <SimilarityMetric label="Text similarity" value={analysis.similarityScore} />
         <SimilarityMetric label="Job keyword coverage" value={analysis.keywordCoverage} />
       </div>
+      <div className="grid gap-5 md:grid-cols-2">
+        <KeywordList tone="bg-green-50 text-green-800" title="Matched keywords" keywords={analysis.matchedKeywords} />
+        <div className="space-y-2">
+          <KeywordList tone="bg-amber-50 text-amber-800" title="Missing keywords" keywords={analysis.missingKeywords} />
+          {analysis.missingKeywords.length > 0 && <p className="text-xs text-gray-600">Only add skills you actually have.</p>}
+        </div>
+      </div>
       <p className="text-sm text-gray-600">
-        Text similarity compares term frequency in the two texts. Job keyword coverage measures
-        the share of job keywords found in your resume. These scores are not hiring probabilities,
-        ATS acceptance predictions, or proof of experience.
+        Similarity compares term frequency. Coverage shows the share of job keywords in your resume.
+        These scores are not hiring probabilities or predictions of ATS acceptance.
       </p>
-      <KeywordList title="Matched keywords" keywords={analysis.matchedKeywords} />
-      <KeywordList title="Missing keywords" keywords={analysis.missingKeywords} />
-      <p className="text-sm text-gray-600">Only add missing skills if you actually have them.</p>
       <details className="text-sm">
         <summary className="cursor-pointer text-gray-700 font-medium">Resume-only keywords ({analysis.resumeOnlyKeywords.length})</summary>
         <div className="mt-2">
@@ -233,6 +279,9 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(selection?.version?.id ?? null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [error, setError] = useState('');
+  const resumeEditor = useRef<HTMLTextAreaElement>(null);
+  const versions = useRef<HTMLDivElement>(null);
+  const editResume = () => focusSection(resumeEditor.current);
   const revision = useRef(selection?.version ? 1 : 0);
 
   useEffect(() => {
@@ -302,55 +351,74 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
   //= openspec/changes/integrate-resumegpt/specs/resume-analysis/spec.md#requirement-resume-analysis-workspace
   //# The system SHALL provide an authenticated ResumeGPT workspace that accepts resume and job description text, displays the analysis, and offers optional user-initiated evidence-based tailoring guidance.
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      <header>
-        <h1 className="text-3xl font-bold text-gray-900">ResumeGPT</h1>
-        {job ? <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h2 className="text-lg font-medium wrap-anywhere">{job.title} · {job.company}</h2>
-          <Link to={job.applicationId ? '/dashboard' : '/saved-jobs'} className="text-sm underline">
-            {job.applicationId ? 'Back to dashboard' : 'Back to saved jobs'}
-          </Link>
-        </div> : <p className="mt-1 text-gray-600">Compare your resume to a job description and identify relevant experience and skill gaps.</p>}
+    <div className="mx-auto max-w-6xl space-y-5">
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-3xl">ResumeGPT</h1>
+        <div className="col-span-full row-start-2 min-w-0 sm:col-span-1">
+          {job ? <div className="mt-1 flex flex-wrap items-center gap-x-3">
+            <h2 className="text-base font-medium text-gray-700 wrap-anywhere">{job.title} · {job.company}</h2>
+            <Link to={job.applicationId ? '/dashboard' : '/saved-jobs'} className="text-sm text-[#861F41] hover:underline">
+              {job.applicationId ? 'Back to dashboard' : 'Back to saved jobs'}
+            </Link>
+          </div> : <p className="mt-1 text-sm text-gray-600">Compare your resume with a job description and see which skills match.</p>}
+        </div>
+        <button type="button" aria-label="Saved versions"
+          className="col-start-2 row-start-1 inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:row-span-2"
+          onClick={() => focusSection(versions.current)}>
+          <Layers aria-hidden="true" className="size-4" /> <span className="hidden sm:inline">Saved versions</span><span className="sm:hidden">Versions</span>
+        </button>
       </header>
-      <section className={panel} aria-label="Resume and job description">
-        <div className="flex flex-wrap gap-2 items-center">
-          <h2 className="text-lg font-semibold text-gray-900 grow">Resume</h2>
-          <a href="/profile#resume-settings" className="text-sm font-medium text-[#861F41] hover:underline">Manage profile resume</a>
-          {profileText && (
-            <button type="button" className={secondary} onClick={() => updateResume(profileText.slice(0, MAX_RESUME_MATCH_TEXT_LENGTH))}>Use profile resume</button>
-          )}
+
+      <section className="rounded-xl border border-gray-200 bg-white shadow-sm" aria-label="Resume and job description">
+        <div className="grid gap-5 p-4 sm:p-6 md:grid-cols-2 md:gap-6">
+          <div className="min-w-0 space-y-2">
+            <TextEditor inputRef={resumeEditor} id="resume-text" label="Resume text" value={resumeText}
+              placeholder="Paste your resume or load a saved version" onChange={updateResume} />
+            <div className="flex flex-wrap items-center gap-x-4 text-sm">
+              {profileText && resumeText !== profileText && (
+                <button type="button" className={textAction} onClick={() => updateResume(profileText.slice(0, MAX_RESUME_MATCH_TEXT_LENGTH))}>
+                  Use profile resume
+                </button>
+              )}
+              {profileLoaded && profileText && resumeText === profileText
+                ? <span className="text-gray-600">Matches profile</span>
+                : <button type="button" className={`${textAction} disabled:opacity-50`}
+                  disabled={!profileLoaded || profileSaving || !resumeText.trim()}
+                  onClick={() => void saveAsProfile()}>Save as profile resume</button>}
+              <a href="/profile#resume-settings" className="py-2 text-gray-600 underline underline-offset-4">Manage profile resume</a>
+            </div>
+            {profileError && <output className="block text-sm text-gray-600">{profileError}</output>}
+            {profileMessage && <output className="block text-sm text-green-700">{profileMessage}</output>}
+          </div>
+          <div className="min-w-0 space-y-3">
+            <TextEditor id="job-description" label="Job description" value={jobDescription}
+              placeholder="Paste the job responsibilities, skills and requirements" onChange={updateJob} />
+            {job && <OpportunityActions job={job} userId={userId} description={jobDescription} versionId={selectedVersionId} />}
+          </div>
         </div>
-        {profileError && <output className="block text-sm text-gray-600">{profileError}</output>}
-        <label className="block text-sm font-medium text-gray-700 space-y-1">
-          <span>Resume text</span>
-          <textarea className={field} rows={8} value={resumeText} maxLength={MAX_RESUME_MATCH_TEXT_LENGTH}
-            onChange={event => updateResume(event.target.value)} placeholder="Paste your resume text" />
-        </label>
-        <div className="flex flex-wrap gap-3 items-center">
-          <button type="button" className={secondary}
-            disabled={!profileLoaded || profileSaving || !resumeText.trim() || resumeText === profileText}
-            onClick={() => void saveAsProfile()}>Save as profile resume</button>
-          {profileMessage && <output className="text-sm text-green-700">{profileMessage}</output>}
+        <div className="flex flex-col gap-3 rounded-b-xl border-t border-gray-200 bg-gray-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="space-y-1">
+            <p className="flex items-center gap-2 text-sm text-gray-600">
+              <ShieldCheck className="size-4 shrink-0" aria-hidden="true" /> Text comparison runs locally.
+            </p>
+            {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+          </div>
+          <button type="button" className={`${primary} inline-flex min-h-11 items-center justify-center gap-2`} onClick={analyze}>
+            <ChartColumn aria-hidden="true" className="size-4" /> Analyze match
+          </button>
         </div>
-        <p className="text-xs text-gray-500">Saving updates your base resume in Profile, not your saved job-specific versions.</p>
-        <label className="block text-sm font-medium text-gray-700 space-y-1">
-          <span>Job description</span>
-          <textarea className={field} rows={8} value={jobDescription} maxLength={MAX_RESUME_MATCH_TEXT_LENGTH}
-            onChange={event => updateJob(event.target.value)} placeholder="Paste the job description" />
-        </label>
-        <p className="text-xs text-gray-500">Each text is limited to 20,000 characters. Text comparison runs locally.</p>
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <button type="button" className={primary} onClick={analyze}>Analyze match</button>
+      </section>
+
+      {analysis && <AnalysisResults analysis={analysis} onEdit={editResume} />}
+      <div ref={versions} role="group" aria-label="Manage saved versions" tabIndex={-1} className="scroll-mt-20 rounded-xl focus-visible:outline-[#861F41]">
         <ResumeVersions userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
           jobDescription={jobDescription} targetApplicationId={job?.applicationId}
-          onSelect={updateResume} match={analysis} />
-        {job && <OpportunityActions job={job} userId={userId} description={jobDescription} versionId={selectedVersionId} />}
-      </section>
-      {analysis && <>
-        <AnalysisResults analysis={analysis} />
-        <TailoringGuidance resumeText={resumeText} jobDescription={jobDescription} />
-      </>}
-      <ResumeSemantic resumeText={resumeText} jobDescription={jobDescription} />
+          onSelect={updateResume} onEdit={editResume} match={analysis} />
+      </div>
+      <div className={analysis ? 'grid items-start gap-5 md:grid-cols-2' : undefined}>
+        {analysis && <TailoringGuidance resumeText={resumeText} jobDescription={jobDescription} />}
+        <ResumeSemantic resumeText={resumeText} jobDescription={jobDescription} />
+      </div>
       <JobRanking resumeText={resumeText} />
     </div>
   );
