@@ -125,7 +125,8 @@ it('carries IDs only and sends job details and the reviewed version only with fr
 //# The dashboard SHALL show the confirmed resume text for an application independently of draft links.
 it('shows the confirmed text on demand, then asks before replacing it with a new selection', async () => {
   const write = result({ application_id: 42 });
-  api.from.mockReturnValueOnce(result([{ ...app, resume_confirmations: { resume_versions: other } }]))
+  api.from.mockReturnValueOnce(result([app]))
+    .mockReturnValueOnce(result([{ application_id: app.id, resume_versions: other }]))
     .mockReturnValueOnce(result(other)).mockReturnValueOnce(result({ ...app, resume_confirmations: { resume_version_id: other.id } }))
     .mockReturnValueOnce(result({ description: 'Java SQL', draft_version_id: version.id }))
     .mockReturnValueOnce(result(version)).mockReturnValueOnce(result(null)).mockReturnValueOnce(write);
@@ -146,4 +147,23 @@ it('shows the confirmed text on demand, then asks before replacing it with a new
   }, { onConflict: 'application_id' }));
   expect(await screen.findByText(/This version is confirmed/)).toBeInTheDocument();
   vi.unstubAllGlobals();
+});
+
+it('keeps applications usable while confirmations load and when the resume migration is missing', async () => {
+  const applications = result([app]);
+  let finish!: (value: unknown) => void;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const confirmations = result(null);
+  confirmations.eq.mockReturnValue(pending);
+  api.from.mockReturnValueOnce(applications).mockReturnValueOnce(confirmations);
+  open('/dashboard');
+  expect(await screen.findByRole('button', { name: 'Edit Backend at Example' })).toBeVisible();
+  expect(applications.select).toHaveBeenCalledWith('*');
+  expect(api.from).toHaveBeenNthCalledWith(2, 'resume_confirmations');
+  expect(confirmations.eq).toHaveBeenCalledWith('user_id', 'owner');
+  finish({ data: null, error: { code: 'PGRST205' } });
+  expect(await screen.findByText(/Submitted resumes are temporarily unavailable/)).toBeVisible();
+  expect(screen.queryByText('Failed to fetch applications')).toBeNull();
+  expect(screen.getByText('Backend')).toBeVisible();
+  expect(screen.getByRole('link', { name: /ResumeGPT for Backend/ })).toHaveAttribute('href', '/resumegpt');
 });
