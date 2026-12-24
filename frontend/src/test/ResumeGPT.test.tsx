@@ -107,7 +107,7 @@ describe('ResumeGPT workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit resume' }));
     expect(resume).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Saved versions' }));
-    expect(screen.getByRole('group', { name: 'Manage saved versions' })).toHaveFocus();
+    expect(screen.getByRole('region', { name: 'Resume versions' })).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Back to editor' }));
     expect(resume).toHaveFocus();
     expect(resume).toHaveValue('Built SQL services');

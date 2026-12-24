@@ -12,6 +12,7 @@ import {
 } from '../services/resumeVersions';
 
 interface ResumeVersionsProps {
+  ref?: React.Ref<HTMLElement>;
   userId: string;
   resumeText: string;
   selectedVersionId: string | null;
@@ -33,7 +34,7 @@ export function ResumeVersions(props: Readonly<ResumeVersionsProps>) {
 }
 
 function ResumeVersionsPanel({
-  userId, resumeText, selectedVersionId, onSelect, onEdit, match, jobDescription = '', targetApplicationId,
+  ref, userId, resumeText, selectedVersionId, onSelect, onEdit, match, jobDescription = '', targetApplicationId,
 }: Readonly<ResumeVersionsProps>) {
   const [data, setData] = useState(EMPTY_DATA);
   const [name, setName] = useState('');
@@ -123,7 +124,8 @@ function ResumeVersionsPanel({
     ? 'Saves this version with the current comparison scores.'
     : 'Saves this version without comparison scores.';
   return (
-    <section aria-label="Resume versions" className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
+    <section ref={ref} tabIndex={-1} aria-label="Resume versions"
+      className="scroll-mt-20 space-y-4 rounded-xl border border-gray-200 bg-white p-5 focus-visible:outline-[#861F41]">
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-gray-900">Resume versions</h2>

@@ -280,7 +280,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [error, setError] = useState('');
   const resumeEditor = useRef<HTMLTextAreaElement>(null);
-  const versions = useRef<HTMLDivElement>(null);
+  const versions = useRef<HTMLElement>(null);
   const editResume = () => focusSection(resumeEditor.current);
   const revision = useRef(selection?.version ? 1 : 0);
 
@@ -410,11 +410,9 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
       </section>
 
       {analysis && <AnalysisResults analysis={analysis} onEdit={editResume} />}
-      <div ref={versions} role="group" aria-label="Manage saved versions" tabIndex={-1} className="scroll-mt-20 rounded-xl focus-visible:outline-[#861F41]">
-        <ResumeVersions userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
-          jobDescription={jobDescription} targetApplicationId={job?.applicationId}
-          onSelect={updateResume} onEdit={editResume} match={analysis} />
-      </div>
+      <ResumeVersions ref={versions} userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
+        jobDescription={jobDescription} targetApplicationId={job?.applicationId}
+        onSelect={updateResume} onEdit={editResume} match={analysis} />
       <div className={analysis ? 'grid items-start gap-5 md:grid-cols-2' : undefined}>
         {analysis && <TailoringGuidance resumeText={resumeText} jobDescription={jobDescription} />}
         <ResumeSemantic resumeText={resumeText} jobDescription={jobDescription} />
