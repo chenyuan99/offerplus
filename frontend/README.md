@@ -34,6 +34,19 @@ cp .env.example .env.local
 
 Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in `.env.local`. Run `npm run dev` and open the URL Vite prints. See [local test accounts](../docs/setup/test-accounts.md) for registration.
 
+## Check installation and offline launch
+
+Run `npm run build`, then `npm run preview`. The worker and PNG icons are generated only for production builds. Run `node --test scripts/pwa.test.mjs` after installing Playwright Chromium. Set `PWA_WEBKIT=1` with Playwright WebKit installed to exercise the iPhone layout in WebKit.
+
+For device testing, open the same HTTPS deployment throughout the check.
+
+1. In Chrome on desktop or Android, check Application → Manifest for decoded icons and use Install OfferPlus when offered. On iPhone, open Safari and follow the install button's Share → Add to Home Screen instructions.
+2. Launch from the home screen. Verify the app opens standalone without another install button. On supported launchers, check Dashboard and Add application while signed in.
+3. After the worker activates, disconnect and reopen the homepage. Open an account URL directly, reconnect and select Try again. Private records and changes require connectivity.
+4. After a new release, visit online, close all tabs and app windows for that origin, then reopen. Confirm the new build in the footer and repeat the offline check.
+
+The privacy guard checks the four generated PNGs by path and SHA-256. Review new artwork and update the expected hashes in `scripts/privacy/guard.py` when changing the source vectors or renderer.
+
 ## Project Structure
 
 ```

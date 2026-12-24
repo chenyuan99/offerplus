@@ -11,6 +11,23 @@
   ],
   "routes": [
     {
+      "src": "/sw\\.js$",
+      "headers": {
+        "content-type": "application/javascript",
+        "cache-control": "public, max-age=0, must-revalidate",
+        "service-worker-allowed": "/"
+      },
+      "dest": "/sw.js"
+    },
+    {
+      "src": "/icons/(.*)",
+      "dest": "/icons/$1"
+    },
+    {
+      "src": "/offline\\.html$",
+      "dest": "/offline.html"
+    },
+    {
       "src": "/static/(.*)",
       "dest": "/static/$1"
     },
@@ -33,18 +50,9 @@
       "dest": "/favicon.ico"
     },
     {
-      "src": "/manifest.webmanifest",
+      "src": "/manifest\\.webmanifest$",
       "headers": { "content-type": "application/manifest+json" },
       "dest": "/manifest.webmanifest"
-    },
-    {
-      "src": "/sw.js",
-      "headers": {
-        "content-type": "application/javascript",
-        "cache-control": "public, max-age=0, must-revalidate",
-        "service-worker-allowed": "/"
-      },
-      "dest": "/sw.js"
     },
     {
       "src": "/robots.txt",
