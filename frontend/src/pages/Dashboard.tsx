@@ -13,18 +13,33 @@ import { extractCompanyNameFromUrl } from '../utils/companyLogo';
 import { displayDate, stages, website } from '../utils/applicationTracker';
 import { readVersion, opportunityHref } from '../services/resumeOpportunity';
 
-type TrackedApplication = Application & {
-  resume_confirmations?: { resume_versions: { id: string; name: string } } | null;
-};
+type Confirmation = { application_id: number; resume_versions: { id: string; name: string } | null };
+type TrackedApplication = Application & { resume_confirmations?: Confirmation };
 
 const ITEMS_PER_PAGE = 10;
 
 async function loadApplications() {
   try {
-    return await supabase.from('applications').select('*,resume_confirmations(resume_versions(id,name))')
+    return await supabase.from('applications').select('*')
       .order('date_applied', { ascending: false });
   } catch (error) {
     return { data: null, error };
+  }
+}
+
+// Resume metadata is optional. A missing relationship or slow response must
+// never block the tracker, including during a database rollout.
+async function loadConfirmations(userId: string): Promise<Confirmation[] | null> {
+  try {
+    const { data, error } = await supabase.from('resume_confirmations')
+      .select('application_id,resume_versions(id,name)').eq('user_id', userId);
+    if (error || !data) return null;
+    return data.map(({ application_id, resume_versions }) => ({
+      application_id,
+      resume_versions: Array.isArray(resume_versions) ? resume_versions[0] ?? null : resume_versions,
+    }));
+  } catch {
+    return null;
   }
 }
 
@@ -35,6 +50,7 @@ async function loadApplications() {
 export function Dashboard() {
   const [applications, setApplications] = useState<TrackedApplication[]>([]);
   const [loading, setLoading] = useState(true);
+  const [resumeUnavailable, setResumeUnavailable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -47,6 +63,15 @@ export function Dashboard() {
 
   // A slower earlier load must not overwrite a newer refresh with an empty state.
   const latestLoad = useRef(0);
+  const attachConfirmations = useCallback(async (load: number, owner: string) => {
+    const rows = await loadConfirmations(owner);
+    if (load !== latestLoad.current) return;
+    setResumeUnavailable(rows === null);
+    if (!rows?.length) return;
+    const byId = new Map(rows.map(row => [row.application_id, row]));
+    setApplications(current => current.map(app => ({ ...app, resume_confirmations: byId.get(app.id) })));
+  }, []);
+
   const fetchApplications = useCallback(() => {
     const load = ++latestLoad.current;
     return loadApplications().then(({ data, error }) => {
@@ -57,15 +82,21 @@ export function Dashboard() {
       } else {
         setApplications(data);
         setError(null);
+        setResumeUnavailable(false);
+        const owner = data[0]?.user_id;
+        if (owner) void attachConfirmations(load, owner);
       }
       setLoading(false);
     });
-  }, []);
+  }, [attachConfirmations]);
 
   useEffect(() => {
     void fetchApplications();
     window.addEventListener('focus', fetchApplications);
-    return () => window.removeEventListener('focus', fetchApplications);
+    return () => {
+      latestLoad.current += 1;
+      window.removeEventListener('focus', fetchApplications);
+    };
   }, [fetchApplications]);
 
   const refreshApplications = async () => {
@@ -231,12 +262,15 @@ export function Dashboard() {
           </div>
         </div>
 
+        {resumeUnavailable && (
+          <p className="mb-3 text-sm text-gray-600">Submitted resumes are temporarily unavailable. ResumeGPT will open without job details.</p>
+        )}
         {/* Application list */}
         {(!error || applications.length > 0) && <div className="bg-white rounded-lg shadow-sm overflow-hidden">
           {paginatedApplications.length > 0 ? (
             <ul className="divide-y divide-gray-200">
               {paginatedApplications.map(app => (
-                <ApplicationRow key={app.id} app={app} tone={getStatusColor(app.status)}
+                <ApplicationRow key={app.id} app={app} tone={getStatusColor(app.status)} resumeUnavailable={resumeUnavailable}
                   edit={() => navigate(`/edit/${app.id}`)} />
               ))}
             </ul>
@@ -334,6 +368,7 @@ function SubmittedText({ app }: Readonly<{ app: TrackedApplication }>) {
 interface RowProps {
   app: TrackedApplication;
   tone: string;
+  resumeUnavailable: boolean;
   edit: () => void;
 }
 
@@ -341,7 +376,7 @@ interface RowProps {
 //# The dashboard SHALL use the employer website or name for the logo and show employer initials if the image is unavailable.
 //= openspec/changes/add-referral-manager/specs/referral-manager/spec.md#requirement-entry-points
 //# Company and application actions SHALL open the referral manager with employer context.
-function ApplicationRow({ app, tone, edit }: Readonly<RowProps>) {
+function ApplicationRow({ app, tone, edit, resumeUnavailable }: Readonly<RowProps>) {
   const company = website(app.company_link);
   const job = website(app.job_link);
   const employer = app.company_name?.trim() || extractCompanyNameFromUrl(app.company_link ?? '').trim();
@@ -366,7 +401,8 @@ function ApplicationRow({ app, tone, edit }: Readonly<RowProps>) {
       <div className="col-start-2 row-start-1 row-span-2 flex flex-col items-end font-medium text-[#861F41] md:col-auto md:row-auto md:flex-row md:items-center">
         <button type="button" onClick={edit} aria-label={`Edit ${app.job_title} at ${name}`}
           className="min-h-11 px-2 hover:underline">Edit</button>
-        <Link to={opportunityHref('resumegpt', { applicationId: app.id })} aria-label={`ResumeGPT for ${app.job_title} at ${name}`}
+        <Link to={resumeUnavailable ? '/resumegpt' : opportunityHref('resumegpt', { applicationId: app.id })}
+          aria-label={`ResumeGPT for ${app.job_title} at ${name}`}
           className="inline-flex min-h-11 items-center px-2 hover:underline">ResumeGPT</Link>
         <Link to="/referrals" state={{ employer, applicationId: app.id }}
           aria-label={`Referral for ${app.job_title} at ${name}`}
@@ -380,7 +416,7 @@ function ApplicationRow({ app, tone, edit }: Readonly<RowProps>) {
           </Link>
         )}
       </div>
-      <SubmittedText key={app.resume_confirmations?.resume_versions.id} app={app} />
+      <SubmittedText key={app.resume_confirmations?.resume_versions?.id} app={app} />
     </li>
   );
 }
