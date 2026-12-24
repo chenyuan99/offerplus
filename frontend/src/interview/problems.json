@@ -218,5 +218,71 @@
     "hint": "State both proposals fairly. Identify one assumption the team could test and explain what evidence would reverse your recommendation.",
     "solution": "Start by clarifying whether five minutes is a hard limit or a percentile target. Under ideal scheduling, an event arriving just after a batch cutoff waits almost three minutes before the next run and another minute for results. That leaves about one minute for delays. Suggest replaying peak traffic and a failed run against both designs, measuring freshness, recovery time and operating cost. Explain how the team made its decision and what you personally did to support it. A credible ending identifies the result and a specific condition for revisiting the choice.",
     "followUp": "If both designs met the freshness target, how would you explain the deciding factor to a nontechnical stakeholder?"
+  },
+  {
+    "slug": "position-feed-breaks",
+    "title": "Reconcile two position feeds in Java",
+    "topic": "coding",
+    "difficulty": "Medium",
+    "minutes": 15,
+    "prompt": "Two feeds report daily balances in cents. For each instrument, return one result in first-seen order, scanning the desk feed before the custodian feed. Flag duplicates on either side before checking for missing keys or unequal balances. Omit exact matches. Desk rows are A 80, B 0, C 40, C 41 and D 9. Custodian rows are A 75, C 40, D 9 and E 7. Include the signed desk minus custodian difference only for mismatches.",
+    "hint": "Use a LinkedHashMap. For each side, track both the number of observations and the first value. A zero balance is still an observation.",
+    "solution": "For every row, use computeIfAbsent to get a pair of accumulators. Increment the count on that side and store its first amount. Iterate the map once. If either count exceeds one, report a duplicate and which side repeated. Otherwise, a count of zero identifies the missing side. For two present values, compare before subtracting and use Math.subtractExact to detect overflow.\n\nThe output is A mismatch +5, B desk only, C duplicate on desk, E custodian only. D agrees. Matching C to its first observation would hide the second amount. Two empty feeds produce no breaks. Expected time is O(n + m) and space is O(k) for k distinct keys.",
+    "followUp": "How would you return all the conflicting source row numbers without retaining every successful match?"
+  },
+  {
+    "slug": "atomic-exposure-revisions",
+    "title": "Keep the latest exposure under concurrent updates",
+    "topic": "coding",
+    "difficulty": "Hard",
+    "minutes": 20,
+    "prompt": "Build a Java store of immutable exposure snapshots keyed by portfolio. Each update carries a revision and cents. Accept a new key or a higher revision. Report stale for lower revisions, duplicate for an exact replay and conflict for two amounts at the same revision. Return a result for every call. Try (7, 450), (7, 470), (6, 400), (8, 420), (8, 420) on the same key.",
+    "hint": "An atomic map operation must cover both comparison and replacement. Two callers may read the same old value before either writes.",
+    "solution": "Use a ConcurrentHashMap keyed by portfolio and an immutable Snapshot record. In apply, create a result holder local to this invocation. Call compute on the key. If the current value is absent or older, set the result to accepted and return the incoming snapshot. Otherwise set stale, duplicate or conflict by comparing revision then amount, and return the current value unchanged. Return the recorded outcome after compute. Keep I/O outside the callback.\n\nThe sequence returns accepted, conflict, stale, accepted, duplicate and leaves 420 at revision 8. Start two workers behind a barrier with revisions 8 and 9. Join them and assert revision 9 survives in either order. Repeat with a second key to check isolation.",
+    "followUp": "Two Java processes now share the load. How would a conditional database update and a conflict log replace the in-memory decision?"
+  },
+  {
+    "slug": "approved-position-cutoff",
+    "title": "Rebuild a signed-off position report in SQL",
+    "topic": "sql",
+    "difficulty": "Medium",
+    "minutes": 20,
+    "prompt": "A PostgreSQL table marks(book, asset, revision, approved_at, units) has a unique key on (book, asset, revision). A null timestamp means pending. Return the highest approved revision per book and asset at or before the timestamp parameter $1. Keep zero positions. For one asset, revision 3 has 18 units at 09:00, revision 4 has zero at 09:10, and revision 5 is pending. What does a 09:10 report include?",
+    "hint": "First limit the eligible history. Ranking the whole table first could let an unapproved revision hide a valid one.",
+    "solution": "WITH eligible AS (\n  SELECT book, asset, revision, units,\n         ROW_NUMBER() OVER (\n           PARTITION BY book, asset ORDER BY revision DESC\n         ) AS rn\n  FROM marks\n  WHERE approved_at <= $1\n)\nSELECT book, asset, revision, units\nFROM eligible\nWHERE rn = 1\nORDER BY book, asset\n\nRevision 4 appears with zero units. The inclusive timestamp admits the 09:10 approval and the comparison excludes nulls. Ranking within both identifiers keeps books independent. An asset without an eligible row is absent. Join from an asset inventory if missing approvals must be reported separately.",
+    "followUp": "How would you check with EXPLAIN ANALYZE whether an index on book, asset and descending revision improves a report for one book?"
+  },
+  {
+    "slug": "trade-event-replay",
+    "title": "Recover a Kafka consumer after a database commit",
+    "topic": "system-design",
+    "difficulty": "Hard",
+    "minutes": 20,
+    "prompt": "A Java consumer processes trade events from one partition. Offsets 71, 72 and 73 are in flight. The writes for 71 and 73 succeed, 72 is still running, and the database pool has eight connections, two reserved for other work. Explain what to commit now, how to bound work and what happens if the consumer restarts before acknowledging 73.",
+    "hint": "Track the first unfinished offset in each partition. A broker acknowledgement and a PostgreSQL commit have different failure boundaries.",
+    "solution": "Commit 72 as the next offset to read. Keep 73 marked complete until 72 is durable, then commit 74. On restart, replay can include 73. Insert its stable event ID under a unique constraint and apply the position change only if the insert succeeded, in the same database transaction. A rollback then removes both effects.\n\nIf each task holds one connection, start with at most six database workers. Use a ThreadPoolExecutor with a bounded ArrayBlockingQueue. Pause partitions before capacity runs out, continue polling for group membership and resume after the queue drains. Never discard a rejected task or acknowledge it as complete. Track queue depth, lag and database latency.",
+    "followUp": "On partition revocation, how do you keep late worker completions from advancing the next owner’s offsets?"
+  },
+  {
+    "slug": "restated-portfolio-close",
+    "title": "Publish a correction after portfolio sign-off",
+    "topic": "system-design",
+    "difficulty": "Medium",
+    "minutes": 20,
+    "prompt": "Operations approved a portfolio report showing 52,000 cents of daily P&L. Two consumers downloaded it. A corrected input produces 51,300 cents after the cutoff. Design the Java service and database workflow so the original remains reproducible, consumers can identify the correction and a repeated event cannot publish it twice.",
+    "hint": "Separate the history of calculated versions from the pointer to the approved publication. Decide who can move that pointer.",
+    "solution": "Keep immutable reports keyed by portfolio, business date and revision. Record the input snapshot, calculation version and approval evidence. Deduplicate the correction by source event ID and compute a candidate linked to its predecessor. Reconcile the adjustment of minus 700 cents. Missing inputs block approval even if a calculation would default them to zero.\n\nAfter Operations approves, conditionally change the current pointer only if it still references the expected predecessor. In that transaction, append the approval and a notification to an outbox. A stale pointer triggers fresh reconciliation. Deliver the notification with a stable publication ID so consumers can deduplicate retries and request either version.",
+    "followUp": "What should the service return to a consumer requesting the report as it appeared before the correction?"
+  },
+  {
+    "slug": "late-close-incident",
+    "title": "Brief Operations on a delayed close",
+    "topic": "behavioral",
+    "difficulty": "Medium",
+    "minutes": 5,
+    "prompt": "A portfolio manager sees yesterday’s exposure just before a reporting deadline. Operations sees a green batch dashboard. Give a 90-second Level 3 support update, then describe a comparable incident you personally handled. Separate what you observed from what you still need to verify.",
+    "hint": "Start with the affected decision, the last trustworthy timestamp and the next update time. A successful process can publish stale inputs.",
+    "solution": "An example opening is “The displayed exposure is from yesterday. I have paused today’s distribution for the affected book and asked Operations to flag the stale view. I’ll update you in ten minutes.” Check source watermarks, processed event IDs and the published revision before assigning a cause.\n\nFor the walkthrough, state your responsibility, the evidence that narrowed the fault and the action you took. Explain how you compared totals with an independent source, checked for duplicate events and obtained approval to resume. Use only outcomes you can substantiate. Close with one change that detects stale data even on a successful batch.",
+    "followUp": "If restoring service requires a replay on AWS, which service would you use and what operational tradeoff would you explain to the team?"
   }
 ]

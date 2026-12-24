@@ -10,7 +10,12 @@ test('each study page works as a static document with a public URL', () => {
   const sitemap = readFileSync('dist/sitemap.xml', 'utf8');
   const catalog = JSON.parse(readFileSync('src/interview/problems.json', 'utf8'));
   const paths = [...sitemap.matchAll(/<loc>https:\/\/www\.offerplus\.io(\/interview[^<]*)<\/loc>/g)].map(match => match[1]);
-  assert.equal(new Set(paths).size, catalog.length + 8);
+  const expected = [
+    '/interview', '/interview/roadmap', '/interview/system-design', '/interview/behavioral',
+    ...['stripe', 'github', 'shopify', 'cloudflare', 'pimco'].map(slug => '/interview/company/' + slug),
+    ...catalog.map(item => '/interview/problems/' + item.slug),
+  ];
+  assert.deepEqual([...paths].sort(), expected.sort());
   assert.doesNotMatch(sitemap, /dashboard|profile|referrals|login|<loc>[^<]*\?/i);
   for (const path of paths) {
     const html = readFileSync('dist' + path + '/index.html', 'utf8');
