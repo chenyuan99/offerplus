@@ -69,7 +69,7 @@ async function capture(): Promise<Snapshot> {
   if (tab?.id === undefined) throw new Error('Open an HTTPS job listing.')
   const [injection] = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
-    files: ['capture.js'],
+    files: ['capture.js', 'preview.js'],
   })
   const listing = injection?.result
   if (!listing) throw new Error('Open an HTTPS job listing.')
@@ -108,7 +108,7 @@ async function run(msg: Message) {
     if (tab?.id === undefined) throw new Error('Open a job first.')
     const [capture] = await chrome.scripting.executeScript({
       target: { tabId:tab.id },
-      func: () => document.querySelector('#job-details, .description__text, .job__description, .posting-page .content, .posting-description, [data-automation-id="jobPostingDescription"], main #content')?.textContent?.trim().slice(0,20000) ?? '',
+      files: ['capture.js', 'review.js'],
     })
     await verify(msg.key,job.link)
     return capture.result ?? ''

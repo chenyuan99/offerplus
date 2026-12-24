@@ -66,7 +66,9 @@ try {
   await popup.getByRole('heading', { name: 'Review this job' }).waitFor({ timeout: 8000 })
   assert.equal(await popup.getByRole('button', { name: 'Connect OfferPlus' }).count(), offline ? 0 : 1)
   // Run the packaged script against synthetic listings without adding host permissions.
-  const capture = readFileSync(dir + '/capture.js', 'utf8')
+  const reader = readFileSync(dir + '/capture.js', 'utf8')
+  const capture = reader + '\n' + readFileSync(dir + '/preview.js', 'utf8')
+  const review = reader + '\n' + readFileSync(dir + '/review.js', 'utf8')
   const greenhouse = 'https://job-boards.greenhouse.io/example/jobs/123'
   await job.route(greenhouse, (route) =>
     route.fulfill({
@@ -96,6 +98,11 @@ try {
   assert.equal(second.title, 'Designer')
   assert.equal(second.company, 'Another employer')
   assert.equal(second.link, 'https://www.linkedin.com/jobs/view/456')
+  await job.setContent(`<div data-testid="lazy-column"><a href="/jobs/view/456/">Designer</a>
+    <div><h2>About the job</h2></div><div><span>No visa sponsorship.</span></div>
+    <p>Personalized suggestions</p></div>`)
+  assert.equal((await job.evaluate(capture)).sponsorship, 'Denied')
+  assert.equal(await job.evaluate(review), 'No visa sponsorship.')
   if (!offline) await verifySaveFeedback(popup)
   assert.deepEqual(errors, [])
 } finally {
