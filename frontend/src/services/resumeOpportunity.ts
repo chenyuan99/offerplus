@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { applicationEmployer } from '../utils/companyLogo';
 import { analyzeResume } from '../../../supabase/functions/_shared/resume-match.ts';
 import type { ResumeVersion } from './resumeVersions';
 
@@ -67,13 +68,13 @@ function linkedVersion(link: VersionLink | VersionLink[] | null) {
 async function loadApplication(userId: string, applicationId: number): Promise<Opportunity> {
   if (!Number.isSafeInteger(applicationId) || applicationId < 1) throw new Error('Invalid application');
   const app = await supabase.from('applications')
-    .select('company_name,job_title,resume_confirmations(resume_version_id),application_resume_versions(resume_version_id)')
+    .select('company_name,company_link,job_title,resume_confirmations(resume_version_id),application_resume_versions(resume_version_id)')
     .eq('user_id', userId).eq('id', applicationId).is('deleted_at', null).single();
   if (app.error || !app.data) throw new Error('Application unavailable');
   const context = await readContext(userId, 'application_id', applicationId)
     ?? await inheritedContext(userId, applicationId);
   return {
-    company: app.data.company_name ?? '', title: app.data.job_title, applicationId, savedJobId: null,
+    company: applicationEmployer(app.data), title: app.data.job_title, applicationId, savedJobId: null,
     description: context?.description ?? '',
     draftId: linkedVersion(app.data.application_resume_versions) ?? context?.draft_version_id ?? null,
     confirmedId: linkedVersion(app.data.resume_confirmations),

@@ -38,6 +38,16 @@ export function getCompanyLogo(name: string, link: string | undefined, size: num
 const toTitleCase = (slug: string): string =>
   slug.replace(/[-_.]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()).trim();
 
+export function applicationEmployer(app: { company_name?: string | null; company_link?: string | null }) {
+  const name = app.company_name?.trim();
+  if (name) return name;
+  // Older applications store either a name or a link here. Keep URL parameters out of AI context.
+  const link = app.company_link?.trim() ?? '';
+  const url = website(link) ?? website(`https://${link}`);
+  if (url?.hostname.includes('.')) return extractCompanyNameFromUrl(url.href).trim();
+  return /[?@#:/]/.test(link) ? '' : link;
+}
+
 export const extractCompanyNameFromUrl = (companyLink: string): string => {
   try {
     const url = new URL(companyLink);

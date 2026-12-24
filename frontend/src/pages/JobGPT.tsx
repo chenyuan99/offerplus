@@ -85,7 +85,7 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
     const company = state.mode === 'why_company' ? companyName.trim() : undefined;
     if (state.mode === 'why_company' ? !company || (!input.trim() && !resumeText?.trim()) : !input.trim()) {
       setState(previous => ({ ...previous, error: state.mode === 'why_company'
-        ? 'Enter a company and your background or select your profile resume.'
+        ? 'Enter a company and add your background if you aren’t including a resume.'
         : 'Please enter some text.' }));
       return;
     }

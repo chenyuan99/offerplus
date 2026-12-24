@@ -21,6 +21,17 @@ JobGPT SHALL accept the selected opportunity and saved version by ID and require
 - **WHEN** the candidate continues to JobGPT
 - **THEN** load only the owned records and wait for consent
 
+### Requirement: Dashboard JobGPT
+Each dashboard application SHALL open JobGPT by application ID without requiring a saved resume or job description.
+
+#### Scenario: Start from an application without a resume
+- **WHEN** a candidate opens JobGPT from a dashboard row
+- **THEN** JobGPT shows the selected role and employer, accepts typed background and waits for consent before generation
+
+#### Scenario: Start from an application with a linked resume
+- **WHEN** the candidate opens JobGPT directly from the row
+- **THEN** the existing opportunity selection applies and the separate submitted resume action still opens that exact version
+
 ### Requirement: Confirmed submission
 The dashboard SHALL show the confirmed resume text for an application independently of draft links.
 
