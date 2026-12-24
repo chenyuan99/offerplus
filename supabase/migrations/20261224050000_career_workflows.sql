@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS public.resume_events (
   user_id uuid NOT NULL REFERENCES auth.users ON DELETE CASCADE,
   application_id bigint NOT NULL,
   action_id uuid NOT NULL DEFAULT gen_random_uuid(),
-  kind text NOT NULL CHECK (kind IN ('recruiter','employer')),
+  kind text NOT NULL DEFAULT 'employer' CHECK (kind IN ('recruiter','employer')),
   occurred_on date,
   method text NOT NULL CHECK (length(trim(method)) BETWEEN 1 AND 200),
   requisition text,
@@ -76,9 +76,9 @@ CREATE OR REPLACE FUNCTION public.capture_confirmation() RETURNS trigger LANGUAG
 SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   IF TG_OP = 'UPDATE' AND OLD.resume_version_id = NEW.resume_version_id THEN RETURN NEW; END IF;
-  INSERT INTO public.resume_events (user_id,application_id,kind,occurred_on,method,employer,role,
+  INSERT INTO public.resume_events (user_id,application_id,occurred_on,method,employer,role,
       description,version_id,version_name,role_profile,resume_text)
-    SELECT a.user_id,a.id,'employer',current_date,'Resume confirmation',coalesce(a.company_name,a.company_link,''),coalesce(a.job_title,''),
+    SELECT a.user_id,a.id,current_date,'Resume confirmation',coalesce(a.company_name,a.company_link,''),coalesce(a.job_title,''),
       coalesce(o.description,(SELECT x.description FROM public.saved_jobs s JOIN public.resume_opportunities x
         ON x.saved_job_id=s.id AND x.user_id=s.user_id WHERE s.user_id=a.user_id AND s.application_id=a.id
         ORDER BY s.created_at DESC LIMIT 1),''),v.id,v.name,v.role_profile,v.resume_text
@@ -92,9 +92,9 @@ CREATE OR REPLACE TRIGGER preserve_confirmation AFTER INSERT OR UPDATE ON public
   FOR EACH ROW EXECUTE FUNCTION public.capture_confirmation();
 
 -- There is no reliable historical date or description for a legacy confirmation.
-INSERT INTO public.resume_events (user_id,application_id,action_id,kind,method,employer,role,
+INSERT INTO public.resume_events (user_id,application_id,action_id,method,employer,role,
   description,version_id,version_name,role_profile,resume_text)
-SELECT a.user_id,a.id,('00000000-0000-0000-'||right(lpad(to_hex(a.id),16,'0'),16))::uuid,'employer','Legacy confirmation',coalesce(a.company_name,a.company_link,''),coalesce(a.job_title,''),
+SELECT a.user_id,a.id,('00000000-0000-0000-'||right(lpad(to_hex(a.id),16,'0'),16))::uuid,'Legacy confirmation',coalesce(a.company_name,a.company_link,''),coalesce(a.job_title,''),
   '',v.id,v.name,v.role_profile,v.resume_text
 FROM public.resume_confirmations c JOIN public.applications a ON a.id=c.application_id AND a.user_id=c.user_id
 JOIN public.resume_versions v ON v.id=c.resume_version_id AND v.user_id=c.user_id

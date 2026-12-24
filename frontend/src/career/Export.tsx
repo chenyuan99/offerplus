@@ -43,7 +43,7 @@ export function Export({ version, attach }: Readonly<{ version: ResumeVersion; a
         Frozen version · {version.name}. Blank lines separate sections. Word pagination may vary with installed fonts.
       </p>
       <label>
-        Page target
+        <span>Page target</span>
         <select className={input} value={target} onChange={(e) => setTarget(Number(e.target.value))}>
           <option value={1}>One page</option>
           <option value={2}>Two pages</option>

@@ -11,7 +11,7 @@ export function CaptureResume({ select }: Readonly<{ select: (id: string) => voi
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    if (!user) throw new Error();
+    if (!user) throw new Error('Sign in before saving a resume.');
     const result = await supabase
       .from('resume_versions')
       .select('id,name')
@@ -30,7 +30,7 @@ export function CaptureResume({ select }: Readonly<{ select: (id: string) => voi
       {error && <p role="alert">Could not load versions. You can still save the application.</p>}
       {versions && (
         <label>
-          Resume after saving
+          <span>Resume after saving</span>
           <select className={input} onChange={(e) => select(e.target.value)}>
             <option value="">No link</option>
             <option value="tailor">Open ResumeGPT to tailor</option>

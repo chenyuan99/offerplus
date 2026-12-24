@@ -42,7 +42,7 @@ export function InterviewPrep({ owner, selection }: Readonly<{ owner: string; se
       ) : (
         <section className={card}>
           <label>
-            Practice resume
+            <span>Practice resume</span>
             <select className={input} value={alternate} onChange={(e) => setAlternate(e.target.value)}>
               <option value="">
                 {base ? 'Confirmed submission · ' + (snapshot?.name ?? event?.version_name) : 'No confirmed resume'}
@@ -66,7 +66,7 @@ export function InterviewPrep({ owner, selection }: Readonly<{ owner: string; se
           ) : (
             <>
               <label>
-                Original unavailable · Enter practice requirements
+                <span>Original unavailable · Enter practice requirements</span>
                 <textarea className={input} value={manual} onChange={(e) => setManual(e.target.value)} />
               </label>
               {job.description && (
@@ -77,7 +77,7 @@ export function InterviewPrep({ owner, selection }: Readonly<{ owner: string; se
             </>
           )}
           <label>
-            Practice focus
+            <span>Practice focus</span>
             <select className={input} value={task} onChange={(e) => setTask(e.target.value)}>
               <option>Technical follow-ups</option>
               <option>Behavioral questions</option>

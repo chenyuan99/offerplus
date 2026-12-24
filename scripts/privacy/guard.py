@@ -10,9 +10,14 @@ import unicodedata
 from urllib.parse import unquote
 
 LIMIT = 16 * 1024 * 1024
-# Exact reviewed output of the pinned SVG renderer. Never allow arbitrary
-# binaries by extension, and keep the Git object scan strictly text-only.
-INSTALL_ICONS = {
+# Exact output of the pinned SVG renderer and unmodified Fontsource WOFF files.
+# Review path and bytes on dependency updates. Git objects stay text-only.
+REVIEWED_ASSETS = {
+    'dist/assets/noto-sans-cyrillic-400-normal-BDYvNhAR.woff': 'e199c2ac3c8bd6c99ec9e44cc3363128d86c94eed54d2f22d5b6ef9ca16bc484',
+    'dist/assets/noto-sans-greek-400-normal-Be2BcUUc.woff': '4c5ed8867362c35cb02a6b29d7c62aeeb4067c60883e708a9f618ece360460aa',
+    'dist/assets/noto-sans-latin-400-normal-DPpKfCgK.woff': '18e2e5b23a9bc5e8e636d6c7984b8ac6635aefc1c497ed1c5012f3c637761b91',
+    'dist/assets/noto-sans-latin-ext-400-normal-CNh9dRW_.woff': '7d1342e0aff3b553fd479b7375d5d16b1c029b0ccb1f0d6077fd012ee895506a',
+    'dist/assets/noto-sans-symbols-2-symbols-400-normal-1543TeiR.woff': '037f0debac96bfbae0376e70a419ddef2c0b17b12655396c89ac6d950ee2bca0',
     'dist/icons/apple-touch-icon.png': '69bb0151d5026ab78445e4fd617ba196779da55850d67d887feaa05168550cc1',
     'dist/icons/icon-192.png': '341df16b91b33daa5e18d5ebbc9e133619875b366e3da6f0893e0f1afd4c5b8e',
     'dist/icons/icon-512.png': '417df03c088c57b6e8b1b0ab832c772e61860961ff7f160f71975b177c87e9e8',
@@ -185,7 +190,7 @@ def artifacts(path, needles, root):
             artifacts(child, needles, root)
     elif path.is_file() and path.stat().st_nlink == 1 and path.stat().st_size <= LIMIT:
         data = path.read_bytes()
-        digest = INSTALL_ICONS.get(path.relative_to(root).as_posix())
+        digest = REVIEWED_ASSETS.get(path.relative_to(root).as_posix())
         if digest is None:
             check(data, needles)
         elif hashlib.sha256(data).hexdigest() != digest:

@@ -287,7 +287,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
   const current = workspaceHref(job);
   const draftKey = current + (selection?.explicitVersionId ?? '');
   const [kept] = useState(() => drafts?.get(draftKey));
-  const [roleProfile, setRole] = useState<string>();
+  const [roleProfile, setRoleProfile] = useState<string>();
   const [confirmedId, setConfirmedId] = useState(job?.confirmedId ?? null);
   const [resumeText, setResumeText] = useState(kept?.resume ?? selection?.version?.resume_text ?? '');
   const [jobDescription, setJobDescription] = useState(kept?.description ?? job?.description ?? '');
@@ -340,7 +340,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
     setRevision(value => value + 1);
     setResumeText(text);
     setSelectedVersionId(versionId);
-    if (versionId) setRole(undefined);
+    if (versionId) setRoleProfile(undefined);
     setProfileMessage('');
     if (text !== resumeText) setAnalysis(null);
     setError('');
@@ -366,7 +366,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
 
   function useEvidence(text: string, role?: string) {
     updateResume(text);
-    setRole(role);
+    setRoleProfile(role);
     if (jobDescription.trim() && text.trim()) setAnalysis(analyzeResume(text,jobDescription));
   }
 

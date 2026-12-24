@@ -11,13 +11,13 @@ interface Listing {
   title: string;
 }
 export function TailorListing({ listing }: Readonly<{ listing: Listing }>) {
-  const [open, set] = useState(false);
+  const [open, setOpen] = useState(false);
   return (
     <div className="mt-3">
-      <button className={button} aria-expanded={open} onClick={() => set(!open)}>
+      <button className={button} aria-expanded={open} onClick={() => setOpen(!open)}>
         Tailor resume
       </button>
-      {open && <Review key={JSON.stringify(listing)} listing={listing} cancel={() => set(false)} />}
+      {open && <Review key={JSON.stringify(listing)} listing={listing} cancel={() => setOpen(false)} />}
     </div>
   );
 }
@@ -38,8 +38,7 @@ function Review({ listing, cancel }: Readonly<{ listing: Listing; cancel: () => 
       if (!data.user) throw new Error('Sign in to save this listing.');
       const row = await supabase.from('jobgpt_jobposting').select('*').eq('id', listing.id).single();
       if (
-        !row.data ||
-        row.data.title !== listing.title ||
+        row.data?.title !== listing.title ||
         row.data.company_name !== listing.company_name ||
         row.data.url !== listing.url
       )
@@ -70,7 +69,7 @@ function Review({ listing, cancel }: Readonly<{ listing: Listing; cancel: () => 
         title: listing.title,
         reviewed: text,
       });
-      if (result.error || !(result.data?.applicationId || result.data?.savedJobId)) throw new Error();
+      if (result.error || !(result.data?.applicationId || result.data?.savedJobId)) throw new Error('Could not save this posting.');
       if (mounted.current) navigate(opportunityHref('resumegpt', result.data));
     } catch {
       setError('Check your session and reopen this listing.');
@@ -84,7 +83,7 @@ function Review({ listing, cancel }: Readonly<{ listing: Listing; cancel: () => 
         Leave blank to keep it or paste later.
       </p>
       <label>
-        Review job description
+        <span>Review job description</span>
         <textarea
           className={input}
           rows={5}

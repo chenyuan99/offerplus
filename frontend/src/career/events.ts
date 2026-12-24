@@ -47,7 +47,7 @@ function hex(bytes: ArrayBuffer) {
 export async function verifyOriginal(document: string, checksum: string) {
   const bytes = new Uint8Array((document.length - 2) / 2);
   for (let i = 0; i < bytes.length; i++) bytes[i] = Number.parseInt(document.slice(2 + i * 2, 4 + i * 2), 16);
-  if (!document.startsWith('\\x') || hex(await crypto.subtle.digest('SHA-256', bytes)) !== checksum)
+  if (!document.startsWith(String.raw`\x`) || hex(await crypto.subtle.digest('SHA-256', bytes)) !== checksum)
     throw new Error('File integrity check failed.');
   return new Blob([bytes], { type: 'application/octet-stream' });
 }
@@ -80,7 +80,7 @@ export async function record(
 ) {
   if (file && (!file.size || file.size > 5242880 || !/\.(pdf|docx)$/i.test(file.name)))
     throw new Error('Choose a non-empty PDF or DOCX up to 5 MB.');
-  const document = file ? '\\x' + hex(await file.arrayBuffer()) : null;
+  const document = file ? String.raw`\x` + hex(await file.arrayBuffer()) : null;
   const { error } = await supabase.from('resume_events').insert({
     ...fields,
     user_id: owner,

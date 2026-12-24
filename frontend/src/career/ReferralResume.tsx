@@ -92,7 +92,7 @@ export function ReferralResume({ owner, request, application, employer }: Readon
         </p>
       )}
       <label>
-        Referral opportunity
+        <span>Referral opportunity</span>
         <select
           className={input}
           value={href}
@@ -113,7 +113,7 @@ export function ReferralResume({ owner, request, application, employer }: Readon
         </select>
       </label>
       <label>
-        Referral resume
+        <span>Referral resume</span>
         <select
           className={input}
           value={selected}
@@ -134,7 +134,7 @@ export function ReferralResume({ owner, request, application, employer }: Readon
             Save association
           </button>
           <label>
-            Date shared
+            <span>Date shared</span>
             <input className={input} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </label>
           <button className={button} disabled={!label || !version || !date} onClick={() => void persist(true)}>
@@ -146,7 +146,7 @@ export function ReferralResume({ owner, request, application, employer }: Readon
       {label && (
         <>
           <label>
-            Message type
+            <span>Message type</span>
             <select className={input} value={task} onChange={(e) => setTask(e.target.value)}>
               <option>Introduction</option>
               <option>Referral request</option>

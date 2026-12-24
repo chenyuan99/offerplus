@@ -169,6 +169,18 @@ class PublicationTests(unittest.TestCase):
         (icons / 'icon-192.png').write_bytes(b'\x89PNG\r\n\x1a\n\0altered')
         self.check_guard('--artifacts')
 
+    def test_font_review_requires_exact_path_and_bytes(self):
+        out = self.root / 'export'
+        assets = out / 'dist' / 'assets'
+        assets.mkdir(parents=True)
+        self.env['REFERRAL_ARTIFACT_DIR'] = str(out)
+        target = assets / 'noto-sans-latin-400-normal-DPpKfCgK.woff'
+        target.write_text('substituted')
+        self.check_guard('--artifacts')
+        target.unlink()
+        (assets / 'unexpected.woff').write_bytes(b'wOFF\0')
+        self.check_guard('--artifacts')
+
     def test_artifacts_and_scan_failures(self):
         out = self.root / 'artifacts'
         self.check_guard('--artifacts')

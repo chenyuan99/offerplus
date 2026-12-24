@@ -36,7 +36,7 @@ function Entry({ entry, change }: Readonly<Editor>) {
       <p className="whitespace-pre-wrap text-gray-600">Source · {entry.source}</p>
       <div className="grid gap-2 sm:grid-cols-2">
         <label>
-          Category
+          <span>Category</span>
           <select
             className={input}
             value={entry.category}
@@ -48,7 +48,7 @@ function Entry({ entry, change }: Readonly<Editor>) {
           </select>
         </label>
         <label>
-          Employer or project
+          <span>Employer or project</span>
           <input
             className={input}
             value={entry.organization}
@@ -56,7 +56,7 @@ function Entry({ entry, change }: Readonly<Editor>) {
           />
         </label>
         <label>
-          Skills, comma separated
+          <span>Skills, comma separated</span>
           <input
             key={entry.id}
             className={input}
@@ -73,7 +73,7 @@ function Entry({ entry, change }: Readonly<Editor>) {
           />
         </label>
         <label>
-          Verified impact (optional)
+          <span>Verified impact (optional)</span>
           <input
             className={input}
             value={entry.impact ?? ''}
@@ -82,7 +82,7 @@ function Entry({ entry, change }: Readonly<Editor>) {
         </label>
       </div>
       <label>
-        Approved wording
+        <span>Approved wording</span>
         <textarea
           className={input}
           value={entry.wording}
@@ -178,11 +178,11 @@ function ImportReview({ library, save, resume }: Readonly<Changes & { resume: st
       ) : (
         <>
           <label>
-            Employer or project for these entries
+            <span>Employer or project for these entries</span>
             <input className={input} value={organization} onChange={(e) => setOrganization(e.target.value)} />
           </label>
           <label>
-            Open career JSON for review
+            <span>Open career JSON for review</span>
             <input
               type="file"
               className={input}
@@ -205,7 +205,7 @@ function ImportReview({ library, save, resume }: Readonly<Changes & { resume: st
             />
           </label>
           <label>
-            Resume lines or career JSON
+            <span>Resume lines or career JSON</span>
             <textarea className={input} rows={5} value={text} onChange={(e) => setText(e.target.value)} />
           </label>
           <div className="flex flex-wrap gap-2">
@@ -262,7 +262,7 @@ function Profiles({ library, save, replace }: Readonly<Changes & Pick<DraftProps
   return (
     <div className="space-y-3">
       <label>
-        Role profile
+        <span>Role profile</span>
         <select
           className={input}
           value={profile.id}
@@ -279,7 +279,7 @@ function Profiles({ library, save, replace }: Readonly<Changes & Pick<DraftProps
         </select>
       </label>
       <label>
-        Role name
+        <span>Role name</span>
         <input
           className={input}
           maxLength={120}
@@ -331,7 +331,7 @@ function Profiles({ library, save, replace }: Readonly<Changes & Pick<DraftProps
       {preview && (
         <>
           <label>
-            Editable role preview
+            <span>Editable role preview</span>
             <textarea
               className={input}
               rows={6}
@@ -427,7 +427,7 @@ function Evidence({ library, resume, job, analysis, replace, role }: Readonly<Dr
           <p>Before</p>
           <pre className="whitespace-pre-wrap">{resume}</pre>
           <label>
-            Edit addition
+            <span>Edit addition</span>
             <textarea className={input} value={pending} onChange={(e) => setPending(e.target.value)} />
           </label>
           <p>After</p>
@@ -448,7 +448,7 @@ function Evidence({ library, resume, job, analysis, replace, role }: Readonly<Dr
           </button>
         </div>
       )}
-      {undo && undo.after === resume && undo.job === job && (
+      {undo?.after === resume && undo.job === job && (
         <button
           className={button}
           onClick={() => {

@@ -15,7 +15,6 @@ type Run = { font: PDFFont; text: string; width: number };
 type Line = Run[];
 function wrap(text: string, fonts: PDFFont[]) {
   const sets = fonts.map((font) => new Set(font.getCharacterSet()));
-  const lines: Line[] = [];
   const widths = new Map<string, { font: PDFFont; width: number }>();
   function measure(ch: string) {
     const cached = widths.get(ch);
@@ -26,31 +25,34 @@ function wrap(text: string, fonts: PDFFont[]) {
     widths.set(ch, metric);
     return metric;
   }
-  for (const paragraph of text.split('\t').join('    ').split(/\r?\n/)) {
-    let line: Line = [];
-    let used = 0;
-    function flush() {
-      lines.push(line);
-      line = [];
-      used = 0;
-    }
-    for (const token of paragraph.match(/\S+|\s+/g) ?? []) {
-      const chars = Array.from(token);
-      const length = chars.reduce((sum, ch) => sum + measure(ch).width, 0);
-      if (used && used + length > 480) flush();
-      for (const ch of chars) {
-        const { font, width } = measure(ch);
-        if (used + width > 480) flush();
-        const last = line[line.length - 1];
-        if (last?.font === font) {
-          last.text += ch;
-          last.width += width;
-        } else line.push({ font, text: ch, width });
-        used += width;
-      }
-    }
-    flush();
+  return text.split('\t').join('    ').split(/\r?\n/).flatMap((paragraph) => wrapParagraph(paragraph, measure));
+}
+
+function wrapParagraph(paragraph: string, measure: (ch: string) => { font: PDFFont; width: number }) {
+  const lines: Line[] = [];
+  let line: Line = [];
+  let used = 0;
+  function flush() {
+    lines.push(line);
+    line = [];
+    used = 0;
   }
+  for (const token of paragraph.match(/\S+|\s+/g) ?? []) {
+    const chars = Array.from(token);
+    const length = chars.reduce((sum, ch) => sum + measure(ch).width, 0);
+    if (used && used + length > 480) flush();
+    for (const ch of chars) {
+      const { font, width } = measure(ch);
+      if (used + width > 480) flush();
+      const last = line[line.length - 1];
+      if (last?.font === font) {
+        last.text += ch;
+        last.width += width;
+      } else line.push({ font, text: ch, width });
+      used += width;
+    }
+  }
+  flush();
   return lines;
 }
 
@@ -100,7 +102,11 @@ async function pdfText(file: File) {
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       const content = await page.getTextContent();
-      text.push(content.items.map((item) => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : '')).join(''));
+      const parts = content.items.map((item) => {
+        if (!('str' in item)) return '';
+        return item.str + (item.hasEOL ? '\n' : '');
+      });
+      text.push(parts.join(''));
     }
     return text.join('\n');
   } finally {

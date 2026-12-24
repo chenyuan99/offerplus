@@ -6,7 +6,7 @@ import { generateJobGPT } from '../services/jobgptService';
 import { button, card, input, primary, useRead } from './ui';
 
 async function readEmployer(owner: string, company: string) {
-  const exact = company.replace(/[\\%_]/g, '\\$&');
+  const exact = company.replace(/[\\%_]/g, String.raw`\'\\$&'`);
   const [cooldowns, roles, contacts, filings] = await Promise.all([
     supabase.from('employer_cooldowns').select('*').eq('user_id', owner).ilike('company_name', exact),
     supabase
@@ -67,7 +67,7 @@ export function ReviewedPrompt({ initial }: Readonly<{ initial: string }>) {
   return (
     <fieldset className={card} disabled={busy}>
       <label>
-        Review the exact JobGPT prompt
+        <span>Review the exact JobGPT prompt</span>
         <textarea
           className={input}
           rows={7}
@@ -117,7 +117,7 @@ export function ExcerptPrompt({
   return (
     <>
       <label className="block">
-        Approved evidence
+        <span>Approved evidence</span>
         <select
           className={input}
           value={claim}
@@ -133,7 +133,7 @@ export function ExcerptPrompt({
         </select>
       </label>
       <label className="block">
-        Role excerpt
+        <span>Role excerpt</span>
         <select
           className={input}
           value={requirement}

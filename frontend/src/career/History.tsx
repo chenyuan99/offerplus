@@ -16,7 +16,7 @@ interface Props {
 }
 function Recorder({ job, version, owner, run }: Readonly<Props & { version: ResumeVersion; run: Run }>) {
   const [file, setFile] = useState<File>();
-  const [fields, set] = useState(() => ({
+  const [fields, setFields] = useState(() => ({
     action_id: crypto.randomUUID(),
     kind: 'employer',
     occurred_on: new Date().toISOString().slice(0, 10),
@@ -31,41 +31,41 @@ function Recorder({ job, version, owner, run }: Readonly<Props & { version: Resu
         Nothing is sent.
       </p>
       <label>
-        Stage
-        <select className={input} value={fields.kind} onChange={(e) => set({ ...fields, kind: e.target.value })}>
+        <span>Stage</span>
+        <select className={input} value={fields.kind} onChange={(e) => setFields({ ...fields, kind: e.target.value })}>
           <option value="employer">Employer submission</option>
           <option value="recruiter">Recruiter review</option>
         </select>
       </label>
       <label>
-        Shared on
+        <span>Shared on</span>
         <input
           className={input}
           type="date"
           value={fields.occurred_on}
-          onChange={(e) => set({ ...fields, occurred_on: e.target.value })}
+          onChange={(e) => setFields({ ...fields, occurred_on: e.target.value })}
         />
       </label>
       <label>
-        Method
+        <span>Method</span>
         <input
           className={input}
           placeholder="Portal or email"
           value={fields.method}
           maxLength={200}
-          onChange={(e) => set({ ...fields, method: e.target.value })}
+          onChange={(e) => setFields({ ...fields, method: e.target.value })}
         />
       </label>
       <label>
-        Requisition (optional)
+        <span>Requisition (optional)</span>
         <input
           className={input}
           value={fields.requisition}
-          onChange={(e) => set({ ...fields, requisition: e.target.value })}
+          onChange={(e) => setFields({ ...fields, requisition: e.target.value })}
         />
       </label>
       <label>
-        Final external file (optional)
+        <span>Final external file (optional)</span>
         <input
           className={input}
           type="file"
@@ -92,7 +92,7 @@ function Recorder({ job, version, owner, run }: Readonly<Props & { version: Resu
         onClick={() =>
           run(async () => {
             await record(owner, job, version, fields, file);
-            set({ ...fields, action_id: crypto.randomUUID(), method: '' });
+            setFields({ ...fields, action_id: crypto.randomUUID(), method: '' });
             setFile(undefined);
           })
         }
@@ -104,10 +104,10 @@ function Recorder({ job, version, owner, run }: Readonly<Props & { version: Resu
 }
 
 function ExportChoice({ version, attach }: Readonly<{ version: ResumeVersion; attach: (f: File) => void }>) {
-  const [open, set] = useState(false);
+  const [open, setOpen] = useState(false);
   return (
     <>
-      <button className={button} aria-expanded={open} onClick={() => set(!open)}>
+      <button className={button} aria-expanded={open} onClick={() => setOpen(!open)}>
         Preview and export
       </button>
       {open && <Export version={version} attach={attach} />}
@@ -164,15 +164,15 @@ function EventActions({ row, owner, run }: Readonly<{ row: HistoryRow; owner: st
       <details>
         <summary>Correct or remove</summary>
         <label>
-          Correct date
+          <span>Correct date</span>
           <input className={input} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
         <label>
-          Correct method
+          <span>Correct method</span>
           <input className={input} value={method} onChange={(e) => setMethod(e.target.value)} />
         </label>
         <label>
-          Correction note
+          <span>Correction note</span>
           <input className={input} value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
         <button
@@ -197,7 +197,7 @@ function EventActions({ row, owner, run }: Readonly<{ row: HistoryRow; owner: st
 }
 
 function EventCard({ row, owner, run, draft }: Readonly<{ row: HistoryRow; owner: string; run: Run; draft: string }>) {
-  const [compare, set] = useState(false);
+  const [compare, setCompare] = useState(false);
   return (
     <article className={card}>
       <strong>
@@ -232,7 +232,7 @@ function EventCard({ row, owner, run, draft }: Readonly<{ row: HistoryRow; owner
         <p className="whitespace-pre-wrap">{row.description || 'Description unavailable'}</p>
       </details>
       {draft && (
-        <button className={button} onClick={() => set(!compare)}>
+        <button className={button} onClick={() => setCompare(!compare)}>
           Compare with draft
         </button>
       )}
@@ -252,7 +252,7 @@ export function Timeline({
   const { value, setValue, error } = useRead(read);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const run: Run = async (task) => {
+  async function perform(task: () => Promise<void>) {
     setBusy(true);
     try {
       await task();
@@ -263,7 +263,8 @@ export function Timeline({
     } finally {
       setBusy(false);
     }
-  };
+  }
+  const run: Run = (task) => { void perform(task); };
   if (!value) return <p>{error || 'Reading submission history…'}</p>;
   return (
     <fieldset disabled={busy} className="min-w-0 space-y-3">
