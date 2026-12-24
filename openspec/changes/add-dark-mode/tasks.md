@@ -7,3 +7,4 @@
 ## 3. Verification
 - [x] 3.1 Test initial resolution, persistence, system changes, storage failures and CSS contrast.
 - [x] 3.2 Validate OpenSpec and Duvet, run frontend tests and production build.
+- [x] 3.3 Replace the dropdown with a three-way theme switch and verify selection, keyboard use, persistence and responsive layout.

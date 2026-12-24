@@ -3,6 +3,11 @@
 ### Requirement: Theme selection and persistence
 The system SHALL expose a theme selector with System, Light and Dark options in the common navigation and persist the selected preference locally.
 
+#### Scenario: Switch directly in the navigation
+- **WHEN** the navigation is shown on a phone or desktop
+- **THEN** Light, Dark and System are available in one group with the current preference visibly selected
+- **AND** each option has an accessible name and supports pointer and keyboard selection
+
 #### Scenario: Choose dark theme
 - **WHEN** a user selects Dark from the navigation
 - **THEN** the application resolves to dark immediately

@@ -3,6 +3,87 @@
 
 html[data-theme="light"] { color-scheme: light; }
 
+/* The whole segment is a native radio target, including the space around its icon. */
+.theme-switch {
+  display: flex;
+  flex: none;
+  border-radius: 999px;
+  background: var(--op-page, #f1f3f6);
+  box-shadow: inset 0 0 0 1px var(--op-border, #e4e7ec);
+}
+
+.theme-switch label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  color: var(--op-muted, #596579);
+}
+
+.theme-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.theme-switch svg {
+  pointer-events: none;
+  box-sizing: content-box;
+  padding: 7px;
+  border-radius: 50%;
+}
+
+.theme-switch input:checked + svg {
+  background: var(--op-muted-surface, #fff);
+  color: var(--op-accent, #861f41);
+  box-shadow: 0 1px 4px #10182829, 0 0 0 1px #1018280a;
+  stroke-width: 2.4;
+}
+
+.theme-switch input:focus-visible + svg {
+  outline: 2px solid var(--op-accent, #861f41);
+  outline-offset: 1px;
+}
+
+.theme-switch span {
+  position: absolute;
+  top: calc(100% + 6px);
+  pointer-events: none;
+  border-radius: 6px;
+  background: var(--op-text, #202938);
+  color: var(--op-page, #fff);
+  padding: 4px 9px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  opacity: 0;
+}
+
+.theme-switch input:focus-visible ~ span { opacity: 1; }
+
+@media (forced-colors: active) {
+  .theme-switch input:checked + svg {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+@media (hover: hover) {
+  .theme-switch input:hover:not(:checked) + svg {
+    background: var(--op-subtle, #e4e7ec);
+    color: var(--op-text, #202938);
+  }
+  .theme-switch:not(:has(:focus-visible)) input:hover ~ span { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .theme-switch svg { transition: background-color 150ms, color 150ms, box-shadow 150ms; }
+  .theme-switch span { transition: opacity 120ms; }
+}
+
 /*
 //= openspec/changes/add-dark-mode/specs/theme-preferences/spec.md#requirement-consistent-dark-appearance
 //# The system SHALL apply the resolved dark appearance to common navigation, page surfaces, cards, forms, typography, tables, alerts, and statuses while preserving readable foreground and background contrast.

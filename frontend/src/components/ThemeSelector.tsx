@@ -1,25 +1,32 @@
 import { Monitor, Moon, Sun } from 'lucide-react';
-import { parseThemePreference, useThemePreference } from '../hooks/useThemePreference';
+import { useThemePreference } from '../hooks/useThemePreference';
+
+const themes = [
+  { value: 'light', label: 'Light', Icon: Sun },
+  { value: 'dark', label: 'Dark', Icon: Moon },
+  { value: 'system', label: 'System', Icon: Monitor },
+] as const;
 
 //= openspec/changes/add-dark-mode/specs/theme-preferences/spec.md#requirement-theme-selection-and-persistence
 //# The system SHALL expose a theme selector with System, Light and Dark options in the common navigation and persist the selected preference locally.
 export function ThemeSelector() {
   const { preference, selectTheme } = useThemePreference();
-  const icons = { system: Monitor, light: Sun, dark: Moon };
-  const Icon = icons[preference];
   return (
-    <label className="flex items-center gap-1.5 text-gray-600">
-      <Icon className="h-4 w-4 shrink-0 hidden sm:block" aria-hidden="true" />
-      <span className="sr-only">Color theme</span>
-      <select
-        className="rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs font-medium text-gray-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#861F41]"
-        value={preference}
-        onChange={event => selectTheme(parseThemePreference(event.target.value))}
-      >
-        <option value="system">System</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
-      </select>
-    </label>
+    <div role="radiogroup" aria-label="Color theme" className="theme-switch">
+      {themes.map(({ value, label, Icon }) => (
+        <label key={value}>
+          <input
+            type="radio"
+            name="color-theme"
+            value={value}
+            aria-label={label}
+            checked={preference === value}
+            onChange={() => selectTheme(value)}
+          />
+          <Icon size={18} aria-hidden="true" />
+          <span aria-hidden="true">{label}</span>
+        </label>
+      ))}
+    </div>
   );
 }
