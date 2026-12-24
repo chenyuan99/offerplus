@@ -61,6 +61,17 @@ it('supports guest practice, independent company guides and canonical navigation
   expect(mock.review).not.toHaveBeenCalled();
 });
 
+it('opens the independent PIMCO Java guide and its worked exercises as a guest', () => {
+  render(page('/interview/company/pimco'));
+  expect(screen.getByRole('heading', { name: 'PIMCO interview practice' })).toBeVisible();
+  expect(screen.getByText(/Senior Java Developer/)).toBeVisible();
+  expect(screen.getByText(/independent OfferPlus/)).toBeVisible();
+  expect(screen.getAllByRole('listitem')).toHaveLength(6);
+  fireEvent.click(screen.getByRole('link', { name: /Keep the latest exposure/ }));
+  fireEvent.click(screen.getByText('Worked solution'));
+  expect(screen.getByText(/ConcurrentHashMap/)).toBeVisible();
+});
+
 it('does not show provider diagnostics when feedback fails', async () => {
   mock.id = 'first';
   mock.review.mockRejectedValueOnce(new Error('provider diagnostics'));

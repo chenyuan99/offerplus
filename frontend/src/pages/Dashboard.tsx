@@ -8,6 +8,7 @@ import { Owlffer } from '../components/Owlffer';
 import { ApplicationNotice } from '../components/ApplicationNotice';
 import { CooldownTracker } from '../components/CooldownTracker';
 import { CompanyLogo } from '../components/CompanyLogo';
+import { companies } from '../interview/companies';
 import { extractCompanyNameFromUrl } from '../utils/companyLogo';
 
 import { displayDate, stages, website } from '../utils/applicationTracker';
@@ -381,6 +382,8 @@ function ApplicationRow({ app, tone, edit, resumeUnavailable }: Readonly<RowProp
   const job = website(app.job_link);
   const employer = app.company_name?.trim() || extractCompanyNameFromUrl(app.company_link ?? '').trim();
   const name = employer || 'Company';
+  const preparing = ['interview', 'oa', 'vo'].includes(app.status);
+  const guide = preparing && companies.find(item => item.name.toLowerCase() === employer.toLowerCase());
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-4 md:grid-cols-[minmax(0,1fr)_8rem_10rem_auto] md:px-6">
       <div className="flex min-w-0 items-start gap-3">
@@ -392,6 +395,11 @@ function ApplicationRow({ app, tone, edit, resumeUnavailable }: Readonly<RowProp
           <p className="text-sm text-gray-600">
             {job ? <a href={job.href} target="_blank" rel="noopener noreferrer" className="hover:underline">{app.job_title}</a> : app.job_title}
           </p>
+          {guide && (
+            <Link to={`/interview/company/${guide.slug}`} className="inline-block py-2 text-sm font-medium text-[#861F41] hover:underline">
+              {guide.name} practice guide
+            </Link>
+          )}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 md:contents">
@@ -409,7 +417,7 @@ function ApplicationRow({ app, tone, edit, resumeUnavailable }: Readonly<RowProp
           className="inline-flex min-h-11 items-center px-2 hover:underline">
           Referral
         </Link>
-        {['interview', 'oa', 'vo'].includes(app.status) && (
+        {preparing && (
           <Link to={`/interview/roadmap?track=${practiceTrack(app.job_title)}`}
             className="inline-flex min-h-11 items-center px-2 hover:underline">
             Practice

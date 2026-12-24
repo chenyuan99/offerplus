@@ -1,4 +1,10 @@
 {
+  "approved-position-cutoff": "9b5d409748b1f100640ab89138039afae1a5753e2b0558b56eed301860b37428",
+  "atomic-exposure-revisions": "d0c3171a4d07c1101531894fafa12d34836618495b9c91142a192a4ada74dc0d",
+  "late-close-incident": "a424bc6bd930471323b306d4b80bcc7d829234185406e88cdf0731addf19386d",
+  "position-feed-breaks": "24eca3efcea813a3fa7112c40914d4f0ad612fd1bf90087d21d55c4585e4f988",
+  "restated-portfolio-close": "7972add3035c0ac6bd8022b54ce2fa5fa318413a6478deed2545bd282c2526d8",
+  "trade-event-replay": "bf29ca67d7d4110e550286b085aa0fb61e3536c1865e5423e6ad4cf482ffda86",
   "ambiguous-rollout": "144cd917614f066e862f1fbb9d18a8adec835c613ed14c88fc07e0678f7eaeb5",
   "build-notifier": "b270e3e8d789c8dc88ede7d51fce11bd93a08e3ac2b67d2be9f50eb56fa45e43",
   "daily-load-streaks": "6f976fc81aa774dd0781910a3c7275a202eb81c24e3ba9db6e10a535b31008ec",
