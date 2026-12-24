@@ -54,19 +54,30 @@
     }
   }
 
+  function greenhouse(url, path, posting) {
+    const externalId = path[1] === 'jobs' ? path[2] : url.searchParams.get('gh_jid')
+    const title = clean(text('.app-title, .job__title h1, h1'))
+    let company = text('.company-name, .job__company').replace(/^at\s+/i, '')
+    // Some boards show only a logo. Match the entire heading because roles can contain " at ".
+    if (!company && !posting?.hiringOrganization?.name && /^\d+$/.test(externalId) && title) {
+      const prefix = 'Job Application for ' + title + ' at '
+      const label = document.title.trim().replace(/\s+/g, ' ')
+      if (label.startsWith(prefix)) company = clean(label.slice(prefix.length))
+    }
+    return {
+      platform: 'Greenhouse',
+      externalId,
+      title,
+      company,
+      description: text('#content, .job__description'),
+    }
+  }
+
   function readListing(url, posting) {
     const host = url.hostname
     const path = url.pathname.split('/').filter(Boolean)
     if (/(^|\.)linkedin\.com$/.test(host) && path[0] === 'jobs') return linkedIn(url)
-    if (/^(boards|job-boards)(\.eu)?\.greenhouse\.io$/.test(host)) {
-      return {
-        platform: 'Greenhouse',
-        externalId: path[1] === 'jobs' ? path[2] : url.searchParams.get('gh_jid'),
-        title: text('.app-title, .job__title h1, h1'),
-        company: text('.company-name, .job__company').replace(/^at\s+/i, ''),
-        description: text('#content, .job__description'),
-      }
-    }
+    if (/^(boards|job-boards)(\.eu)?\.greenhouse\.io$/.test(host)) return greenhouse(url, path, posting)
     if (/^jobs(\.eu)?\.lever\.co$/.test(host)) {
       if (path[2] === 'apply') url.pathname = '/' + path.slice(0, 2).join('/')
       return {
