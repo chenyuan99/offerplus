@@ -37,12 +37,13 @@ duvet report --ci --require-citations --require-tests
 
 Open `.duvet/reports/report.html` to inspect coverage. Run the behavioral tests separately. The report checks that annotations match the specification.
 
-### Required checks before every pull request merge
+### Required CI and SonarCloud checks for every pull request
 
-1. Review the pull request's **Checks** tab or equivalent GitHub API results for the latest head commit. Verify that all applicable CI checks pass and **SonarCloud Code Analysis** reports a passing quality gate.
-2. For any failure, open **Details**, inspect the logs or SonarCloud findings, fix the cause, and push the changes. Repeat the full check review after every push. Never bypass a check to get a passing result.
-3. Wait for pending checks. Investigate skipped or missing checks and confirm whether they apply. If a required result is unavailable or a failure remains unresolved, report the blocker and leave the pull request unmerged.
-4. Immediately before merging, confirm the head commit still matches the verified commit. If it changed, repeat the review.
+1. When opening a pull request and after every push, check the latest head SHA in GitHub's **Checks** tab or API. Wait for all applicable CI checks and **SonarCloud Code Analysis** to finish.
+2. Require a passing SonarCloud quality gate. Inspect **New issues** and the check annotations even when the gate passes. Fix issues introduced by the pull request and rerun the checks on the updated commit.
+3. For any failed check, open **Details**, inspect the logs, fix the cause, and push the changes. Never bypass a check to get a passing result.
+4. Investigate skipped or missing checks and confirm whether they apply. If a required result is unavailable or a failure remains unresolved, report the blocker and leave the pull request unmerged.
+5. Report the verified SHA, CI results, SonarCloud gate and new issue count. Immediately before merging, confirm that the head SHA still matches the verified commit. If it changed, repeat the review.
 
 ### Setup
 
