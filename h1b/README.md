@@ -1,4 +1,18 @@
-# H1B Data Upload to Supabase
+# H-1B employer summaries
+
+The live explorer and browser extension use `public.h1b_employers`. For the FY2025 Q3 year-to-date disclosure, run the following command from the repository root. Keep the source and generated file outside Git.
+
+```sh
+python h1b/summarize_employers.py /path/to/disclosure.csv /path/to/employers.csv
+```
+
+The script checks the decision window, filters to H-1B and rejects duplicate case numbers. It groups legal names by case and whitespace, preserving corporate suffixes. It reports up to three recurring job titles and a median starting wage only for groups with at least five positive annual wage observations. The CSV contains no filing identifiers or contact fields.
+
+Import the output into an empty employer summary table after applying migrations. Compare employer counts, total filings and each status total with the source before publishing. A refresh should replace the snapshot atomically. Do not append a cumulative disclosure to an earlier one.
+
+## Legacy individual filing tools
+
+The following tools concern the legacy table. Do not use them to populate the company explorer.
 
 This directory contains scripts to process H1B visa application data and upload it to your Supabase database for use with the H1B Data Viewer.
 

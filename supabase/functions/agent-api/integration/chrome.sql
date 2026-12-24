@@ -13,8 +13,9 @@ DECLARE
   job public.saved_jobs;
   app bigint;
 BEGIN
-  INSERT INTO public.h1b_applications (case_number,employer_name,received_date,visa_class)
-  VALUES ('chrome-test-1',legal_name,'2026-01-01','H-1B'),('chrome-test-2',legal_name,'2026-02-01','E-3');
+  INSERT INTO public.h1b_employers
+    (employer_name,alias,filings,certified,certified_withdrawn,denied,withdrawn,first_date,last_date,last_decision)
+  VALUES (legal_name,'EXPL',1,1,0,0,0,'2025-01-01','2025-01-01','2025-01-07');
 --= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-private-bookmarks
 --# The system SHALL save one private bookmark per owner and job identity without creating an application.
   job := public.save_posting(alice,url,employer,job_name,'Lever');
@@ -38,6 +39,7 @@ BEGIN
   IF public.posting_history(alice,'https://www.linkedin.com/jobs/view/123','X','Y')->>application_field IS DISTINCT FROM app::text
     THEN RAISE EXCEPTION 'legacy match'; END IF;
   IF public.employer_filings(legal_name)->>'filings' IS DISTINCT FROM '1'
+    OR public.employer_filings('expl')->>'filings' IS DISTINCT FROM '1'
     OR public.employer_filings(employer)->>'state' IS DISTINCT FROM 'review' THEN RAISE EXCEPTION 'filings'; END IF;
 END $$;
 SET LOCAL ROLE authenticated;
