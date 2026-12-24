@@ -64,7 +64,9 @@ export function Privacy() {
             <h3 className="text-xl font-medium text-gray-900 mb-3">Analytics and Cookies</h3>
             <p className="text-gray-600">
               We use analytics tools to improve our service. These tools may use cookies and similar technologies.
-              You can control cookies through your browser settings.
+              Saved Jobs measures visits, completed saves and clicks to open ResumeGPT. Event properties exclude
+              job details, account identifiers and resume text. We count saved roles by source, including swelist.
+              Searching with swelist sends no analytics to OfferPlus. You can control cookies through your browser settings.
             </p>
           </section>
 

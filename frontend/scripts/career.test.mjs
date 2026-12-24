@@ -107,7 +107,7 @@ async function workspace(t) {
         },
       ],
       referral_resumes: null,
-      jobgpt_jobposting: one ? posting : [posting],
+      saved_jobs: [{ id: version.id, created_at: '2026-12-23', source: 'swelist', company_name: 'Acme', job_title: 'Developer', job_url: 'https://example.test/job' }],
       tailor_listing: { applicationId: 42 },
     };
     if (req.method() === 'POST') writes.push([url.pathname, req.postDataJSON()]);
@@ -120,14 +120,6 @@ async function workspace(t) {
   const click = (name) => page.getByRole('button', { name, exact: true }).click();
   return { page, goto, click, writes };
 }
-const posting = {
-  id: '1',
-  company_name: 'Example',
-  title: 'Engineer',
-  url: 'https://example.test/role',
-  active: true,
-  description: 'Java',
-};
 
 test('local document extraction, pagination and downloads use the same frozen content', async (t) => {
   const { page, goto, click, writes } = await workspace(t);
@@ -169,14 +161,22 @@ test('local document extraction, pagination and downloads use the same frozen co
   }
 });
 
-test('listing review, history, interview and writing entry points retain owner context', async (t) => {
+test('saved jobs, history, interview and writing entry points retain owner context', async (t) => {
   const { page, goto, click, writes } = await workspace(t);
-  await goto('/job-postings');
-  await click('Tailor resume');
-
-  await page.getByText('Save and open ResumeGPT').click();
+  await goto('/job-postings?listing=old');
+  await page.waitForURL('**/saved-jobs');
+  await page.getByText('Acme · swelist').waitFor();
+  const resumeLink = page.getByRole('link', { name: 'Open in ResumeGPT' });
+  assert.equal(await resumeLink.getAttribute('href'), '/resumegpt?savedJobId=' + version.id);
+  await click('Add job');
+  await page.getByLabel('Company', { exact: true }).fill('Example');
+  await page.getByLabel('Job title').fill('Engineer');
+  await page.getByLabel('Job link').fill('https://example.test/role');
+  await click('Save job');
+  await page.getByText('Already in your applications.', { exact: false }).first().waitFor();
+  await page.getByRole('status').getByRole('link', { name: 'Open in ResumeGPT' }).click();
   await page.waitForURL('**/resumegpt?applicationId=42');
-  assert.equal(writes[0][1].reviewed, 'Java');
+  assert.equal(writes[0][1].reviewed, '');
   await click('Submission history and exports');
   await page.getByText(/Text only · No file on record/).waitFor();
   await click('Compare with draft');

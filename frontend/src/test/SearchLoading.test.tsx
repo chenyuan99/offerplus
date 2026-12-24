@@ -7,7 +7,6 @@ import { H1BViewerNative } from '../components/h1b/H1BViewerNative';
 import { Companies } from '../pages/Companies';
 import { CompanyDetail } from '../pages/CompanyDetail';
 import { Internship } from '../pages/Internship';
-import { JobPostings } from '../pages/JobPostings';
 import { H1BNativeFilterService as filings } from '../services/h1bNativeFilterService';
 
 const load = vi.hoisted(() => vi.fn());
@@ -59,7 +58,6 @@ function show(Page: ComponentType) {
 //# Job postings, companies, company details, internships and H-1B filings SHALL label pending requests immediately and delay the searching pose for at least 250 milliseconds.
 it.each([
   { Page: Companies, label: 'companies', result: /No companies found/ },
-  { Page: JobPostings, label: 'job postings', result: /No job postings available/ },
   { Page: CompanyDetail, label: 'company details', result: /Visit Website/ },
   { Page: Internship, label: 'internships', result: /No items found/ },
   { Page: H1BViewerNative, label: 'filings', result: /No applications found/ },
@@ -79,7 +77,7 @@ it.each([
   expect(screen.getByText(result)).toBeVisible();
   //= openspec/changes/animate-search-loading/specs/search-loading/spec.md#requirement-search-completion
   //# Company, job and filing searches SHALL show the empty message without replaying the searching animation immediately after a visible loader.
-  if (Page === Companies || Page === JobPostings || Page === H1BViewerNative) {
+  if (Page === Companies || Page === H1BViewerNative) {
     expect(pose()).not.toHaveClass('owl-motion');
   } else {
     expect(pose()).toBeNull();
@@ -88,9 +86,9 @@ it.each([
 
 it('does not reveal a late loader after a fast response', async () => {
   load.mockResolvedValue({ data: [{ id: 'fixture', company_name: 'Example', title: 'Analyst' }] });
-  show(JobPostings);
+  show(Companies);
   await advance(0);
-  expect(screen.getByText('Analyst')).toBeVisible();
+  expect(screen.getByText('Example')).toBeVisible();
   await advance(500);
   expect(pose()).toBeNull();
 });

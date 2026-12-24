@@ -106,6 +106,20 @@ export function Navbar({
                     </span>
                   </Link>
                   <Link
+                    to="/saved-jobs"
+                    aria-current={location.pathname === '/saved-jobs' ? 'page' : undefined}
+                    className={`px-2 py-2 rounded-md text-sm font-medium ${
+                      location.pathname === '/saved-jobs'
+                        ? 'bg-gray-100 text-gray-900'
+                        : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
+                    }`}
+                  >
+                    <span className="flex items-center">
+                      <Briefcase className="hidden xl:block h-4 w-4 mr-2" />
+                      Saved Jobs
+                    </span>
+                  </Link>
+                  <Link
                     to="/add-application"
                     className={`px-2 py-2 rounded-md text-sm font-medium ${
                       location.pathname === '/add-application'
@@ -144,19 +158,6 @@ export function Navbar({
                     }`}
                   >
                     ResumeGPT
-                  </Link>
-                  <Link
-                    to="/job-postings"
-                    className={`px-2 py-2 rounded-md text-sm font-medium ${
-                      location.pathname === '/job-postings'
-                        ? 'bg-gray-100 text-gray-900'
-                        : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
-                    }`}
-                  >
-                    <span className="flex items-center">
-                      <Briefcase className="hidden xl:block h-4 w-4 mr-2" />
-                      Job Postings
-                    </span>
                   </Link>
                   {/* User Menu */}
                   <div className="relative ml-3" ref={userMenuRef}>
@@ -294,6 +295,21 @@ export function Navbar({
                   </span>
                 </Link>
                 <Link
+                  to="/saved-jobs"
+                  aria-current={location.pathname === '/saved-jobs' ? 'page' : undefined}
+                  className={`block px-3 py-2 text-base font-medium ${
+                    location.pathname === '/saved-jobs'
+                      ? 'bg-gray-100 text-gray-900'
+                      : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100'
+                  }`}
+                  onClick={() => setIsMenuOpen(false)}
+                >
+                  <span className="flex items-center">
+                    <Briefcase className="h-5 w-5 mr-3" />
+                    Saved Jobs
+                  </span>
+                </Link>
+                <Link
                   to="/add-application"
                   className={`block px-3 py-2 text-base font-medium ${
                     location.pathname === '/add-application'
@@ -336,20 +352,6 @@ export function Navbar({
                   onClick={() => setIsMenuOpen(false)}
                 >
                   ResumeGPT
-                </Link>
-                <Link
-                  to="/job-postings"
-                  className={`block px-3 py-2 text-base font-medium ${
-                    location.pathname === '/job-postings'
-                      ? 'bg-gray-100 text-gray-900'
-                      : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100'
-                  }`}
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  <span className="flex items-center">
-                    <Briefcase className="h-5 w-5 mr-3" />
-                    Job Postings
-                  </span>
                 </Link>
                 <Link
                   to="/profile"

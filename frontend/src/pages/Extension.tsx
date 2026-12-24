@@ -1,3 +1,6 @@
+import { Bookmark, ExternalLink, Plus } from 'lucide-react'
+import { SaveJob, type Target } from '../career/Discovery'
+import { savedAction } from '../career/usage'
 import { Owlffer } from '../components/Owlffer'
 import { OwlfferLoader } from '../components/OwlfferLoader'
 import { useEffect, useState } from 'react'
@@ -107,6 +110,7 @@ type Saved = {
   company_name: string
   job_title: string
   job_url: string
+  source: string
   application_id: number | null
 }
 //= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-saved-jobs
@@ -114,6 +118,8 @@ type Saved = {
 //= openspec/changes/animate-workspace-loading/specs/workspace-loading/spec.md#requirement-record-loading
 //# Saved jobs and the application editor SHALL pair an immediate label with a delayed waiting owl during the initial fetch and remove both on success or failure.
 export function SavedJobs() {
+  const [adding, setAdding] = useState(false)
+  const [saved, setSaved] = useState<Target>()
   const [rows, setRows] = useState<Saved[]>()
   const [loadFailed, setLoadFailed] = useState(false)
   const [notice, setNotice] = useState('')
@@ -123,7 +129,7 @@ export function SavedJobs() {
       const request = ++latest
       const { data, error } = await supabase
         .from('saved_jobs')
-        .select('id,company_name,job_title,job_url,application_id')
+        .select('id,company_name,job_title,job_url,source,application_id')
         .order('created_at', { ascending: false })
       if (request !== latest) return
       setLoadFailed(Boolean(error || !data))
@@ -135,43 +141,69 @@ export function SavedJobs() {
       latest++
       window.removeEventListener('focus', refresh)
     }
-  }, [])
+  }, [saved])
   async function revoke() {
     if (!window.confirm('Disconnect every OfferPlus Chrome session?')) return
     const { error } = await supabase.rpc('revoke_chrome_grants')
     setNotice(error ? 'Could not disconnect. Please retry.' : 'Chrome access revoked.')
   }
   return (
-    <section className={card}>
-      <Link to="/dashboard">← Dashboard</Link>
-      <h1 className="text-2xl font-bold">Saved jobs</h1>
-      {loadFailed && <p role="alert">Could not load saved jobs. Try refreshing.</p>}
+    <section className="mx-auto max-w-4xl space-y-5 px-4 py-8 text-gray-900">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Saved Jobs</h1>
+          <p className="mt-1 text-sm text-gray-600">Keep roles here before you apply.</p>
+        </div>
+        {!adding && <button className={button + ' inline-flex items-center gap-2'} onClick={() => setAdding(true)}>
+          <Plus size={17} aria-hidden="true" />Add job
+        </button>}
+      </div>
+      {adding && <SaveJob cancel={() => setAdding(false)} onSaved={target => {
+        setAdding(false)
+        setSaved(target)
+      }} />}
+      {!adding && saved && <div role="status" className="rounded-lg bg-gray-100 p-3 text-sm">
+        {'applicationId' in saved ? 'Already in your applications.' : 'Job saved.'}{' '}
+        <ResumeLink target={saved} />
+      </div>}
+      {loadFailed && <p role="alert">Could not refresh saved jobs. Try refreshing the page.</p>}
       {!rows && !loadFailed && <OwlfferLoader mood="waiting" message="Loading saved jobs…" />}
-      {!loadFailed && rows?.length === 0 && (
-        <div className="flex flex-col items-center gap-3 py-4 text-center">
+      {!loadFailed && rows?.length === 0 && !adding && (
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-gray-300 p-8 text-center">
           <Owlffer mood="calm" size={72} />
-          <p>Save a listing with OfferPlus for Chrome to see it here.</p>
+          <p>Save a listing with Add job, OfferPlus for Chrome or swelist.</p>
         </div>
       )}
-      {rows?.map((row) => (
-        <article key={row.id} className="border-t border-gray-200 pt-4">
-          <a className="text-[#861F41] font-semibold" href={row.job_url} rel="noreferrer" target="_blank">
-            {row.job_title} ↗
-          </a>
-          <p>{row.company_name}</p>
-          <Link className="mr-4 inline-flex min-h-11 items-center font-medium text-[#861F41] hover:underline"
-            to={opportunityHref('resumegpt', { savedJobId: row.id })}>Open in ResumeGPT</Link>
-          {row.application_id && (
-            <Link className="underline" to={'/edit/' + row.application_id}>
-              View application
-            </Link>
-          )}
-        </article>
-      ))}
-      <button className={button} onClick={revoke}>
-        Disconnect all Chrome sessions
-      </button>
-      <output>{notice}</output>
+      <ul className="divide-y divide-gray-200 rounded-xl bg-white">
+        {rows?.map(row => <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 p-5">
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-2 text-sm text-gray-600">
+              <Bookmark size={15} aria-hidden="true" />{row.company_name}{row.source === 'swelist' && ' · swelist'}
+            </p>
+            <a className="mt-1 inline-block font-semibold break-words hover:underline" href={row.job_url} rel="noreferrer" target="_blank">
+              {row.job_title} <ExternalLink className="inline" size={14} aria-hidden="true" />
+            </a>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-sm">
+            <ResumeLink target={{ savedJobId: row.id }} />
+            {row.application_id && <Link className="underline" to={'/edit/' + row.application_id}>View application</Link>}
+          </div>
+        </li>)}
+      </ul>
+      <details className="text-sm text-gray-600">
+        <summary className="cursor-pointer font-medium">Save from Chrome or swelist</summary>
+        <p className="my-3">Use Save job in the Chrome extension, or set <code>OFFERPLUS_API_KEY</code> from{' '}
+          <Link className="underline" to="/profile">Profile → Agent API Keys</Link>. Run <code>swelist run --role newgrad</code>{' '}
+          and copy the save command beside a listing. Keep your key private.</p>
+        <button className="underline" onClick={revoke}>Disconnect all Chrome sessions</button>
+        <output>{notice}</output>
+      </details>
     </section>
   )
+}
+
+function ResumeLink({ target }: Readonly<{ target: Target }>) {
+  return <Link className="inline-flex min-h-11 items-center font-medium text-[#861F41] hover:underline"
+    onClick={() => savedAction('Saved Jobs resume')}
+    to={opportunityHref('resumegpt', target)}>Open in ResumeGPT</Link>
 }

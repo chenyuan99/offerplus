@@ -220,6 +220,22 @@ Deno.test({
       assert.equal(ev.action, 'hard_delete')
       assert.equal(ev.before.company_name, 'Stripe')
     })
+    await t.step('swelist saves are isolated, idempotent and do not apply', async () => {
+      const save = async () => handle(new Request('http://localhost/agent-api/saved-jobs', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer op_alice', 'User-Agent': 'swelist', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ owner_id: BOB, title: 'Dev', company: 'Example', link: 'https://example.test/swe' }),
+      }), rest)
+      const first = await save()
+      assert.equal(first.status, 200)
+      const { id } = await first.json()
+      assert.ok(id)
+      assert.deepEqual(await (await save()).json(), { id })
+      const path = '/saved_jobs?id=eq.' + id + '&select=source,user_id,application_id'
+      assert.deepEqual((await pg(aliceWeb, 'GET', path)).data, [{ source: 'swelist', user_id: ALICE, application_id: null }])
+      assert.deepEqual((await pg(bobWeb, 'GET', path)).data, [])
+    })
+
     await t.step('Chrome consent, two-user isolation, concurrent conversion and revocation', async () => {
       const redirect_uri = 'https://' + 'a'.repeat(32) + '.chromiumapp.org/offerplus'
       const verifier = 'b'.repeat(64)

@@ -11,7 +11,7 @@ import { Profile } from './pages/Profile';
 import { Companies } from './pages/Companies';
 import { CompanyDetail } from './pages/CompanyDetail';
 import { OpportunityRoute } from './pages/OpportunityRoute';
-import { JobPostings } from './pages/JobPostings';
+import { privatePage } from './career/usage';
 import { AddApplication } from './pages/AddApplication';
 import EditApplication from './pages/EditApplication';
 import { Privacy } from './pages/Privacy';
@@ -189,14 +189,8 @@ function AppContent() {
                 </ProtectedRoute>
               }
             />
-            <Route
-              path="/job-postings"
-              element={
-                <ProtectedRoute>
-                  <JobPostings />
-                </ProtectedRoute>
-              }
-            />
+            <Route path="/job-postings" element={<Navigate to="/saved-jobs" replace />} />
+            <Route path="/JobPostings" element={<Navigate to="/saved-jobs" replace />} />
             <Route
               path="/add-application"
               element={
@@ -237,7 +231,7 @@ function App() {
       <HelmetProvider>
         {/* Auth state is now managed by Supabase directly */}
           <AppContent />
-          <Analytics />
+          <Analytics beforeSend={privatePage} />
           <SpeedInsights />
         {/* End of auth wrapper */}
       </HelmetProvider>

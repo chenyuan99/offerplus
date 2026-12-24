@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CooldownTracker } from '../components/CooldownTracker';
 import { H1BTable } from '../components/h1b/H1BTable';
 import { Companies } from '../pages/Companies';
-import { JobPostings } from '../pages/JobPostings';
 import { SavedJobs } from '../pages/Extension';
 import RegisterPage from '../pages/RegisterPage';
 import Login from '../pages/auth/Login';
@@ -33,7 +32,6 @@ const pose = (mood: string) => document.querySelector(`[data-owlffer="${mood}"]`
 describe('search feedback', () => {
   const pages = [
     { Page: Companies, placeholder: 'Search companies...', failure: /Failed to load companies/ },
-    { Page: JobPostings, placeholder: 'Search by company or job title...', failure: /Failed to load job postings/ },
   ];
   it.each(pages)('keeps the same illustration while refining $placeholder', async ({ Page, placeholder }) => {
     load.mockResolvedValue({ data: [{ id: 'fixture', company_name: 'Example', title: 'Analyst' }] });
@@ -56,7 +54,7 @@ describe('search feedback', () => {
     render(<MemoryRouter><Page /></MemoryRouter>);
     expect(await screen.findByText(failure)).toBeVisible();
     expect(pose('searching')).toBeNull();
-    expect(screen.queryByText(/^No (companies|job postings)/)).toBeNull();
+    expect(screen.queryByText(/^No companies/)).toBeNull();
   });
 
   it('keeps the empty message hidden until the filing request finishes', () => {

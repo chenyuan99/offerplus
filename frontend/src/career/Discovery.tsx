@@ -1,105 +1,82 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
-import { opportunityHref } from '../services/resumeOpportunity';
-import { button, card, input, primary } from './ui';
+import { button, input, primary } from './ui';
+import { savedAction } from './usage';
 
-interface Listing {
-  id: string;
-  url?: string;
-  company_name: string;
-  title: string;
+export type Target = { applicationId: number } | { savedJobId: string };
+
+function listingUrl(value: string) {
+  const url = new URL(value.trim());
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.href.length > 2000) {
+    throw new Error('Invalid listing link');
+  }
+  return url.href;
 }
-export function TailorListing({ listing }: Readonly<{ listing: Listing }>) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="mt-3">
-      <button className={button} aria-expanded={open} onClick={() => setOpen(!open)}>
-        Tailor resume
-      </button>
-      {open && <Review key={JSON.stringify(listing)} listing={listing} cancel={() => setOpen(false)} />}
-    </div>
-  );
-}
+
 //= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-discovery
 //# Listings and the extension SHALL open an owned opportunity by ID with explicit review before description transfer.
-function Review({ listing, cancel }: Readonly<{ listing: Listing; cancel: () => void }>) {
-  const navigate = useNavigate();
-  const [owner, setOwner] = useState('');
-  const [text, setText] = useState('');
+//= openspec/changes/promote-saved-jobs/specs/saved-jobs/spec.md#requirement-saved-jobs
+//# Signed-in candidates SHALL reach Saved Jobs from both menus and old listings links, save an HTTPS role manually and open it by ID without applying.
+export function SaveJob({ onSaved, cancel }: Readonly<{ onSaved: (target: Target) => void; cancel: () => void }>) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    let active = true;
-    async function load() {
-      const { data } = await supabase.auth.getUser();
-      if (!data.user) throw new Error('Sign in to save this listing.');
-      const row = await supabase.from('jobgpt_jobposting').select('*').eq('id', listing.id).single();
-      if (
-        row.data?.title !== listing.title ||
-        row.data.company_name !== listing.company_name ||
-        row.data.url !== listing.url
-      )
-        throw new Error('Listing changed. Reload to review it.');
-      if (active) {
-        setText(String(row.data.description || row.data.job_description || '').slice(0, 20000));
-        setOwner(data.user.id);
-      }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const fields = new FormData(event.currentTarget);
+    const company = String(fields.get('company') ?? '').trim();
+    const title = String(fields.get('title') ?? '').trim();
+    if (!company || !title) {
+      setError('Enter a company and job title.');
+      return;
     }
-    void load().catch((cause) => {
-      if (active) setError(cause.message);
-    });
-    return () => {
-      active = false;
-      mounted.current = false;
-    };
-  }, [listing]);
-  async function save() {
-    setBusy(true);
+    let link;
     try {
-      const link = listing.url?.startsWith('https://')
-        ? listing.url
-        : 'https://www.offerplus.io/job-postings?listing=' + encodeURIComponent(listing.id);
-      const result = await supabase.rpc('tailor_listing', {
-        expected_owner: owner,
-        link,
-        company: listing.company_name,
-        title: listing.title,
-        reviewed: text,
-      });
-      if (result.error || !(result.data?.applicationId || result.data?.savedJobId)) throw new Error('Could not save this posting.');
-      if (mounted.current) navigate(opportunityHref('resumegpt', result.data));
+      link = listingUrl(String(fields.get('link')));
     } catch {
-      setError('Check your session and reopen this listing.');
+      setError('Use an HTTPS job link without credentials or a fragment.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new Error('Sign in again');
+      // Leave the description unchanged on duplicate saves. Review it in ResumeGPT.
+      const { data, error: failed } = await supabase.rpc('tailor_listing', {
+        expected_owner: auth.user.id, link, company, title, reviewed: '',
+      });
+      if (failed || !(data?.savedJobId || data?.applicationId)) throw new Error('Save failed');
+      if (data.savedJobId) savedAction('Saved Jobs save');
+      onSaved(data);
+    } catch {
+      setError('Could not save this job. Check your session and try again.');
+    } finally {
       setBusy(false);
     }
   }
   return (
-    <div className={card}>
-      <p>
-        Reuse the matching opportunity or save this job without applying. Reviewed text replaces the saved description.
-        Leave blank to keep it or paste later.
-      </p>
-      <label>
-        <span>Review job description</span>
-        <textarea
-          className={input}
-          rows={5}
-          value={text}
-          disabled={!owner || busy}
-          maxLength={20000}
-          onChange={(e) => setText(e.target.value)}
-        />
-      </label>
-      {error && <p role="alert">{error}</p>}
-      <button className={primary} disabled={!owner || busy} onClick={() => void save()}>
-        Save and open ResumeGPT
-      </button>
-      <button className={button} disabled={busy} onClick={cancel}>
-        Cancel
-      </button>
-    </div>
+    <form onSubmit={submit} className="rounded-xl border border-gray-200 bg-gray-50 p-5">
+      <fieldset disabled={busy} className="grid gap-4 text-sm font-medium sm:grid-cols-2">
+        <label className="sm:col-span-2">
+          <span>Job link</span>
+          <input name="link" type="url" placeholder="https://…" className={input} maxLength={2000} required />
+        </label>
+        <label>
+          <span>Company</span>
+          <input name="company" className={input} maxLength={300} required />
+        </label>
+        <label>
+          <span>Job title</span>
+          <input name="title" className={input} maxLength={300} required />
+        </label>
+        <p className="sm:col-span-2 font-normal text-gray-600">Saving reuses matching links. You can add a description in ResumeGPT.</p>
+        {error && <p className="sm:col-span-2 text-red-700" role="alert">{error}</p>}
+        <div className="flex gap-3 sm:col-span-2">
+          <button type="submit" className={primary}>{busy ? 'Saving…' : 'Save job'}</button>
+          <button type="button" className={button} onClick={cancel}>Cancel</button>
+        </div>
+      </fieldset>
+    </form>
   );
 }
