@@ -27,7 +27,7 @@ jobs:
         run: |
           swiftc OffersPlus/Models/Application.swift OffersPlus/Utils/CompanyNameExtractor.swift \
             OffersPlus/ViewModels/DashboardViewModel.swift OffersPlus/Views/Auth/LoginView.swift \
-            Shared/OwlfferView.swift Tests/TrackerTests.swift -o "$RUNNER_TEMP/tracker"
+            Credentials/SharedSession.swift Shared/OwlfferView.swift Tests/TrackerTests.swift -o "$RUNNER_TEMP/tracker"
           "$RUNNER_TEMP/tracker"
       - name: Test saved listings, reminders and submitted resumes
         run: |

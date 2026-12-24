@@ -15,6 +15,7 @@ import { privatePage, usePageUsage } from './career/usage';
 import { AddApplication } from './pages/AddApplication';
 import EditApplication from './pages/EditApplication';
 import { Privacy } from './pages/Privacy';
+import { Support } from './pages/Support';
 import { Terms } from './pages/Terms';
 import { OwlfferGallery } from './pages/owlffer';
 import { McpDocs } from './pages/McpDocs';
@@ -126,6 +127,7 @@ function AppContent() {
             } />
             <Route path="/owlffer" element={<OwlfferGallery />} />
             <Route path="/privacy" element={<Privacy />} />
+            <Route path="/support" element={<Support />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/docs/mcp" element={<McpDocs />} />
             <Route path="/h1b" element={<H1B />} />

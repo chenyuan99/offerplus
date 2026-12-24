@@ -728,3 +728,24 @@ pattern = "mobile/OffersPlus/Models/Opportunities.swift"
 [[source]]
 pattern = "mobile/Tests/OpportunityTests.swift"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/prepare-ios-store/specs/store-accounts/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "mobile/Credentials/SharedSession.swift"
+
+[[source]]
+pattern = "supabase/functions/delete-account/handler.ts"
+
+[[source]]
+pattern = "supabase/functions/delete-account/handler.test.ts"
+type = "test"
+
+[[source]]
+pattern = "frontend/src/pages/Support.tsx"
+
+[[source]]
+pattern = "frontend/src/test/StoreInformation.test.tsx"
+type = "test"

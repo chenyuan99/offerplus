@@ -125,6 +125,11 @@ export function Footer() {
                 </Link>
               </li>
               <li>
+                <Link to="/support" className="text-base text-gray-500 hover:text-gray-900">
+                  Support
+                </Link>
+              </li>
+              <li>
                 <Link to="/privacy" className="text-base text-gray-500 hover:text-gray-900">
                   Privacy
                 </Link>

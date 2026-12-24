@@ -37,7 +37,7 @@ function render(page: StudyPage) {
 }
 
 pages.forEach(render);
-const publicRoutes = ['/', '/h1b', '/hardware', '/Rice', '/docs/mcp', '/privacy', '/terms', '/owlffer'];
+const publicRoutes = ['/', '/h1b', '/hardware', '/Rice', '/docs/mcp', '/privacy', '/support', '/terms', '/owlffer'];
 const locations = [...publicRoutes, ...pages.map(page => page.path)].map(path => '  <url><loc>' + site + path + '</loc></url>');
 writeFileSync('dist/sitemap.xml', [
   '<?xml version="1.0" encoding="UTF-8"?>',

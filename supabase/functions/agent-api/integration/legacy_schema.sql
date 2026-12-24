@@ -21,7 +21,7 @@ ALTER TABLE auth.users ADD COLUMN created_at timestamptz, ADD COLUMN updated_at 
 -- Minimal Storage shim for the document migration.
 CREATE SCHEMA storage;
 CREATE TABLE storage.buckets (id text PRIMARY KEY, name text, public boolean);
-CREATE TABLE storage.objects (bucket_id text, name text);
+CREATE TABLE storage.objects (bucket_id text, name text, owner_id text);
 ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
 CREATE FUNCTION storage.foldername(text) RETURNS text[] LANGUAGE sql AS $$ SELECT string_to_array($1,'/') $$;
 CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql AS $$ SELECT current_user::text $$;

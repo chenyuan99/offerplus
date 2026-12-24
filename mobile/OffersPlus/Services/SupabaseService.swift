@@ -20,34 +20,65 @@ class AuthState: ObservableObject {
     @Published var isLoading = true
     @Published var openingLink = false
     @Published var linkError: String?
+    @Published var deletionNotice: String?
+    @Published private(set) var providers = [String]()
+    var email: String? { supabase.auth.currentUser?.email }
     private let pendingLinkKey = "awaitingEmailSignIn"
 
     func initialize() async {
         for await state in supabase.auth.authStateChanges {
+            providers = state.session?.user.identities?.map { $0.provider }.sorted() ?? []
             owner = state.session?.user.id
             if isAuthenticated { UserDefaults.standard.removeObject(forKey: pendingLinkKey) }
             isLoading = false
-            syncCredentialsToWidget(session: state.session)
+            syncExtensionSession(session: state.session)
             if state.session == nil { await CooldownStore.removeReminders() }
         }
     }
 
-    private func syncCredentialsToWidget(session: Session?) {
-        let defaults = UserDefaults(suiteName: "group.io.offerplus")
-        if let session {
-            defaults?.set(session.user.id.uuidString, forKey: "sessionOwner")
-            defaults?.set(Config.supabaseURL.absoluteString, forKey: "supabaseURL")
-            defaults?.set(Config.supabaseAnonKey,             forKey: "anonKey")
-            defaults?.set(session.accessToken,                forKey: "accessToken")
-            defaults?.set(true,                               forKey: "isSignedIn")
-        } else {
-            defaults?.removeObject(forKey: "sessionOwner")
-            defaults?.removeObject(forKey: "activeApplications")
-            defaults?.removeObject(forKey: "accessToken")
-            defaults?.set(false, forKey: "isSignedIn")
-        }
+    private func syncExtensionSession(session: Session?) {
+        SharedSession.replace(with: session.map {
+            SharedSession(owner: $0.user.id, accessToken: $0.accessToken)
+        })
         WidgetCenter.shared.reloadAllTimelines()
     }
+
+    func signInWithApple(_ result: Result<ASAuthorization, Error>, nonce: String) async throws {
+        guard let credential = try result.get().credential as? ASAuthorizationAppleIDCredential,
+              let identity = credential.identityToken,
+              let token = String(data: identity, encoding: .utf8) else {
+            throw URLError(.userAuthenticationRequired)
+        }
+        try await supabase.auth.signInWithIdToken(
+            credentials: .init(provider: .apple, idToken: token, nonce: nonce)
+        )
+    }
+
+    func deleteAccount(_ confirmation: DeletionRequest) async throws {
+        let session = try await supabase.auth.session
+        guard session.user.id == confirmation.owner else { throw RemovalError.reauthenticate }
+        let apple = providers.contains("apple")
+        var request = URLRequest(url: Config.supabaseURL.appendingPathComponent("functions/v1/delete-account"))
+        request.httpMethod = "POST"
+        request.setValue("Bearer " + session.accessToken, forHTTPHeaderField: "Authorization")
+        request.setValue(Config.supabaseAnonKey, forHTTPHeaderField: "apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(confirmation)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode
+        if status == 401 || status == 403 { throw RemovalError.reauthenticate }
+        guard status == 200, try JSONDecoder().decode(Receipt.self, from: data).deleted == confirmation.owner
+        else { throw RemovalError.incomplete }
+        guard owner == confirmation.owner else { return }
+        syncExtensionSession(session: nil)
+        await CooldownStore.removeReminders()
+        if supabase.auth.currentUser?.id == confirmation.owner {
+            try? await supabase.auth.signOut(scope: .local)
+        }
+        deletionNotice = apple ? "Your OfferPlus account was deleted. To remove the Apple connection, open Settings → Apple Account → Sign in with Apple → OfferPlus and choose Delete." : "Your OfferPlus account was deleted."
+    }
+
+    private struct Receipt: Decodable { let deleted: UUID }
 
     func signIn(_ method: LoginMethod, email: String, password: String) async throws {
         switch method {
@@ -108,7 +139,7 @@ class AuthState: ObservableObject {
     }
 
     func signOut() async throws {
-        try await supabase.auth.signOut()
+        try await supabase.auth.signOut(scope: .local)
     }
 }
 

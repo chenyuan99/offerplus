@@ -14,6 +14,9 @@ struct TrackerNotice: Identifiable, Equatable {
 
 @MainActor
 class DashboardViewModel: ObservableObject {
+    #if os(iOS)
+    private let widgetOwner = SharedSession.current?.owner
+    #endif
     @Published var applications: [Application] = []
     @Published var isLoading = false
     @Published var error: String?
@@ -107,9 +110,10 @@ class DashboardViewModel: ObservableObject {
         }
         let active = applications
             .filter { [.oa, .vo, .interview].contains($0.status) }
+            .prefix(20)
             .map { Slim(id: $0.id, company_name: $0.company_name, job_title: $0.job_title, status: $0.status.rawValue) }
-        if let data = try? JSONEncoder().encode(active) {
-            UserDefaults(suiteName: "group.io.offerplus")?.set(data, forKey: "activeApplications")
+        if let widgetOwner, let data = try? JSONEncoder().encode(active) {
+            SharedSession.cache(data, owner: widgetOwner)
             WidgetCenter.shared.reloadAllTimelines()
         }
         #endif

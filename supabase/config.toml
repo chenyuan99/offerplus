@@ -222,7 +222,7 @@ max_frequency = "5s"
 # `twitter`, `slack`, `spotify`, `workos`, `zoom`.
 [auth.external.apple]
 enabled = false
-client_id = ""
+client_id = "io.offerplus"
 # DO NOT commit your OAuth provider secret to git. Use environment variable substitution instead:
 secret = "env(SUPABASE_AUTH_EXTERNAL_APPLE_SECRET)"
 # Overrides the default auth redirectUrl.
@@ -305,3 +305,7 @@ s3_secret_key = "env(S3_SECRET_KEY)"
 enabled = true
 # Validates opaque API keys, extension grants and consent JWTs in the handler.
 verify_jwt = false
+
+[functions.delete-account]
+enabled = true
+verify_jwt = true
