@@ -20,6 +20,7 @@ const application = {
   date_applied: '2026-12-20',
   status: 'interview',
   resume_confirmations: { resume_version_id: version.id },
+  application_resume_versions: { resume_versions: { id: version.id, name: version.name } },
 };
 const event = {
   id: 'example',
@@ -181,6 +182,9 @@ test('listing review, history, interview and writing entry points retain owner c
   await click('Compare with draft');
   await page.getByText('No line changes.').waitFor();
   await goto('/dashboard');
+  await click('Submission activity');
+  await click('Compare with draft');
+  await page.getByText('No line changes.').waitFor();
   await page.getByRole('link', { name: 'Prepare from submitted resume' }).click();
   await page.getByText('Original role requirements').click();
   await page.getByText('Original Java role', { exact: true }).first().waitFor();

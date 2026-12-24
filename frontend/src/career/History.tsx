@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import type { ResumeVersion } from '../services/resumeVersions';
-import type { Opportunity } from '../services/resumeOpportunity';
+import { readVersion, type Opportunity } from '../services/resumeOpportunity';
 import { Differences } from '../components/VersionReview';
 import { supabase } from '../lib/supabase';
 import { amend, history, original, record, summarize, type HistoryRow } from './events';
@@ -245,9 +245,14 @@ function EventCard({ row, owner, run, draft }: Readonly<{ row: HistoryRow; owner
 export function Timeline({
   owner,
   application,
-  draft = '',
+  draft,
+  linkedId,
   recording,
-}: Readonly<{ owner: string; application: number; draft?: string; recording?: Props }>) {
+}: Readonly<{ owner: string; application: number; draft?: string; linkedId?: string; recording?: Props }>) {
+  const linked = useRead(useCallback(async () => {
+    if (!linkedId) return '';
+    return (await readVersion(owner, linkedId)).resume_text;
+  }, [owner, linkedId]));
   const read = useCallback(() => history(owner, application), [owner, application]);
   const { value, setValue, error } = useRead(read);
   const [busy, setBusy] = useState(false);
@@ -272,9 +277,10 @@ export function Timeline({
         <Recorder key={recording.version.id} {...recording} version={recording.version} run={run} />
       )}
       <output>{message}</output>
+      {linked.error && <p>Linked draft unavailable for comparison.</p>}
       {!value.length && <p>No recorded submissions.</p>}
       {value.map((row) => (
-        <EventCard key={row.id} row={row} draft={draft} owner={owner} run={run} />
+        <EventCard key={row.id} row={row} draft={draft ?? linked.value ?? ''} owner={owner} run={run} />
       ))}
     </fieldset>
   );
