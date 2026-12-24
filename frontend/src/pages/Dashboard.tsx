@@ -9,7 +9,7 @@ import { ApplicationNotice } from '../components/ApplicationNotice';
 import { CooldownTracker } from '../components/CooldownTracker';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { companies } from '../interview/companies';
-import { extractCompanyNameFromUrl } from '../utils/companyLogo';
+import { applicationEmployer } from '../utils/companyLogo';
 
 import { displayDate, stages, website } from '../utils/applicationTracker';
 import { readVersion, opportunityHref } from '../services/resumeOpportunity';
@@ -377,15 +377,17 @@ interface RowProps {
 //# The dashboard SHALL use the employer website or name for the logo and show employer initials if the image is unavailable.
 //= openspec/changes/add-referral-manager/specs/referral-manager/spec.md#requirement-entry-points
 //# Company and application actions SHALL open the referral manager with employer context.
+//= openspec/changes/connect-resume-opportunities/specs/resume-opportunities/spec.md#requirement-dashboard-jobgpt
+//# Each dashboard application SHALL open JobGPT by application ID without requiring a saved resume or job description.
 function ApplicationRow({ app, tone, edit, resumeUnavailable }: Readonly<RowProps>) {
   const company = website(app.company_link);
   const job = website(app.job_link);
-  const employer = app.company_name?.trim() || extractCompanyNameFromUrl(app.company_link ?? '').trim();
+  const employer = applicationEmployer(app);
   const name = employer || 'Company';
   const preparing = ['interview', 'oa', 'vo'].includes(app.status);
   const guide = preparing && companies.find(item => item.name.toLowerCase() === employer.toLowerCase());
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 p-4 md:grid-cols-[minmax(0,1fr)_8rem_10rem_auto] md:px-6">
+    <li className="grid grid-cols-1 items-center gap-x-3 gap-y-2 p-4 md:grid-cols-[minmax(0,1fr)_8rem_10rem] md:px-6 lg:grid-cols-[minmax(0,1fr)_8rem_10rem_auto]">
       <div className="flex min-w-0 items-start gap-3">
         <CompanyLogo companyName={employer} companyLink={app.company_link} className="shrink-0" />
         <div className="min-w-0 wrap-anywhere">
@@ -406,12 +408,15 @@ function ApplicationRow({ app, tone, edit, resumeUnavailable }: Readonly<RowProp
         <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{stages[app.status] ?? 'Unknown'}</span>
         <p className="text-sm text-gray-600"><span className="sr-only">Applied </span>{displayDate(app.date_applied)}</p>
       </div>
-      <div className="col-start-2 row-start-1 row-span-2 flex flex-col items-end font-medium text-[#861F41] md:col-auto md:row-auto md:flex-row md:items-center">
+      <div className="col-span-full -mx-2 flex flex-wrap items-center text-sm font-medium text-[#861F41] lg:col-auto lg:mx-0 lg:text-base">
         <button type="button" onClick={edit} aria-label={`Edit ${app.job_title} at ${name}`}
           className="min-h-11 px-2 hover:underline">Edit</button>
         <Link to={resumeUnavailable ? '/resumegpt' : opportunityHref('resumegpt', { applicationId: app.id })}
           aria-label={`ResumeGPT for ${app.job_title} at ${name}`}
           className="inline-flex min-h-11 items-center px-2 hover:underline">ResumeGPT</Link>
+        <Link to={opportunityHref('jobgpt', { applicationId: app.id })}
+          aria-label={`JobGPT for ${app.job_title} at ${name}`}
+          className="inline-flex min-h-11 items-center px-2 hover:underline">JobGPT</Link>
         <Link to="/referrals" state={{ employer, applicationId: app.id }}
           aria-label={`Referral for ${app.job_title} at ${name}`}
           className="inline-flex min-h-11 items-center px-2 hover:underline">

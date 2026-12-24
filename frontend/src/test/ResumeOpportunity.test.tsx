@@ -121,6 +121,52 @@ it('carries IDs only and sends job details and the reviewed version only with fr
   }) });
 });
 
+//= openspec/changes/connect-resume-opportunities/specs/resume-opportunities/spec.md#requirement-dashboard-jobgpt
+//# Each dashboard application SHALL open JobGPT by application ID without requiring a saved resume or job description.
+it('opens the chosen dashboard application without a resume and waits for consent', async () => {
+  const role = { ...app, id: 73, job_title: 'Analyst', company_name: null, company_link: 'jobs.lever.co/sample-labs?private=1' };
+  const selected = result(role);
+  api.from.mockReturnValueOnce(result([app, role])).mockReturnValueOnce(result([]))
+    .mockReturnValueOnce(selected).mockReturnValue(result(null));
+  open('/dashboard');
+  const link = await screen.findByRole('link', { name: 'JobGPT for Analyst at Sample Labs' });
+  expect(link).toHaveAttribute('href', '/jobgpt?applicationId=73');
+  expect(screen.getByRole('link', { name: 'JobGPT for Backend at Example' })).toHaveAttribute('href', '/jobgpt?applicationId=42');
+  fireEvent.click(link);
+  expect(await screen.findByRole('heading', { name: 'Analyst · Sample Labs' })).toBeVisible();
+  expect(selected.eq).toHaveBeenCalledWith('id', 73);
+  expect(selected.eq).toHaveBeenCalledWith('user_id', 'owner');
+  expect(screen.getByLabelText('Company Name')).toHaveValue('Sample Labs');
+  expect(api.from).not.toHaveBeenCalledWith('profiles');
+  expect(api.from).not.toHaveBeenCalledWith('resume_versions');
+  fireEvent.change(screen.getByLabelText(/Your Background/), { target: { value: 'Data analysis' } });
+  expect(screen.getByText('Generate')).toBeDisabled();
+  expect(api.invoke).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByLabelText(/I agree to send/));
+  fireEvent.click(screen.getByText('Generate'));
+  await screen.findByText('Generated');
+  expect(api.invoke).toHaveBeenCalledWith('jobgpt-prompt', { body: expect.objectContaining({
+    consent: true, input: 'Data analysis', resumeText: undefined, employer: 'Sample Labs', jobTitle: 'Analyst', jobDescription: '',
+  }) });
+});
+
+it('opens the linked draft in JobGPT without substituting the confirmed submission', async () => {
+  const role = { ...app, status: 'interview', company_name: null, company_link: 'Atlas', resume_confirmations: { resume_version_id: other.id } };
+  const draft = result(version);
+  api.from.mockReturnValueOnce(result([role]))
+    .mockReturnValueOnce(result([{ application_id: app.id, resume_versions: other }]))
+    .mockReturnValueOnce(result(role))
+    .mockReturnValueOnce(result({ description: 'Build services', draft_version_id: version.id }))
+    .mockReturnValueOnce(draft);
+  open('/dashboard');
+  fireEvent.click(await screen.findByRole('link', { name: 'JobGPT for Backend at Atlas' }));
+  expect(await screen.findByLabelText(/Include resume version “Server”/)).toBeChecked();
+  expect(screen.getByLabelText('Company Name')).toHaveValue('Atlas');
+  expect(draft.eq).toHaveBeenCalledWith('id', version.id);
+  expect(screen.getByText('Build services')).toBeInTheDocument();
+  expect(api.invoke).not.toHaveBeenCalled();
+});
+
 //= openspec/changes/connect-resume-opportunities/specs/resume-opportunities/spec.md#requirement-confirmed-submission
 //# The dashboard SHALL show the confirmed resume text for an application independently of draft links.
 it('shows the confirmed text on demand, then asks before replacing it with a new selection', async () => {
