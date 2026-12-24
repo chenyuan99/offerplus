@@ -23,6 +23,12 @@ The system SHALL provide an authenticated ResumeGPT workspace that accepts resum
 - **WHEN** a signed-in user enters or selects a resume and pastes a job description
 - **THEN** the workspace displays lexical results without an external AI call
 
+#### Scenario: Review a match and revise the draft
+- **WHEN** the user compares the two editors on a phone or desktop
+- **THEN** show both character counts and place local results immediately after the editors
+- **AND** let the user return to the resume or saved versions without losing the job description
+- **AND** remove outdated results when either input changes
+
 #### Scenario: Tailoring guidance
 - **WHEN** the user explicitly requests AI guidance after disclosure
 - **THEN** only suggestions grounded in exact resume and job description evidence are displayed; the resume is not automatically rewritten

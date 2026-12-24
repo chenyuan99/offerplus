@@ -93,6 +93,31 @@ describe('ResumeGPT workspace', () => {
     expect(mocks.invoke).not.toHaveBeenCalled();
   });
 
+  it('moves from the editors to results and versions without losing either draft', async () => {
+    render(<ResumeGPT />);
+    await screen.findByRole('option', { name: 'Backend' });
+    runAnalysis('Built SQL services', 'SQL and Java');
+    const resume = screen.getByLabelText('Resume text');
+    const job = screen.getByLabelText('Job description');
+    expect(resume).toHaveAccessibleDescription('18 / 20,000 characters');
+    expect(job).toHaveAccessibleDescription('12 / 20,000 characters');
+    const results = screen.getByRole('region', { name: 'Resume match results' });
+    expect(results).toHaveFocus();
+    expect(screen.getByRole('region', { name: 'Resume and job description' }).nextElementSibling).toBe(results);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit resume' }));
+    expect(resume).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Saved versions' }));
+    expect(screen.getByRole('region', { name: 'Resume versions' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to editor' }));
+    expect(resume).toHaveFocus();
+    expect(resume).toHaveValue('Built SQL services');
+    typeText('Resume text', 'Java');
+    expect(job).toHaveValue('SQL and Java');
+    expect(results).not.toBeInTheDocument();
+    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.upsert).not.toHaveBeenCalled();
+  });
+
   it('validates input and supports local manual paste if profile lookup fails', async () => {
     mocks.profile.mockResolvedValue({ data: null, error: { message: 'offline' } });
     render(<ResumeGPT />);

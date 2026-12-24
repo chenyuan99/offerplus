@@ -12,10 +12,12 @@ import {
 } from '../services/resumeVersions';
 
 interface ResumeVersionsProps {
+  ref?: React.Ref<HTMLElement>;
   userId: string;
   resumeText: string;
   selectedVersionId: string | null;
   onSelect: (text: string, id: string | null) => void;
+  onEdit?: () => void;
   match?: MatchSummary | null;
   jobDescription?: string;
   targetApplicationId?: number | null;
@@ -32,7 +34,7 @@ export function ResumeVersions(props: Readonly<ResumeVersionsProps>) {
 }
 
 function ResumeVersionsPanel({
-  userId, resumeText, selectedVersionId, onSelect, match, jobDescription = '', targetApplicationId,
+  ref, userId, resumeText, selectedVersionId, onSelect, onEdit, match, jobDescription = '', targetApplicationId,
 }: Readonly<ResumeVersionsProps>) {
   const [data, setData] = useState(EMPTY_DATA);
   const [name, setName] = useState('');
@@ -122,9 +124,15 @@ function ResumeVersionsPanel({
     ? 'Saves this version with the current comparison scores.'
     : 'Saves this version without comparison scores.';
   return (
-    <section aria-label="Resume versions" className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
+    <section ref={ref} tabIndex={-1} aria-label="Resume versions"
+      className="scroll-mt-20 space-y-4 rounded-xl border border-gray-200 bg-white p-5 focus-visible:outline-[#861F41]">
       <div>
-        <h2 className="text-lg font-semibold text-gray-900">Resume versions</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-gray-900">Resume versions</h2>
+          {onEdit && <button type="button" className="py-1 text-sm font-medium text-[#861F41] hover:underline" onClick={onEdit}>
+            Back to editor
+          </button>}
+        </div>
         <p className="mt-1 text-sm text-gray-600">Save a named snapshot of your resume text, then use it for future job comparisons.</p>
       </div>
       {loading && <output className="block text-sm text-gray-600">Loading resume versions…</output>}
@@ -138,61 +146,63 @@ function ResumeVersionsPanel({
       )}
       {notice && <output className="block text-sm text-green-700">{notice}</output>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      <div className="space-y-2">
-        <label htmlFor="saved-resume-version" className="block text-sm font-medium text-gray-700">Load a saved resume</label>
-        <select id="saved-resume-version" className={fieldClass} disabled={locked || data.versions.length === 0}
-          value={selectedVersionId ?? ''} onChange={event => {
-            const version = data.versions.find(item => item.id === event.target.value);
-            if (version) onSelect(version.resume_text, version.id);
-            else onSelect(resumeText, null);
-          }}>
-          <option value="">Current editable resume text</option>
-          {data.versions.map(version => <option key={version.id} value={version.id}>{version.name}</option>)}
-        </select>
-        {current && (
-          <button type="button" className={buttonClass} disabled={locked}
-            onClick={() => { void remove(current.id); }}>Delete selected version</button>
-        )}
-      </div>
-      <div className="space-y-2">
-        <label htmlFor="resume-version-name" className="block text-sm font-medium text-gray-700">New version name</label>
-        <div className="flex flex-wrap gap-2 sm:flex-nowrap">
-          <input id="resume-version-name" className={fieldClass} disabled={locked}
-            placeholder="e.g. Backend engineer"
-            value={name} maxLength={MAX_RESUME_VERSION_NAME_LENGTH} onChange={event => setName(event.target.value)} />
-          <button type="button" className={buttonClass}
-            disabled={locked || !name.trim() || !resumeText.trim() || resumeText.length > MAX_RESUME_VERSION_LENGTH}
-            onClick={() => { void save(); }}>Save current text</button>
+      <div className={targetApplicationId === null ? 'grid gap-5 md:grid-cols-2' : 'grid gap-5 lg:grid-cols-3'}>
+        <div className="min-w-0 space-y-2">
+          <label htmlFor="saved-resume-version" className="block text-sm font-medium text-gray-700">Load a saved resume</label>
+          <select id="saved-resume-version" className={fieldClass} disabled={locked || data.versions.length === 0}
+            value={selectedVersionId ?? ''} onChange={event => {
+              const version = data.versions.find(item => item.id === event.target.value);
+              if (version) onSelect(version.resume_text, version.id);
+              else onSelect(resumeText, null);
+            }}>
+            <option value="">Current editable resume text</option>
+            {data.versions.map(version => <option key={version.id} value={version.id}>{version.name}</option>)}
+          </select>
+          {current && (
+            <button type="button" className={buttonClass} disabled={locked}
+              onClick={() => { void remove(current.id); }}>Delete selected version</button>
+          )}
         </div>
-        {resumeText.length > MAX_RESUME_VERSION_LENGTH && (
-          <p className="text-sm text-gray-600">Saved versions can contain at most 20,000 characters.</p>
-        )}
-      </div>
-      {targetApplicationId !== null && <div className="space-y-2 border-t border-gray-200 pt-4">
-        <label htmlFor="resume-version-application" className="block text-sm font-medium text-gray-700">Link to an application</label>
-        <select id="resume-version-application" className={fieldClass} disabled={locked || Boolean(targetApplicationId) || data.applications.length === 0}
-          value={applicationId} onChange={event => setApplicationId(event.target.value)}>
-          <option value="">Select an existing application</option>
-          {data.applications.map(application => (
-            <option key={application.id} value={application.id}>{application.company_name} — {application.job_title}</option>
-          ))}
-        </select>
-        {existingLink && (
+        <div className="min-w-0 space-y-2">
+          <label htmlFor="resume-version-name" className="block text-sm font-medium text-gray-700">New version name</label>
+          <div className="min-w-0 space-y-2">
+            <input id="resume-version-name" className={fieldClass} disabled={locked}
+              placeholder="e.g. Backend engineer"
+              value={name} maxLength={MAX_RESUME_VERSION_NAME_LENGTH} onChange={event => setName(event.target.value)} />
+            <button type="button" className={buttonClass}
+              disabled={locked || !name.trim() || !resumeText.trim() || resumeText.length > MAX_RESUME_VERSION_LENGTH}
+              onClick={() => { void save(); }}>Save current text</button>
+          </div>
+          {resumeText.length > MAX_RESUME_VERSION_LENGTH && (
+            <p className="text-sm text-gray-600">Saved versions can contain at most 20,000 characters.</p>
+          )}
+        </div>
+        {targetApplicationId !== null && <div className="min-w-0 space-y-2">
+          <label htmlFor="resume-version-application" className="block text-sm font-medium text-gray-700">Link to an application</label>
+          <select id="resume-version-application" className={fieldClass} disabled={locked || Boolean(targetApplicationId) || data.applications.length === 0}
+            value={applicationId} onChange={event => setApplicationId(event.target.value)}>
+            <option value="">Select an existing application</option>
+            {data.applications.map(application => (
+              <option key={application.id} value={application.id}>{application.company_name} — {application.job_title}</option>
+            ))}
+          </select>
+          {existingLink && (
+            <p className="text-sm text-gray-600">
+              Currently linked to {linkedVersion?.name ?? 'a saved resume'}.
+              {existingLink.similarity_score !== null && existingLink.keyword_coverage !== null &&
+                <> Similarity: {existingLink.similarity_score}%. Keyword coverage: {existingLink.keyword_coverage}%.</>}
+            </p>
+          )}
           <p className="text-sm text-gray-600">
-            Currently linked to {linkedVersion?.name ?? 'a saved resume'}.
-            {existingLink.similarity_score !== null && existingLink.keyword_coverage !== null &&
-              <> Similarity: {existingLink.similarity_score}%. Keyword coverage: {existingLink.keyword_coverage}%.</>}
+            {currentSnapshot ? scoreNotice : 'Select or save a resume version before linking it.'}
           </p>
-        )}
-        <p className="text-sm text-gray-600">
-          {currentSnapshot ? scoreNotice : 'Select or save a resume version before linking it.'}
-        </p>
-        <button type="button" className={buttonClass}
-          disabled={locked || !currentSnapshot || !applicationId}
-          onClick={() => { void linkApplication(); }}>
-          {existingLink ? 'Update application link' : 'Link selected version'}
-        </button>
-      </div>}
+          <button type="button" className={buttonClass}
+            disabled={locked || !currentSnapshot || !applicationId}
+            onClick={() => { void linkApplication(); }}>
+            {existingLink ? 'Update application link' : 'Link selected version'}
+          </button>
+        </div>}
+      </div>
     </section>
   );
 }
