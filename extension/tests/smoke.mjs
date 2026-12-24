@@ -65,8 +65,17 @@ try {
   await popup.reload()
   await popup.getByRole('heading', { name: 'Review this job' }).waitFor({ timeout: 8000 })
   assert.equal(await popup.getByRole('button', { name: 'Connect OfferPlus' }).count(), offline ? 0 : 1)
-  // Run the packaged script on a synthetic split view, without adding LinkedIn host permissions.
+  // Run the packaged script against synthetic listings without adding host permissions.
   const capture = readFileSync(dir + '/capture.js', 'utf8')
+  const greenhouse = 'https://job-boards.greenhouse.io/example/jobs/123'
+  await job.route(greenhouse, (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<title>Job Application for Software Engineer  at Example</title><h1>Software Engineer</h1>',
+    }),
+  )
+  await job.goto(greenhouse)
+  assert.equal((await job.evaluate(capture)).company, 'Example')
   const results = 'https://www.linkedin.com/jobs/search-results/?currentJobId='
   await job.route('https://www.linkedin.com/**', (route) =>
     route.fulfill({

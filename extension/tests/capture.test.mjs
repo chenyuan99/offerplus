@@ -115,6 +115,39 @@ test('canonical links discard adjacent secrets and preserve selected posting ide
   assert.equal(linkedIn.link, 'https://www.linkedin.com/jobs/view/1234')
 })
 
+const greenhouse = 'https://job-boards.greenhouse.io/example/jobs/123'
+const greenhousePage = (heading, label) =>
+  `<title>Job Application for ${label}</title><div class="job__title"><h1>${heading}</h1></div>`
+
+test('Greenhouse fills a missing employer from the matching application title', () => {
+  const html = greenhousePage('Associate AI Software Engineer', 'Associate AI Software Engineer  at Evio')
+  assert.equal(capture(greenhouse, html).company, 'Evio')
+  const embedded = 'https://boards.greenhouse.io/embed/job_app?gh_jid=123'
+  const role = 'Engineer at Scale (US)'
+  assert.equal(capture(embedded, greenhousePage(role, role + ' at R&D at Work')).company, 'R&D at Work')
+})
+
+test('Greenhouse keeps direct employer evidence and leaves conflicts for manual review', () => {
+  const html = greenhousePage('Dev', 'Dev at Old Company')
+  const company = '<span class="job__company">at Example</span>'
+  assert.equal(capture(greenhouse, html + company).company, 'Example')
+  assert.equal(capture(greenhouse, html + schema()).company, 'Example')
+  assert.equal(capture(greenhouse, html + company + schema({ hiringOrganization: { name: 'Other' } })).company, '')
+})
+
+test('Greenhouse rejects stale or incomplete titles and pages without a posting ID', () => {
+  for (const html of [
+    greenhousePage('Dev', 'Dev Lead at Example'),
+    greenhousePage('', 'Dev at Example'),
+    greenhousePage('Dev', 'Dev at '),
+    greenhousePage('Dev', 'Dev at ' + 'x'.repeat(301)),
+    '<title>Dev at Example</title><h1>Dev</h1>',
+  ]) assert.equal(capture(greenhouse, html).company, '')
+  const page = greenhousePage('Dev', 'Dev at Example')
+  assert.equal(capture('https://job-boards.greenhouse.io/example', page).company, '')
+  assert.equal(capture('https://example.test/jobs/123', page).company, '')
+})
+
 const results = 'https://www.linkedin.com/jobs/search-results/?currentJobId=123&keywords=Backend&trackingId=private'
 const tabTitle = '<title>(4) Engineer (Full Stack or Back End) | Example Inc | LinkedIn</title>'
 test('LinkedIn split view uses the job-specific tab title without reading neighboring cards', () => {
