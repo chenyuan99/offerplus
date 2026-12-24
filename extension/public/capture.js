@@ -1,5 +1,5 @@
 // Runs in Chrome's isolated world only after a popup request. Never read form values.
-;(() => {
+function offerPlusCapture(review) {
   const text = (selector) => document.querySelector(selector)?.textContent?.trim() || ''
   const clean = (value) =>
     typeof value === 'string' && value.length <= 300 ? value.trim().replace(/\s+/g, ' ') : ''
@@ -41,6 +41,23 @@
     return { title, company }
   }
 
+  function linkedInDescription(id) {
+    const classic = text('#job-details, .description__text')
+    if (classic || !/^\d+$/.test(id)) return classic
+    // In the split layout, the job pane and the results rail are separate lazy columns.
+    const headings = [...document.querySelectorAll('[data-testid="lazy-column"] h2')].filter((heading) => {
+      if (heading.textContent.trim() !== 'About the job') return false
+      const pane = heading.closest('[data-testid="lazy-column"]')
+      const roles = pane.querySelectorAll('a[href*="/jobs/view/"]')
+      return roles.length === 1 && roles[0].pathname?.replace(/\/$/, '') === '/jobs/view/' + id
+    })
+    if (headings.length !== 1) return ''
+    const body = headings[0].parentElement.nextElementSibling
+    if (!body?.matches('div') || body.children.length !== 1 || !body.firstElementChild.matches('span')) return ''
+    if (body.querySelector('form, input, textarea, [contenteditable]')) return ''
+    return body.firstElementChild.innerText.trim()
+  }
+
   function linkedIn(url) {
     const externalId =
       url.searchParams.get('currentJobId') || /\/view\/(?:[^/]*-)?(\d+)\/?$/.exec(url.pathname)?.[1]
@@ -50,7 +67,7 @@
       externalId,
       title: text('.job-details-jobs-unified-top-card__job-title, .top-card-layout__title, .jobs-details h1'),
       company: text('.job-details-jobs-unified-top-card__company-name, .topcard__org-name-link'),
-      description: text('#job-details, .description__text'),
+      description: linkedInDescription(externalId),
     }
   }
 
@@ -69,8 +86,19 @@
       externalId,
       title,
       company,
-      description: text('#content, .job__description'),
+      description: text(review ? 'main #content, .job__description' : '#content, .job__description'),
     }
+  }
+
+  function workdayEmployer(company) {
+    const header = text('[data-automation-id="headerTitle"] h1')
+    const brand = clean(/^careers at (.+)$/i.exec(header)?.[1])
+    // A Workday payroll label can include an internal code and country, e.g. "2100 NVIDIA USA".
+    const coded = /^\d{4,6} (.+)$/.exec(company)
+    if (!brand || !coded) return company
+    const name = coded[1].toLowerCase()
+    const expected = brand.toLowerCase()
+    return name === expected || name === expected + ' usa' ? brand : company
   }
 
   function readListing(url, posting) {
@@ -149,8 +177,13 @@
   //# The extension SHALL associate the preview and checks with the currently selected posting and allow correction before saving.
   const url = new URL(location.href)
   if (url.protocol !== 'https:' || url.username || url.password) return null
-  const posting = structuredPosting()
+  const posting = review ? null : structuredPosting()
   const listing = readListing(url, posting)
+  if (review) {
+    const description = listing.description ??
+      text('#job-details, .description__text, .job__description, .posting-page .content, .posting-description, [data-automation-id="jobPostingDescription"], main #content')
+    return description.slice(0, 20000)
+  }
   const structuredId = clean(String(posting?.identifier?.value ?? ''))
   const fallback = listing.platform === 'LinkedIn'
     ? linkedInFallback(listing.externalId, {
@@ -158,12 +191,13 @@
         company: listing.company || posting?.hiringOrganization?.name,
       })
     : {}
+  const company = choose(listing.company || fallback.company, posting?.hiringOrganization?.name)
   return {
     title: choose(listing.title || fallback.title, posting?.title),
-    company: choose(listing.company || fallback.company, posting?.hiringOrganization?.name),
+    company: listing.platform === 'Workday' ? workdayEmployer(company) : company,
     platform: listing.platform,
     link: canonicalLink(url, structuredId),
     externalId: clean(listing.externalId || structuredId),
     sponsorship: sponsorship(listing.description || String(posting?.description || '')),
   }
-})()
+}

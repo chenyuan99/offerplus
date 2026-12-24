@@ -3,19 +3,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Window } from 'happy-dom'
 
-const extract = new Function(
-  'location',
-  'document',
-  'return ' +
-    readFileSync('public/capture.js', 'utf8')
-      .trim()
-      .replace(/^\/\/[^\n]+\n/, '')
-      .replace(/^;/, ''),
-)
-function capture(url, html) {
+const extract = new Function('location', 'document', 'review',
+  readFileSync('public/capture.js', 'utf8') + '\nreturn offerPlusCapture(review)')
+function capture(url, html, review = false) {
   const window = new Window({ url, settings: { disableJavaScriptEvaluation: true } })
   window.document.body.innerHTML = html
-  const job = extract(window.location, window.document)
+  const job = extract(window.location, window.document, review)
   window.close()
   return job
 }
@@ -149,6 +142,51 @@ test('Greenhouse rejects stale or incomplete titles and pages without a posting 
 })
 
 const results = 'https://www.linkedin.com/jobs/search-results/?currentJobId=123&keywords=Backend&trackingId=private'
+const split = `<title>Engineer | Example | LinkedIn</title>
+  <div data-testid="lazy-column">
+    <a href="/jobs/view/123/">Engineer</a>
+    <div><h2>About the job</h2></div><div><span>We offer visa sponsorship.</span></div>
+    <p>Private connections</p>
+  </div>`
+test('LinkedIn reads only the selected job section for local review and sponsorship', () => {
+  const other = split.replace('/123/', '/999/').replace('We offer', 'No')
+  const job = capture(results, other + split)
+  assert.equal(job.sponsorship, 'Explicit support')
+  assert.doesNotMatch(JSON.stringify(job), /visa sponsorship|Private connections/)
+  assert.equal(capture(results, other + split, true), 'We offer visa sponsorship.')
+})
+test('LinkedIn ignores stale, ambiguous and editable sections', () => {
+  for (const html of [split.replace('/123/', '/456/'), split + split, split.replace('<span>', '<span><input>')]) {
+    assert.equal(capture(results, html, true), '')
+    assert.equal(capture(results, html).sponsorship, 'Not stated')
+  }
+})
+
+test('Workday review is bounded and separate from the preview', () => {
+  const url = 'https://example.wd5.myworkdayjobs.com/en-US/Jobs/job/Dev_JR123'
+  const html = '<div data-automation-id="jobPostingDescription">' + 'x'.repeat(21000) + '</div>'
+  assert.equal(capture(url, html, true), 'x'.repeat(20000))
+  assert.doesNotMatch(JSON.stringify(capture(url, html)), /xxxxx/)
+})
+
+test('Workday uses the careers brand only for a corroborated company code', () => {
+  const url = 'https://example.wd5.myworkdayjobs.com/en-US/Jobs/job/Dev_JR123'
+  const header = '<div data-automation-id="headerTitle"><h1>CAREERS AT NVIDIA</h1></div>'
+  const page = (name) => header + schema({ hiringOrganization: { name } })
+  assert.equal(capture(url, page('2100 NVIDIA USA')).company, 'NVIDIA')
+  for (const name of ['2100 Other USA', '2100 NVIDIA Labs', '3M', 'NVIDIA Corporation']) {
+    assert.equal(capture(url, page(name)).company, name)
+  }
+  assert.equal(capture(url, page('2100 NVIDIA USA') + '<p data-automation-id="companyName">Other</p>').company, '')
+})
+
+test('Lever logo and structured employer agree on application pages', () => {
+  const url = 'https://jobs.lever.co/example/123/apply'
+  const html = '<div class="main-header-logo"><img alt="Example logo"></div><div class="posting-description">Public role</div>' + schema()
+  assert.equal(capture(url, html).company, 'Example')
+  assert.equal(capture(url, html, true), 'Public role')
+  assert.equal(capture(url, html).link, 'https://jobs.lever.co/example/123')
+})
 const tabTitle = '<title>(4) Engineer (Full Stack or Back End) | Example Inc | LinkedIn</title>'
 test('LinkedIn split view uses the job-specific tab title without reading neighboring cards', () => {
   const job = capture(results, tabTitle + '<h1>Backend jobs</h1><a href="/jobs/view/456/">Other job</a>')
