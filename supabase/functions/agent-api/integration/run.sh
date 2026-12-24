@@ -60,6 +60,9 @@ psql < resume_versions_rls.sql
 for pass in 1 2; do
   psql < "$MIGRATIONS/20261213010000_chrome_extension.sql"
 done
+for pass in 1 2; do
+  psql < "$MIGRATIONS/20261224040000_h1b_employer_summaries.sql"
+done
 psql < chrome.sql
 for pass in 1 2; do
   psql < "$MIGRATIONS/20261224010000_resume_opportunities.sql"

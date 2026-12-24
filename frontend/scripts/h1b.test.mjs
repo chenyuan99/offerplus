@@ -12,25 +12,24 @@ test('H-1B search and keyboard controls fit a narrow phone', async t => {
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 320, height: 640 } });
   page.setDefaultTimeout(5000);
-  await page.route('**/rest/v1/**', route => route.fulfill({
+  await page.route('**/rest/v1/h1b_employers*', route => route.fulfill({
     headers: { 'content-range': '0-0/1' },
-    json: [{ case_number: 'A1', employer_name: 'Atlas', job_title: 'Engineer', case_status: 'CERTIFIED' }],
-  }));
-  // Filter functions return arrays of strings, unlike the paginated table.
-  await page.route('**/rest/v1/rpc/get_h1b_unique_*', route => route.fulfill({
-    json: route.request().url().endsWith('statuses') ? ['CERTIFIED', 'DENIED'] : ['Atlas'],
+    json: [{ employer_name: 'Atlas', filings: 12, certified: 10, denied: 2, withdrawn: 0,
+      certified_withdrawn: 0, last_decision: '2025-05-01', common_roles: 'Engineer', median_annual_wage: 98000 }],
   }));
   await page.goto(new URL('/h1b', server.resolvedUrls.local[0]).href);
-  const field = await page.getByLabel('Search Applications').boundingBox();
+  const search = page.getByLabel('Search employers');
+  const field = await search.boundingBox();
   assert.ok(field && field.y + field.height < 640);
-  const row = page.getByRole('button', { name: 'A1' });
+  await search.fill('Atlas');
+  await page.waitForURL('**/h1b?employer=Atlas');
+  const row = page.getByRole('button', { name: 'Atlas' });
   await row.press('Enter');
-  await page.getByRole('dialog').waitFor();
+  const details = page.getByRole('dialog');
+  await details.waitFor();
+  await details.getByText(/Engineer/).waitFor();
   await page.keyboard.press('Escape');
-  await page.getByRole('dialog').waitFor({ state: 'hidden' });
-  await page.getByText('More filters').click();
-  await page.getByLabel('Case Status').getByText('DENIED').waitFor({ state: 'attached' });
-  await page.getByText('Show Examples').click();
+  await details.waitFor({ state: 'hidden' });
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 640 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);

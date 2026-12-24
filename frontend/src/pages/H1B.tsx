@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import Seo from '../components/SEO';
-import { H1BViewerNative } from '../components/h1b/H1BViewerNative';
+import { EmployerExplorer } from '../components/h1b/EmployerExplorer';
 import '../styles/animations.css';
 
 // Tableau viz component type declaration
@@ -28,11 +28,11 @@ export function H1B() {
     <>
       <Helmet>
         <title>H1B Visa Data Explorer | Offers+</title>
-        <meta name="description" content="Explore comprehensive H1B visa application data with advanced filtering, search, and analytics capabilities." />
+        <meta name="description" content="Compare H-1B employer filing counts, common roles and annual wage medians." />
       </Helmet>
       <Seo
         title="H1B Data Explorer | Offers+"
-        description="Interactive H1B visa data explorer with advanced filtering, search, and analytics. Find H1B sponsorship trends, salary data, and employer statistics."
+        description="Search company summaries of historical H-1B labor condition applications, decisions and yearly wage medians."
         keywords="H1B data, H1B sponsorship, H1B salary, H1B statistics, visa data, immigration data, H1B employers"
         type="article"
       />
@@ -70,7 +70,7 @@ export function H1B() {
       {/* Content based on view mode */}
       <div className="fade-in-up">
         {viewMode === 'native' ? (
-          <H1BViewerNative />
+          <EmployerExplorer />
         ) : (
           <TableauView />
         )}
