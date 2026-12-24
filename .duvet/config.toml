@@ -616,3 +616,17 @@ comment-style = { meta = "--=", content = "--#" }
 pattern = "supabase/functions/agent-api/integration/resume_opportunities.sql"
 type = "test"
 comment-style = { meta = "--=", content = "--#" }
+
+[[specification]]
+source = "openspec/changes/fix-pwa-installation/specs/pwa/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/components/InstallApp.tsx"
+
+[[source]]
+pattern = "frontend/src/sw.js"
+
+[[source]]
+pattern = "frontend/scripts/pwa.test.mjs"
+type = "test"

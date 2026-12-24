@@ -161,6 +161,14 @@ class PublicationTests(unittest.TestCase):
 
     #= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-artifacts
     ## The artifact check SHALL flag private markers in exported build output and diagnostics and reject unreadable targets.
+    def test_modified_install_icon_is_rejected(self):
+        out = self.root / 'artifacts'
+        self.env['REFERRAL_ARTIFACT_DIR'] = str(out)
+        icons = out / 'dist' / 'icons'
+        icons.mkdir(parents=True)
+        (icons / 'icon-192.png').write_bytes(b'\x89PNG\r\n\x1a\n\0altered')
+        self.check_guard('--artifacts')
+
     def test_artifacts_and_scan_failures(self):
         out = self.root / 'artifacts'
         self.check_guard('--artifacts')
