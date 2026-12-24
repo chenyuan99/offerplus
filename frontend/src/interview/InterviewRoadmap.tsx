@@ -1,3 +1,4 @@
+import { recordUsage } from '../career/usage';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Clock3 } from 'lucide-react';
@@ -60,7 +61,10 @@ function useProgress() {
   function toggle(slug: string) {
     const next = new Set(done);
     if (next.has(slug)) next.delete(slug);
-    else next.add(slug);
+    else {
+      next.add(slug);
+      void recordUsage('interview.complete');
+    }
     setDone(next);
     setSaved(save('completed', [...next].join(',')));
   }

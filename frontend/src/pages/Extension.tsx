@@ -1,6 +1,6 @@
 import { Bookmark, ExternalLink, Plus } from 'lucide-react'
 import { SaveJob, type Target } from '../career/Discovery'
-import { savedAction } from '../career/usage'
+import { recordUsage } from '../career/usage'
 import { Owlffer } from '../components/Owlffer'
 import { OwlfferLoader } from '../components/OwlfferLoader'
 import { useEffect, useState } from 'react'
@@ -204,6 +204,6 @@ export function SavedJobs() {
 
 function ResumeLink({ target }: Readonly<{ target: Target }>) {
   return <Link className="inline-flex min-h-11 items-center font-medium text-[#861F41] hover:underline"
-    onClick={() => savedAction('Saved Jobs resume')}
+    onClick={() => void recordUsage('saved_jobs.resume')}
     to={opportunityHref('resumegpt', target)}>Open in ResumeGPT</Link>
 }

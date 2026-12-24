@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { supabase } from '../lib/supabase';
 import { button, input, primary } from './ui';
-import { savedAction } from './usage';
+import { recordUsage } from './usage';
 
 export type Target = { applicationId: number } | { savedJobId: string };
 
@@ -52,7 +52,7 @@ export function SaveJob({ onSaved, cancel }: Readonly<{ onSaved: (target: Target
         expected_owner: auth.user.id, link, company, title, reviewed: '',
       });
       if (failed || !(data?.savedJobId || data?.applicationId)) throw new Error('Save failed');
-      if (data.savedJobId) savedAction('Saved Jobs save');
+      if (data.savedJobId) void recordUsage('saved_jobs.save');
       onSaved(data);
     } catch {
       setError('Could not save this job. Check your session and try again.');

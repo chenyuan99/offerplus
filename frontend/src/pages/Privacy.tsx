@@ -6,7 +6,7 @@ export function Privacy() {
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-white rounded-lg shadow-xs p-8">
           <h1 className="text-3xl font-bold text-gray-900 mb-8">Privacy Policy</h1>
-          <p className="text-gray-600 mb-6">Last updated: January 24th, 2025</p>
+          <p className="text-gray-600 mb-6">Last updated: December 24, 2026</p>
 
           <section className="mb-8">
             <h2 className="text-2xl font-semibold text-gray-900 mb-4">GDPR</h2>
@@ -24,7 +24,8 @@ export function Privacy() {
             <h3 className="text-xl font-medium text-gray-900 mb-3">Data Retention</h3>
             <p className="text-gray-600 mb-4">
               Your data is retained for as long as you maintain an active account with us. You can request data deletion at any time.
-              Analytics data is retained for 14 months after your last activity.
+              We remove daily product usage counts older than 90 days when we next record usage.
+              Deleting your account also removes your usage counts. Other analytics data is retained for 14 months after your last activity.
             </p>
           </section>
 
@@ -64,8 +65,10 @@ export function Privacy() {
             <h3 className="text-xl font-medium text-gray-900 mb-3">Analytics and Cookies</h3>
             <p className="text-gray-600">
               We use analytics tools to improve our service. These tools may use cookies and similar technologies.
-              Saved Jobs measures visits, completed saves and clicks to open ResumeGPT. Event properties exclude
-              job details, account identifiers and resume text. We count saved roles by source, including swelist.
+              We use Vercel for page traffic. For signed-in users, we store daily counts of feature visits and
+              actions in Supabase with your account ID to measure how many people use each tool. These include
+              application updates, resume and writing tools, interview practice, and new and repeated saves by
+              channel. Counts exclude job details, resume text, prompts, search terms and contact information.
               Searching with swelist sends no analytics to OfferPlus. You can control cookies through your browser settings.
             </p>
           </section>
