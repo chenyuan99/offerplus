@@ -144,3 +144,13 @@ test('referral tools are unavailable and resume analysis does not load referral 
   assert.equal(analysis.isError, false);
   assert.deepEqual(calls.filter(([method]) => method === 'from'), [['from', 'profiles']]);
 });
+
+test('resume tool ignores benefits copy while matching a technical phrase', async t => {
+  const { client } = await fixture(t);
+  const response = await client.callTool({ name: 'analyze_resume', arguments: {
+    resume_text: 'Java Spring Boot SQL', job_description: 'Required: Java, Spring Boot, SQL, Kafka. We offer competitive benefits. We are an equal opportunity employer.',
+  } });
+  const result = JSON.parse(response.content[0].text);
+  assert.equal(result.keywordCoverage, 75);
+  assert.deepEqual(result.missingKeywords, ['kafka']);
+});

@@ -132,3 +132,19 @@ Deno.test("embedding similarity rejects invalid dimensions, nonfinite values and
     assert.throws(() => cosineEmbeddingSimilarity(left, right), RangeError);
   }
 });
+
+//= openspec/changes/improve-resume-workflows/specs/resume-workflows/spec.md#requirement-skill-matching
+//# Resume matching SHALL preserve technical phrases, distinguish labeled qualifications and ignore unrelated hiring boilerplate.
+Deno.test("section-aware matches ignore hiring copy and preserve domain skills", () => {
+  const resume = "Java Spring Boot SQL";
+  const job = "Required: Java, Spring Boot, SQL, Kafka.";
+  const match = analyzeResume(resume, job);
+  assert.deepEqual(analyzeResume(resume, "Required: Java, Spring Boot, SQL, Kafka. We offer competitive benefits. We are an equal opportunity employer."), match);
+  assert.equal(match.keywordCoverage, 75);
+  assert.deepEqual(match.missingKeywords, ["kafka"]);
+  assert.deepEqual(match.requiredKeywords, ["java", "spring boot", "sql", "kafka"]);
+  const labeled = analyzeResume(resume, "Benefits:\nHealth insurance\nRequired skills:\nBuilding employee benefits systems\nPreferred: C++");
+  assert.ok(labeled.requiredKeywords?.includes("benefits"));
+  assert.deepEqual(labeled.preferredKeywords, ["c++"]);
+  assert.ok(!labeled.missingKeywords.includes("insurance"));
+});

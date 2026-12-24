@@ -7,11 +7,13 @@ interface Props {
   userId: string;
   description: string;
   versionId: string | null;
+  onSaved?: (description: string, versionId: string | null) => void;
+  onConfirmed?: (id: string | null) => void;
 }
 
 const action = 'rounded-md border border-gray-300 px-3 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-50';
 
-export function OpportunityActions({ job, userId, description, versionId }: Readonly<Props>) {
+export function OpportunityActions({ job, userId, description, versionId, onSaved, onConfirmed }: Readonly<Props>) {
   const [saved, setSaved] = useState({ description: job.description, versionId: job.draftId });
   const [confirmed, setConfirmed] = useState(job.confirmedId);
   const [busy, setBusy] = useState(false);
@@ -27,6 +29,7 @@ export function OpportunityActions({ job, userId, description, versionId }: Read
     try {
       await saveOpportunity(userId, job, description, bookmark ? versionId : null);
       setSaved({ description, versionId });
+      onSaved?.(description, versionId);
     } catch {
       setError('Could not save the job. Your edits are still here.');
     } finally {
@@ -45,6 +48,7 @@ export function OpportunityActions({ job, userId, description, versionId }: Read
     try {
       await setConfirmation(userId, job.applicationId, next);
       setConfirmed(next);
+      onConfirmed?.(next);
     } catch {
       setError('Could not update confirmation. Reload to verify the submitted version.');
     } finally {

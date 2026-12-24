@@ -16,6 +16,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface JobSelection {
   job: Opportunity;
   version?: ResumeVersion;
+  explicitVersionId?: string;
 }
 
 export type OpportunityTool = 'resumegpt' | 'jobgpt';
@@ -61,7 +62,7 @@ async function inheritedContext(userId: string, applicationId: number) {
 }
 
 type VersionLink = { resume_version_id: string };
-function linkedVersion(link: VersionLink | VersionLink[] | null) {
+export function linkedVersion(link: VersionLink | VersionLink[] | null) {
   return (Array.isArray(link) ? link[0] : link)?.resume_version_id ?? null;
 }
 
@@ -127,4 +128,56 @@ export function recommendVersion(versions: ResumeVersion[], description: string)
     if (score > (best?.score ?? 0)) best = { version, score };
   }
   return best;
+}
+
+export interface JobOption {
+  href: string;
+  label: string;
+  detail: string;
+}
+
+export function workspaceHref(job?: Opportunity) {
+  if (!job) return '/resumegpt';
+  return opportunityHref('resumegpt', job.applicationId === null
+    ? { savedJobId: job.savedJobId } : { applicationId: job.applicationId });
+}
+
+async function listPages(fetchPage: (start: number, end: number) => Promise<JobOption[]>) {
+  const results: JobOption[] = [];
+  const size = 250;
+  for (;;) {
+    const rows = await fetchPage(results.length, results.length + size - 1);
+    results.push(...rows);
+    if (rows.length < size) return results;
+  }
+}
+
+export async function listOpportunities(userId: string): Promise<JobOption[]> {
+  const [applications, saved] = await Promise.all([
+    listPages(async (start, end) => {
+      const { data, error } = await supabase.from('applications')
+        .select('id,company_name,company_link,job_title,date_applied')
+        .eq('user_id', userId).is('deleted_at', null)
+        .order('date_applied', { ascending: false }).order('id').range(start, end);
+      if (error || !data) throw new Error('Applications unavailable');
+      return data.map(row => ({
+        href: opportunityHref('resumegpt', { applicationId: row.id }),
+        label: [row.job_title, applicationEmployer(row)].filter(Boolean).join(' · '),
+        detail: `Application · ${row.date_applied} · #${row.id}`,
+      }));
+    }),
+    listPages(async (start, end) => {
+      const { data, error } = await supabase.from('saved_jobs')
+        .select('id,company_name,job_title,created_at')
+        .eq('user_id', userId).is('application_id', null)
+        .order('created_at', { ascending: false }).order('id').range(start, end);
+      if (error || !data) throw new Error('Saved jobs unavailable');
+      return data.map(row => ({
+        href: opportunityHref('resumegpt', { savedJobId: row.id }),
+        label: [row.job_title, row.company_name].filter(Boolean).join(' · '),
+        detail: `Saved job · ${row.created_at.slice(0, 10)} · ${row.id.slice(0, 8)}`,
+      }));
+    }),
+  ]);
+  return [...applications, ...saved];
 }

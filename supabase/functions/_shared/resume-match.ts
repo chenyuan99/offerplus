@@ -9,6 +9,8 @@ export interface ResumeMatch {
   matchedKeywords: string[];
   missingKeywords: string[];
   resumeOnlyKeywords: string[];
+  requiredKeywords?: string[];
+  preferredKeywords?: string[];
 }
 
 export interface MatchJob {
@@ -98,7 +100,8 @@ const STOP_WORDS = new Set([
 ]);
 
 function countTerms(text: string): Map<string, number> {
-  const normalized = text.normalize("NFKC").toLowerCase();
+  const normalized = text.normalize("NFKC").toLowerCase()
+    .replace(/\bspring[ \t-]+boot\b/g, "spring.boot");
   // Match words, dotted names (Node.js), and suffixes used by C++ and C#.
   // .NET is a special case because its leading dot is part of its name.
   const terms = normalized.matchAll(
@@ -107,9 +110,55 @@ function countTerms(text: string): Map<string, number> {
   const counts = new Map<string, number>();
   for (const [term] of terms) {
     if (!/\p{L}/u.test(term) || STOP_WORDS.has(term)) continue;
-    counts.set(term, (counts.get(term) ?? 0) + 1);
+    const key = term === "spring.boot" ? "spring boot" : term;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return counts;
+}
+
+//= openspec/changes/improve-resume-workflows/specs/resume-workflows/spec.md#requirement-skill-matching
+//# Resume matching SHALL preserve technical phrases, distinguish labeled qualifications and ignore unrelated hiring boilerplate.
+type Section = "required" | "preferred" | "other" | "skip";
+
+const headings = new Map<string, Section>([
+  ["required", "required"], ["requirements", "required"],
+  ["minimum qualifications", "required"], ["required qualifications", "required"],
+  ["required skills", "required"], ["must have", "required"],
+  ["preferred", "preferred"], ["preferred qualifications", "preferred"],
+  ["preferred skills", "preferred"], ["nice to have", "preferred"],
+  ["qualifications", "other"], ["responsibilities", "other"],
+  ["job description", "other"], ["skills", "other"],
+  ["benefits", "skip"], ["perks", "skip"], ["compensation and benefits", "skip"],
+  ["equal opportunity", "skip"], ["eeo statement", "skip"],
+]);
+
+function jobSections(description: string) {
+  const parts: Record<Section, string[]> = { required: [], preferred: [], other: [], skip: [] };
+  let section: Section = "other";
+  // Match complete sentences or section labels, never blacklist domain words like "benefits".
+  for (const raw of description.split(/\n|(?<=[.!?;])\s+/)) {
+    let line = raw.trim().replace(/^[#*•-]+\s*/, "");
+    const separator = line.indexOf(":");
+    const label = (separator < 0 ? line : line.slice(0, separator)).toLowerCase().trim();
+    const heading = headings.get(label);
+    if (heading) {
+      section = heading;
+      line = separator < 0 ? "" : line.slice(separator + 1).trim();
+    }
+    if (/\bequal (?:employment )?opportunity employer\b/i.test(line)) continue;
+    if (/^we (?:offer|provide)\b/i.test(line) && /\b(?:benefits|perks)\b/i.test(line)) continue;
+    if (line) parts[section].push(line);
+  }
+  return parts;
+}
+
+function scoreJob(resume: Map<string, number>, description: string): ResumeMatch {
+  const { required, preferred, other } = jobSections(description);
+  const all = [...required, ...preferred, ...other].join("\n");
+  const match = compareTerms(resume, countTerms(all));
+  if (required.length) match.requiredKeywords = [...countTerms(required.join("\n")).keys()];
+  if (preferred.length) match.preferredKeywords = [...countTerms(preferred.join("\n")).keys()];
+  return match;
 }
 
 function sumSquares(counts: Map<string, number>): number {
@@ -168,7 +217,7 @@ export function analyzeResume(
   resumeText: string,
   jobDescription: string,
 ): ResumeMatch {
-  return compareTerms(countTerms(resumeText), countTerms(jobDescription));
+  return scoreJob(countTerms(resumeText), jobDescription);
 }
 
 /** Rank candidate jobs by lexical similarity; equal scores retain the input order. */
@@ -180,7 +229,7 @@ export function rankJobs(
   return jobs
     .map((job) => ({
       id: job.id,
-      ...compareTerms(resume, countTerms(job.description)),
+      ...scoreJob(resume, job.description),
     }))
     .sort((left, right) => right.similarityScore - left.similarityScore);
 }

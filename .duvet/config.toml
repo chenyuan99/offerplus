@@ -630,3 +630,20 @@ pattern = "frontend/src/sw.js"
 [[source]]
 pattern = "frontend/scripts/pwa.test.mjs"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/improve-resume-workflows/specs/resume-workflows/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/components/ResumeImport.tsx"
+
+[[source]]
+pattern = "frontend/src/components/JobPicker.tsx"
+
+[[source]]
+pattern = "frontend/src/components/VersionReview.tsx"
+
+[[source]]
+pattern = "frontend/src/test/ResumeWorkflows.test.tsx"
+type = "test"

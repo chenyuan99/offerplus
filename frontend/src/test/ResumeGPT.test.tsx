@@ -118,6 +118,39 @@ describe('ResumeGPT workspace', () => {
     expect(mocks.upsert).not.toHaveBeenCalled();
   });
 
+  it('matches skills across labeled sections without treating benefits as qualifications', async () => {
+    render(<ResumeGPT />);
+    await screen.findByRole('option', { name: 'Backend' });
+    runAnalysis('Java Spring Boot SQL', 'Required: Java, Spring Boot, SQL, Kafka. We offer competitive benefits. We are an equal opportunity employer.');
+    const results = within(screen.getByRole('region', { name: 'Resume match results' }));
+    expect(results.getByText('75%')).toBeInTheDocument();
+    expect(results.getByText('spring boot')).toBeInTheDocument();
+    expect(results.getByText('kafka')).toBeInTheDocument();
+    expect(results.queryByText('benefits')).toBeNull();
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it('previews local imports and invalidates a comparison only after changing the draft', async () => {
+    render(<ResumeGPT />);
+    await screen.findByRole('option', { name: 'Backend' });
+    runAnalysis('Java', 'Java SQL');
+    const upload = (text: string, name: string) => fireEvent.change(screen.getByLabelText('Import resume'),
+      { target: { files: [new File([text], name)] } });
+    upload('Rust', 'sample.md');
+    fireEvent.click(await screen.findByText('Cancel import'));
+    expect(screen.getByLabelText('Resume text')).toHaveValue('Java');
+    upload('Java', 'sample.txt');
+    fireEvent.click(await screen.findByText('Replace draft'));
+    expect(screen.getByText('Match analysis')).toBeVisible();
+    upload('SQL', 'sample.markdown');
+    fireEvent.click(await screen.findByText('Replace draft'));
+    expect(screen.queryByText('Match analysis')).toBeNull();
+    expect(screen.getByLabelText('Resume text')).toHaveValue('SQL');
+    expect(screen.getByLabelText('Job description')).toHaveValue('Java SQL');
+    expect(mocks.upsert).not.toHaveBeenCalled();
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
   it('validates input and supports local manual paste if profile lookup fails', async () => {
     mocks.profile.mockResolvedValue({ data: null, error: { message: 'offline' } });
     render(<ResumeGPT />);

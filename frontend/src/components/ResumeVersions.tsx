@@ -1,4 +1,5 @@
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { VersionReview } from './VersionReview';
 import { recommendVersion } from '../services/resumeOpportunity';
 import {
   deleteResumeVersion,
@@ -9,6 +10,7 @@ import {
   saveResumeVersion,
   type MatchSummary,
   type SavedResumeData,
+  type ResumeVersion,
 } from '../services/resumeVersions';
 
 interface ResumeVersionsProps {
@@ -20,6 +22,8 @@ interface ResumeVersionsProps {
   onEdit?: () => void;
   match?: MatchSummary | null;
   jobDescription?: string;
+  dirty?: boolean;
+  confirmedId?: string | null;
   targetApplicationId?: number | null;
 }
 
@@ -34,7 +38,7 @@ export function ResumeVersions(props: Readonly<ResumeVersionsProps>) {
 }
 
 function ResumeVersionsPanel({
-  ref, userId, resumeText, selectedVersionId, onSelect, onEdit, match, jobDescription = '', targetApplicationId,
+  ref, userId, resumeText, selectedVersionId, onSelect, onEdit, match, jobDescription = '', targetApplicationId, confirmedId, dirty,
 }: Readonly<ResumeVersionsProps>) {
   const [data, setData] = useState(EMPTY_DATA);
   const [name, setName] = useState('');
@@ -119,6 +123,12 @@ function ResumeVersionsPanel({
     });
   }
 
+  function loadVersion(version: ResumeVersion, copy = false) {
+    if (dirty && version.resume_text !== resumeText && !window.confirm('Replace your unsaved resume edits?')) return;
+    onSelect(version.resume_text, copy ? null : version.id);
+    if (copy) onEdit?.();
+  }
+
   const locked = loading || busy;
   const scoreNotice = match
     ? 'Saves this version with the current comparison scores.'
@@ -141,9 +151,11 @@ function ResumeVersionsPanel({
           <span className="wrap-anywhere">Closest saved version <strong>{best.version.name}</strong> · {best.score}% text similarity</span>
           {best.version.id === selectedVersionId ? <span>Selected</span> :
             <button className={buttonClass} disabled={locked} type="button"
-              onClick={() => onSelect(best.version.resume_text, best.version.id)}>Use recommended version</button>}
+              onClick={() => loadVersion(best.version)}>Use recommended version</button>}
         </div>
       )}
+      <VersionReview data={data} draft={resumeText} applicationId={targetApplicationId}
+        confirmedId={confirmedId} disabled={locked} restore={version => loadVersion(version, true)} />
       {notice && <output className="block text-sm text-green-700">{notice}</output>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <div className={targetApplicationId === null ? 'grid gap-5 md:grid-cols-2' : 'grid gap-5 lg:grid-cols-3'}>
@@ -152,7 +164,7 @@ function ResumeVersionsPanel({
           <select id="saved-resume-version" className={fieldClass} disabled={locked || data.versions.length === 0}
             value={selectedVersionId ?? ''} onChange={event => {
               const version = data.versions.find(item => item.id === event.target.value);
-              if (version) onSelect(version.resume_text, version.id);
+              if (version) loadVersion(version);
               else onSelect(resumeText, null);
             }}>
             <option value="">Current editable resume text</option>

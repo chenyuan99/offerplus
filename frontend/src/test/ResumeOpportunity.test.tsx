@@ -1,7 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { OpportunityRoute } from '../pages/OpportunityRoute';
 import { Dashboard } from '../pages/Dashboard';
 import { SavedJobs } from '../pages/Extension';
@@ -23,7 +23,7 @@ const bookmark = { ...app, id: 'cccccccc-cccc-cccc-cccc-cccccccccccc', applicati
 function result(data: unknown) {
   return {
     select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), is: vi.fn().mockReturnThis(),
-    upsert: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(),
+    range: vi.fn().mockReturnThis(), upsert: vi.fn().mockReturnThis(), order: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(),
     maybeSingle: vi.fn().mockResolvedValue({ data }), single: vi.fn().mockResolvedValue({ data }),
     then: (resolve: (value: unknown) => unknown) => Promise.resolve({ data }).then(resolve),
   };
@@ -77,6 +77,12 @@ it('restores a saved description after the extension links the bookmark to an ap
   expect(job).toMatchObject({ applicationId: 42, description: 'Java SQL', draftId: version.id });
   expect(query.eq).toHaveBeenCalledWith('user_id', 'owner');
   expect(query.is).toHaveBeenCalledWith('deleted_at', null);
+});
+
+it('recommends the skill match ahead of a version containing boilerplate', () => {
+  const distracting = { ...other, resume_text: 'competitive benefits equal opportunity employer' };
+  const technical = { ...version, resume_text: 'Java Spring Boot SQL' };
+  expect(recommendVersion([distracting, technical], 'Required: Java, Spring Boot, SQL, Kafka. We offer competitive benefits. We are an equal opportunity employer.')?.version.id).toBe(version.id);
 });
 
 it('rejects ambiguous and inaccessible jobs and never recommends unrelated versions', async () => {
@@ -137,7 +143,7 @@ it('opens the chosen dashboard application without a resume and waits for consen
   expect(selected.eq).toHaveBeenCalledWith('id', 73);
   expect(selected.eq).toHaveBeenCalledWith('user_id', 'owner');
   expect(screen.getByLabelText('Company Name')).toHaveValue('Sample Labs');
-  expect(api.from).not.toHaveBeenCalledWith('profiles');
+  expect(api.from).toHaveBeenCalledWith('profiles');
   expect(api.from).not.toHaveBeenCalledWith('resume_versions');
   fireEvent.change(screen.getByLabelText(/Your Background/), { target: { value: 'Data analysis' } });
   expect(screen.getByText('Generate')).toBeDisabled();
@@ -150,19 +156,21 @@ it('opens the chosen dashboard application without a resume and waits for consen
   }) });
 });
 
-it('opens the linked draft in JobGPT without substituting the confirmed submission', async () => {
+it('prefers the confirmed submission in JobGPT over the linked draft', async () => {
   const role = { ...app, status: 'interview', company_name: null, company_link: 'Atlas', resume_confirmations: { resume_version_id: other.id } };
-  const draft = result(version);
+  const submitted = result(other);
   api.from.mockReturnValueOnce(result([role]))
     .mockReturnValueOnce(result([{ application_id: app.id, resume_versions: other }]))
     .mockReturnValueOnce(result(role))
     .mockReturnValueOnce(result({ description: 'Build services', draft_version_id: version.id }))
-    .mockReturnValueOnce(draft);
+    .mockReturnValueOnce(submitted);
   open('/dashboard');
   fireEvent.click(await screen.findByRole('link', { name: 'JobGPT for Backend at Atlas' }));
-  expect(await screen.findByLabelText(/Include resume version “Server”/)).toBeChecked();
+  expect(await screen.findByLabelText(/Include resume version “Web”/)).toBeChecked();
   expect(screen.getByLabelText('Company Name')).toHaveValue('Atlas');
-  expect(draft.eq).toHaveBeenCalledWith('id', version.id);
+  expect(submitted.eq).toHaveBeenCalledWith('id', other.id);
+  expect(screen.getByLabelText(/Your Background/)).toHaveValue(other.resume_text);
+  expect(screen.getByText(/Submitted resume · Edits/)).toBeVisible();
   expect(screen.getByText('Build services')).toBeInTheDocument();
   expect(api.invoke).not.toHaveBeenCalled();
 });
@@ -212,4 +220,154 @@ it('keeps applications usable while confirmations load and when the resume migra
   expect(screen.queryByText('Failed to fetch applications')).toBeNull();
   expect(screen.getByText('Backend')).toBeVisible();
   expect(screen.getByRole('link', { name: /ResumeGPT for Backend/ })).toHaveAttribute('href', '/resumegpt');
+});
+
+//= openspec/changes/improve-resume-workflows/specs/resume-workflows/spec.md#requirement-job-selection
+//# ResumeGPT SHALL open owner-scoped opportunities by ID and let users retain, save or discard edits before switching.
+it('searches owned jobs, reviews edits, keeps them through history and can discard them', async () => {
+  const apps = result(app);
+  apps.range.mockReturnValue(result([app]));
+  const bookmarks = result(bookmark);
+  bookmarks.range.mockReturnValue(result([{ ...bookmark, created_at: '2026-01-02' }]));
+  const tables = new Map(Object.entries({
+    applications: apps, saved_jobs: bookmarks, profiles: result({ resume_text: 'Base' }),
+    resume_versions: result(version), resume_opportunities: result({ description: 'Saved description', draft_version_id: version.id }),
+  }));
+  api.from.mockImplementation((table: string) => tables.get(table));
+  const router = createMemoryRouter([{ path: '/resumegpt', element: <OpportunityRoute tool="resumegpt" /> }],
+    { initialEntries: ['/resumegpt'] });
+  render(<RouterProvider router={router} />);
+  fireEvent.change(await screen.findByDisplayValue('Base'), { target: { value: 'Private edits' } });
+  fireEvent.click(screen.getByText('Choose job'));
+  const search = screen.getByLabelText('Search jobs');
+  await screen.findByText(/Saved job · 2026/);
+  expect(apps.is).toHaveBeenCalledWith('deleted_at', null);
+  expect(bookmarks.eq).toHaveBeenCalledWith('user_id', 'owner');
+  fireEvent.change(search, { target: { value: 'missing' } });
+  expect(screen.getByText('No matching jobs')).toBeVisible();
+  fireEvent.change(search, { target: { value: 'EXAMPLE' } });
+  fireEvent.click(screen.getByText(/Application · 2026/));
+  fireEvent.click(screen.getByText('Review and save first'));
+  expect(screen.getByRole('region', { name: 'Resume versions' })).toHaveFocus();
+  fireEvent.click(screen.getByText('Choose job'));
+  fireEvent.click(await screen.findByText(/Application · 2026/));
+  fireEvent.click(screen.getByText('Keep edits and switch'));
+  await screen.findByDisplayValue('Saved description');
+  expect(router.state.location.search).toBe('?applicationId=42');
+  expect(screen.getByLabelText('Resume text')).toHaveValue(version.resume_text);
+  await act(() => router.navigate(-1));
+  await screen.findByDisplayValue('Private edits');
+  await act(() => router.navigate(1));
+  fireEvent.click(await screen.findByText('Switch job'));
+  fireEvent.click(screen.getByText('Freeform comparison'));
+  await screen.findByDisplayValue('Private edits');
+  fireEvent.click(screen.getByText('Choose job'));
+  fireEvent.click(await screen.findByText(/Saved job · 2026/));
+  fireEvent.click(screen.getByText('Discard and switch'));
+  await screen.findByDisplayValue('Saved description');
+  expect(router.state.location.search).toBe('?savedJobId=' + bookmark.id);
+  await act(() => router.navigate(-1));
+  await screen.findByDisplayValue('Base');
+});
+
+it('ignores a late job read after navigating to freeform', async () => {
+  const slow = result(app);
+  let finish!: () => void;
+  slow.single.mockReturnValue(new Promise(resolve => { finish = () => resolve({ data: app }); }));
+  api.from.mockReturnValueOnce(slow).mockReturnValue(result({ resume_text: 'Base' }));
+  const router = createMemoryRouter([{ path: '/resumegpt', element: <OpportunityRoute tool="resumegpt" /> }],
+    { initialEntries: ['/resumegpt?applicationId=42'] });
+  render(<RouterProvider router={router} />);
+  await act(() => router.navigate('/resumegpt'));
+  fireEvent.change(await screen.findByDisplayValue('Base'), { target: { value: 'Still here' } });
+  await act(async () => finish());
+  expect(screen.getByLabelText('Resume text')).toHaveValue('Still here');
+});
+
+//= openspec/changes/improve-resume-workflows/specs/resume-workflows/spec.md#requirement-editable-background
+//# JobGPT SHALL prefer explicit, confirmed, draft and profile sources in that order and send edited background only once after consent.
+it('requires opt-in for a profile fallback and sends the reviewed edit just once', async () => {
+  const profile = result({ resume_text: 'Profile skills' });
+  api.from.mockReturnValueOnce(result(app)).mockReturnValueOnce(result({ description: 'Role' })).mockReturnValue(profile);
+  open('/jobgpt?applicationId=42');
+  const background = await screen.findByDisplayValue('Profile skills');
+  expect(profile.eq).toHaveBeenCalledWith('id', 'owner');
+  const consent = screen.getByLabelText(/I agree to send/);
+  expect(consent).toBeDisabled();
+  fireEvent.click(screen.getByLabelText(/Include my saved profile resume/));
+  fireEvent.click(consent);
+  fireEvent.change(background, { target: { value: 'Reviewed skills' } });
+  expect(consent).not.toBeChecked();
+  fireEvent.click(consent);
+  fireEvent.click(screen.getByRole('button', { name: /General Custom/ }));
+  expect(consent).not.toBeChecked();
+  expect(screen.getByLabelText(/Your Background/)).toHaveValue('Reviewed skills');
+  fireEvent.click(screen.getByRole('button', { name: /Why Company/ }));
+  fireEvent.click(consent);
+  fireEvent.click(screen.getByText('Generate'));
+  await screen.findByText('Generated');
+  expect(api.invoke).toHaveBeenCalledWith('jobgpt-prompt', { body: expect.objectContaining({
+    input: '', resumeText: 'Reviewed skills',
+  }) });
+  expect(profile.upsert).not.toHaveBeenCalled();
+});
+
+it('prefills a draft when no submission exists and excludes it after clearing', async () => {
+  api.from.mockReturnValueOnce(result(app)).mockReturnValueOnce(result({ draft_version_id: version.id })).mockReturnValueOnce(result(version));
+  open('/jobgpt?applicationId=42');
+  await screen.findByDisplayValue(version.resume_text);
+  expect(screen.getByText(/Linked draft · Edits/)).toBeVisible();
+  fireEvent.click(screen.getByLabelText(/I agree to send/));
+  fireEvent.click(screen.getByText('Clear background'));
+  expect(screen.getByLabelText(/I agree to send/)).not.toBeChecked();
+  expect(screen.getByLabelText(/Include resume version/)).not.toBeChecked();
+  expect(screen.getByLabelText(/Your Background/)).toHaveValue('');
+});
+
+it('honors an explicit selection ahead of a submission and fails closed when inaccessible', async () => {
+  const record = result({ ...app, resume_confirmations: { resume_version_id: other.id } });
+  const requested = result(null);
+  api.from.mockReturnValueOnce(record).mockReturnValueOnce(result({})).mockReturnValueOnce(requested);
+  open('/jobgpt?applicationId=42&versionId=' + version.id);
+  expect(await screen.findByRole('alert')).toHaveTextContent('unavailable');
+  expect(requested.eq).toHaveBeenCalledWith('id', version.id);
+  expect(requested.eq).toHaveBeenCalledWith('user_id', 'owner');
+  expect(api.from).toHaveBeenCalledTimes(3);
+  expect(screen.queryByLabelText(/Your Background/)).toBeNull();
+});
+
+it('keeps manual text when the profile lookup completes late', async () => {
+  const profile = result(null);
+  let finish!: () => void;
+  profile.maybeSingle.mockReturnValue(new Promise(resolve => { finish = () => resolve({ data: { resume_text: 'Late' } }); }));
+  api.from.mockReturnValueOnce(result(app)).mockReturnValueOnce(result({})).mockReturnValue(profile);
+  open('/jobgpt?applicationId=42');
+  const background = await screen.findByLabelText(/Your Background/);
+  fireEvent.change(background, { target: { value: 'Manual skills' } });
+  await act(async () => finish());
+  expect(background).toHaveValue('Manual skills');
+  expect(screen.getByLabelText(/Include my saved profile resume/)).not.toBeChecked();
+});
+
+it('keeps a changed bookmark selection only in this workspace until saved', async () => {
+  const saved = result(bookmark);
+  saved.range.mockReturnValue(result([]));
+  const tables = new Map(Object.entries({
+    saved_jobs: saved, applications: result([]), profiles: result({ resume_text: 'Base' }),
+    resume_versions: result(version), resume_opportunities: result({ description: 'Role', draft_version_id: null }),
+  }));
+  api.from.mockImplementation((table: string) => tables.get(table));
+  const router = createMemoryRouter([{ path: '/resumegpt', element: <OpportunityRoute tool="resumegpt" /> }],
+    { initialEntries: ['/resumegpt?savedJobId=' + bookmark.id] });
+  render(<RouterProvider router={router} />);
+  await screen.findByDisplayValue('Base');
+  fireEvent.change(screen.getByLabelText('Load a saved resume'), { target: { value: version.id } });
+  fireEvent.click(screen.getByText('Switch job'));
+  fireEvent.click(screen.getByText('Freeform comparison'));
+  fireEvent.click(screen.getByText('Keep edits and switch'));
+  await screen.findByDisplayValue('Base');
+  await act(() => router.navigate(-1));
+  await screen.findByDisplayValue(version.resume_text);
+  expect(screen.getByLabelText('Load a saved resume')).toHaveValue(version.id);
+  expect(tables.get('resume_opportunities')?.upsert).not.toHaveBeenCalled();
 });
