@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { compareResumeLines } from '../services/resumeDiff';
 import { ResumeVersions } from '../components/ResumeVersions';
 import { deleteResumeVersion, linkResumeVersion, loadSavedResumes, saveResumeVersion } from '../services/resumeVersions';
 
@@ -16,6 +17,7 @@ function query(data: unknown, error: unknown = null) {
   const result = { data, error };
   return {
     select: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
     eq: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
     insert: vi.fn().mockReturnThis(),
@@ -169,4 +171,40 @@ describe('resume versions', () => {
     await waitFor(() => expect(screen.queryByText('Loading resume versions…')).not.toBeInTheDocument());
   });
 
+});
+
+//= openspec/changes/improve-resume-workflows/specs/resume-workflows/spec.md#requirement-version-review
+//# ResumeGPT SHALL compare owned versions and drafts, distinguish submission and link usage and restore copies without updating saved records.
+it('compares a submission with the current draft or a linked version, then copies only after approval', async () => {
+  const linked = { ...version, name: 'Draft', id: 'saved-2', resume_text: 'TypeScript engineer' };
+  const select = vi.fn();
+  from.mockReturnValueOnce(query([linked, version])).mockReturnValueOnce(query([application]))
+    .mockReturnValueOnce(query([{ ...link, resume_version_id: linked.id }]));
+  render(<ResumeVersions userId={user} resumeText="Java" selectedVersionId={null} onSelect={select}
+    dirty targetApplicationId={1} confirmedId={version.id} />);
+  fireEvent.click(await screen.findByText('Compare versions'));
+  expect(screen.getByLabelText('Original version')).toHaveValue(version.id);
+  expect(screen.getByText(/Confirmed submission · Example/)).toBeVisible();
+  expect(screen.getByText('Added')).toBeVisible();
+  expect(screen.getByText('Removed')).toBeVisible();
+  fireEvent.change(screen.getByLabelText('Compare with'), { target: { value: linked.id } });
+  expect(screen.getByText('Edited')).toBeVisible();
+  expect(screen.getByText(/Linked draft · Example/)).toBeVisible();
+  fireEvent.click(screen.getByText('Stack changes'));
+  expect(screen.getByText('Stack changes')).toHaveAttribute('aria-pressed', 'true');
+  vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true));
+  fireEvent.click(screen.getByText('Restore Backend as draft'));
+  expect(select).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Restore Backend as draft'));
+  expect(select).toHaveBeenCalledWith(version.resume_text, null);
+  expect(from).toHaveBeenCalledTimes(3);
+  vi.unstubAllGlobals();
+});
+
+it('aligns repeated and reordered bullets without treating insertions as moves', () => {
+  const text = 'a\nb\na';
+  expect(compareResumeLines(text, 'c\n' + text).map(row => row.change)).toEqual(['Added', 'Unchanged', 'Unchanged', 'Unchanged']);
+  expect(compareResumeLines(text, 'b\na\na').map(row => row.change)).toEqual(['Moved', 'Moved', 'Unchanged']);
+  const long = 'x\n'.repeat(10000);
+  expect(compareResumeLines(long, long).every(row => row.change === 'Unchanged')).toBe(true);
 });

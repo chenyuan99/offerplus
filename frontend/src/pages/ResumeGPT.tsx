@@ -1,6 +1,6 @@
 import { Owlffer } from '../components/Owlffer';
 import { OwlfferLoader } from '../components/OwlfferLoader';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { ArrowUp, BriefcaseBusiness, ChartColumn, FileText, Layers, ShieldCheck } from 'lucide-react';
 import {
   analyzeResume,
@@ -10,8 +10,11 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
 import { ResumeVersions } from '../components/ResumeVersions';
+import { ResumeImport } from '../components/ResumeImport';
 import { OpportunityActions } from '../components/OpportunityActions';
-import type { JobSelection } from '../services/resumeOpportunity';
+import { workspaceHref, type JobSelection } from '../services/resumeOpportunity';
+import { useRememberDraft, WorkspaceDrafts } from '../services/workspaceDrafts';
+import { JobPicker } from '../components/JobPicker';
 import { Link } from 'react-router-dom';
 import { ResumeSemantic } from '../components/ResumeSemantic';
 import { loadProfileResume, saveProfileResume } from '../services/profileResume';
@@ -105,6 +108,8 @@ function AnalysisResults({ analysis, onEdit }: Readonly<{ analysis: Analysis; on
         <SimilarityMetric label="Text similarity" value={analysis.similarityScore} />
         <SimilarityMetric label="Job keyword coverage" value={analysis.keywordCoverage} />
       </div>
+      {analysis.requiredKeywords && <p className="text-sm wrap-anywhere"><strong>Required</strong> · {analysis.requiredKeywords.join(', ')}</p>}
+      {analysis.preferredKeywords && <p className="text-sm wrap-anywhere"><strong>Preferred</strong> · {analysis.preferredKeywords.join(', ')}</p>}
       <div className="grid gap-5 md:grid-cols-2">
         <KeywordList tone="bg-green-50 text-green-800" title="Matched keywords" keywords={analysis.matchedKeywords} />
         <div className="space-y-2">
@@ -267,22 +272,46 @@ function JobRanking({ resumeText }: Readonly<{ resumeText: string }>) {
   );
 }
 
+function hasResumeEdits(text: string, savedProfile: string, profileLoaded: boolean, hasVersion: boolean) {
+  if (!profileLoaded || text !== savedProfile) return true;
+  // Clearing an existing version is an edit even when the profile is empty.
+  return hasVersion && text === '';
+}
+
 function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selection?: JobSelection }>) {
   const job = selection?.job;
-  const [resumeText, setResumeText] = useState(selection?.version?.resume_text ?? '');
-  const [jobDescription, setJobDescription] = useState(job?.description ?? '');
+  const drafts = useContext(WorkspaceDrafts);
+  const current = workspaceHref(job);
+  const draftKey = current + (selection?.explicitVersionId ?? '');
+  const [kept] = useState(() => drafts?.get(draftKey));
+  const [confirmedId, setConfirmedId] = useState(job?.confirmedId ?? null);
+  const [resumeText, setResumeText] = useState(kept?.resume ?? selection?.version?.resume_text ?? '');
+  const [jobDescription, setJobDescription] = useState(kept?.description ?? job?.description ?? '');
+  const [savedDescription, setSavedDescription] = useState(job?.description ?? '');
+  const [savedBookmarkVersion, setSavedBookmarkVersion] = useState(job?.draftId ?? null);
+  const [review, setReview] = useState(false);
   const [profileText, setProfileText] = useState('');
   const [profileError, setProfileError] = useState('');
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileMessage, setProfileMessage] = useState('');
-  const [selectedVersionId, setSelectedVersionId] = useState<string | null>(selection?.version?.id ?? null);
+  const [selectedVersionId, setSelectedVersionId] = useState<string | null>(kept?.resume === undefined ? selection?.version?.id ?? null : null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [error, setError] = useState('');
   const resumeEditor = useRef<HTMLTextAreaElement>(null);
   const versions = useRef<HTMLElement>(null);
   const editResume = () => focusSection(resumeEditor.current);
-  const revision = useRef(selection?.version ? 1 : 0);
+  const [revision, setRevision] = useState(0);
+  const edited = useRef(Boolean(selection?.version) || kept?.resume !== undefined);
+  const resumeDirty = !selectedVersionId && (revision > 0 || kept?.resume !== undefined)
+    && hasResumeEdits(resumeText, profileText, profileLoaded, Boolean(selection?.version ?? job?.draftId));
+  const bookmarkChanged = Boolean(job?.savedJobId) && selectedVersionId !== savedBookmarkVersion
+    && (!selection?.explicitVersionId || revision > 0 || kept?.versionId !== undefined);
+  const jobDirty = jobDescription !== savedDescription || bookmarkChanged;
+
+  useRememberDraft(draftKey, {
+    resumeText, resumeDirty, jobDescription, savedDescription, selectedVersionId, bookmarkChanged,
+  });
 
   useEffect(() => {
     let active = true;
@@ -293,7 +322,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
         const text = savedText.slice(0, MAX_RESUME_MATCH_TEXT_LENGTH);
         setProfileText(savedText);
         setProfileLoaded(true);
-        if (revision.current === 0) setResumeText(text);
+        if (!edited.current) setResumeText(text);
       } catch {
         if (active) setProfileError('Could not load your profile resume. You can paste text instead.');
       }
@@ -303,7 +332,8 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
   }, [userId]);
 
   function updateResume(text: string, versionId: string | null = null) {
-    revision.current += 1;
+    edited.current = true;
+    setRevision(value => value + 1);
     setResumeText(text);
     setSelectedVersionId(versionId);
     setProfileMessage('');
@@ -362,18 +392,27 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
             </Link>
           </div> : <p className="mt-1 text-sm text-gray-600">Compare your resume with a job description and see which skills match.</p>}
         </div>
-        <button type="button" aria-label="Saved versions"
-          className="col-start-2 row-start-1 inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 sm:row-span-2"
-          onClick={() => focusSection(versions.current)}>
-          <Layers aria-hidden="true" className="size-4" /> <span className="hidden sm:inline">Saved versions</span><span className="sm:hidden">Versions</span>
-        </button>
+        <div className="col-span-full mt-3 flex flex-wrap items-center justify-end gap-2 sm:col-span-1 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0">
+          <button type="button" aria-label="Saved versions"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            onClick={() => focusSection(versions.current)}>
+            <Layers aria-hidden="true" className="size-4" /> <span className="hidden sm:inline">Saved versions</span><span className="sm:hidden">Versions</span>
+          </button>
+          {drafts && <JobPicker current={current} userId={userId} dirty={resumeDirty || jobDirty}
+            discard={() => drafts.delete(draftKey)} review={() => {
+              setReview(true);
+              focusSection(resumeDirty ? versions.current : document.getElementById('job-description'));
+            }} />}
+        </div>
       </header>
 
+      {kept && (resumeDirty || jobDirty) && <p className="text-sm text-gray-600">Unsaved edits restored for this workspace.</p>}
       <section className="rounded-xl border border-gray-200 bg-white shadow-sm" aria-label="Resume and job description">
         <div className="grid gap-5 p-4 sm:p-6 md:grid-cols-2 md:gap-6">
           <div className="min-w-0 space-y-2">
             <TextEditor inputRef={resumeEditor} id="resume-text" label="Resume text" value={resumeText}
               placeholder="Paste your resume or load a saved version" onChange={updateResume} />
+            <ResumeImport key={revision} onReplace={text => { if (text !== resumeText) updateResume(text); }} />
             <div className="flex flex-wrap items-center gap-x-4 text-sm">
               {profileText && resumeText !== profileText && (
                 <button type="button" className={textAction} onClick={() => updateResume(profileText.slice(0, MAX_RESUME_MATCH_TEXT_LENGTH))}>
@@ -393,7 +432,11 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
           <div className="min-w-0 space-y-3">
             <TextEditor id="job-description" label="Job description" value={jobDescription}
               placeholder="Paste the job responsibilities, skills and requirements" onChange={updateJob} />
-            {job && <OpportunityActions job={job} userId={userId} description={jobDescription} versionId={selectedVersionId} />}
+            {review && jobDirty && <p className="text-sm text-gray-600">
+              {job ? 'Save your job changes below before switching.' : 'Freeform descriptions can only be kept for this session.'}
+            </p>}
+            {job && <OpportunityActions job={job} userId={userId} description={jobDescription} versionId={selectedVersionId}
+              onSaved={(text, id) => { setSavedDescription(text); setSavedBookmarkVersion(id); }} onConfirmed={setConfirmedId} />}
           </div>
         </div>
         <div className="flex flex-col gap-3 rounded-b-xl border-t border-gray-200 bg-gray-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -410,8 +453,9 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
       </section>
 
       {analysis && <AnalysisResults analysis={analysis} onEdit={editResume} />}
+      {review && resumeDirty && <p className="text-sm text-gray-600">Save your draft as a named version before switching jobs.</p>}
       <ResumeVersions ref={versions} userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
-        jobDescription={jobDescription} targetApplicationId={job?.applicationId}
+        jobDescription={jobDescription} targetApplicationId={job?.applicationId} confirmedId={confirmedId} dirty={resumeDirty}
         onSelect={updateResume} onEdit={editResume} match={analysis} />
       <div className={analysis ? 'grid items-start gap-5 md:grid-cols-2' : undefined}>
         {analysis && <TailoringGuidance resumeText={resumeText} jobDescription={jobDescription} />}

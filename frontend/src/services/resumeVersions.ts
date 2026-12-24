@@ -28,6 +28,7 @@ export interface ResumeApplication {
   job_title: string;
   company_name: string;
   date_applied: string;
+  resume_confirmations?: { resume_version_id: string } | { resume_version_id: string }[] | null;
 }
 
 export interface SavedResumeData {
@@ -55,7 +56,7 @@ export async function loadSavedResumes(userId: string): Promise<SavedResumeData>
       .select(VERSION_COLUMNS).eq('user_id', userId)
       .order('created_at', { ascending: false }),
     supabase.from('applications')
-      .select('id,job_title,company_name,date_applied').eq('user_id', userId)
+      .select('id,job_title,company_name,date_applied,resume_confirmations(resume_version_id)').eq('user_id', userId).is('deleted_at', null)
       .order('date_applied', { ascending: false }),
     supabase.from('application_resume_versions')
       .select(LINK_COLUMNS).eq('user_id', userId),

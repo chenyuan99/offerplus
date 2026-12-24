@@ -316,3 +316,13 @@ Deno.test('authenticated agent requests cannot discover private referrals or cou
     assert.equal((await call('GET', path)).status, 404)
   }
 })
+
+Deno.test('resume API preserves technical phrases and ignores benefits copy', async () => {
+  const { call } = await setup()
+  const response = await call('POST', '/resume/analyze', { body: {
+    resume_text: 'Java Spring Boot SQL', job_description: 'Required: Java, Spring Boot, SQL, Kafka. We offer competitive benefits. We are an equal opportunity employer.',
+  } })
+  assert.equal(response.status, 200)
+  assert.equal(response.data.keywordCoverage, 75)
+  assert.deepEqual(response.data.missingKeywords, ['kafka'])
+})

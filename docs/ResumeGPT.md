@@ -4,8 +4,8 @@ ResumeGPT is an authenticated workspace at `/resumegpt`. It replaces the legacy 
 
 ## How to use it
 
-1. Sign in, open ResumeGPT from the navigation, and use your existing extracted profile resume, paste text, or select a saved resume version. Upload PDF or DOCX through the existing profile/JobGPT workflow to extract text. Legacy `.doc` and image-only scans require conversion or OCR before extraction.
-2. Paste a job description, then run lexical analysis. A term-frequency cosine score measures text similarity (0–100); unique keyword coverage measures the share of distinct description terms also found in the resume. Neither score estimates hiring probability or ATS acceptance. Review existing and missing terms; missing words are not proof of missing skills.
+1. Open ResumeGPT and use your profile resume, paste text or load a saved version. **Import resume** reads DOCX, TXT and Markdown locally. Review the preview, then cancel or replace the draft. Saving to Profile or creating a version is a separate action.
+2. Paste a job description and choose **Analyze match**. Text similarity measures term-frequency cosine similarity. Coverage counts distinct job keywords present in the resume. The matcher recognizes Spring Boot as one phrase, groups labeled required and preferred terms and ignores common benefits and equal opportunity boilerplate. Scores do not estimate hiring probability or ATS acceptance.
 3. Add several job descriptions to compare them with the same resume. Identical scores preserve input order.
 4. Save a named immutable text snapshot and link it to an existing application. Editing text creates a new version, and deletion removes associations but preserves applications.
 5. Optionally request tailoring or semantic analysis. These actions send the selected resume and job text to OpenAI after the disclosed user action. Tailoring provides evidence-backed advice and does not rewrite or submit your resume. Semantic comparison reports embedding cosine in the range −1 to 1, separate from keyword scores. No embeddings are stored.
@@ -14,6 +14,10 @@ Each resume or job description is limited to 20,000 characters. Lexical matching
 
 ## Working from a saved job or application
 
+Use **Choose job** to search applications and saved jobs by company or role. **Switch job** lets you keep edits, review and save them, or discard them. Kept edits live in memory for this account until you leave or reload ResumeGPT. Freeform descriptions are temporary.
+
+**Compare versions** shows changes between two saved snapshots or a snapshot and the editable draft. The original defaults to the confirmed submission when available. Review linked drafts and confirmed submissions separately. Restoring a copy leaves the description, saved snapshots and submission record intact.
+
 Choose **Open in ResumeGPT** on a saved job or **ResumeGPT** on a dashboard row. Paste the description once and save it explicitly. The Chrome extension still sends only listing metadata. Saving a bookmark draft leaves the application tracker unchanged. When the extension records an application, ResumeGPT uses the bookmark context until you save an application description.
 
 With a description entered, **Use recommended version** loads the highest positive local text-similarity match from your saved versions. Equal scores keep the first result in the newest-first list. Selection replaces the editable text. Save edits as a named version first if you want to keep them. Recommendations do not update the profile or confirm a submission.
@@ -21,7 +25,7 @@ With a description entered, **Use recommended version** loads the highest positi
 - On a bookmark, save the description and selected version together.
 - On an application, save the description and use **Link selected version** to keep a draft and optional comparison scores. Choose **Confirm I submitted this version** only after an actual submission. Confirmation records one user-reported text version per application. No document is sent.
 - Expand **Submitted resume** on the dashboard to inspect that confirmed text and open it in JobGPT. A later draft link leaves confirmation intact. Clear or replace confirmation before deleting the version. Retain original submitted files separately.
-- **Continue in JobGPT** opens the saved role and selected version for review. Deselect the version to exclude it. Generating sends the listed job details, prompt and included resume to OpenAI only after consent.
+- **Continue in JobGPT** opens the selected version. From the dashboard, JobGPT prefers a confirmed submission, then a linked draft, then the profile resume. ResumeGPT still opens the draft first. Edit, clear or exclude the background in JobGPT. Profile text requires explicit opt-in. Review the job and prompt before consenting to send them with the edited background to OpenAI.
 
 ### Integration points
 
