@@ -70,7 +70,13 @@ export function H1B() {
       {/* Content based on view mode */}
       <div className="fade-in-up">
         {viewMode === 'native' ? (
-          <H1BViewerNative />
+          <>
+            <p className="mb-4 text-sm text-gray-600">
+              U.S. Department of Labor H-1B labor condition applications · FY2025 through Q3
+              (October 2024–June 2025). These filings do not establish visa approval.
+            </p>
+            <H1BViewerNative />
+          </>
         ) : (
           <TableauView />
         )}

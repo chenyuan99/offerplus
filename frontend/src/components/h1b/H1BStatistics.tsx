@@ -76,8 +76,8 @@ export function H1BStatisticsComponent({
             </div>
           </div>
           <div className="ml-4 min-w-0 max-w-full wrap-anywhere">
-            <p className="text-sm font-medium text-gray-600 uppercase tracking-wide">Average Salary</p>
-            <p className="text-2xl font-bold text-gray-900">{formatCurrency(statistics.averageSalary)}</p>
+            <p className="text-sm font-medium text-gray-600 uppercase tracking-wide">Average starting wage (yearly filings)</p>
+            <p className="text-2xl font-bold text-gray-900">{statistics.averageSalary ? formatCurrency(statistics.averageSalary) : 'N/A'}</p>
           </div>
         </div>
       </div>

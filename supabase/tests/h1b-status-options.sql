@@ -22,4 +22,18 @@ BEGIN
   END IF;
 END;
 $$;
+INSERT INTO h1b_applications(case_number, employer_name, wage_rate_of_pay_from, wage_unit_of_pay, case_status)
+VALUES ('y1','Test Desk',90000,'Year','CERTIFIED-WITHDRAWN'),
+       ('h1','Test Desk',25.50,'Hour','DENIED');
+DO $$
+DECLARE
+  summary json := get_h1b_basic_stats();
+BEGIN
+  IF summary->>'totalApplications' IS DISTINCT FROM '8'
+    OR summary->>'averageSalary' IS DISTINCT FROM '90000'
+    OR summary->'topEmployers'->0->>'count' IS DISTINCT FROM '2'
+    OR (get_h1b_stats_by_employer('desk')->>'certificationRate')::numeric IS DISTINCT FROM 50 THEN
+    RAISE EXCEPTION 'Unexpected filing counts, wage units or certifications';
+  END IF;
+END $$;
 ROLLBACK;

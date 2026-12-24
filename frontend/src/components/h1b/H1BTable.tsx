@@ -43,12 +43,12 @@ export function H1BTable({
   };
 
   const formatCurrency = (amount: number | null | undefined) => {
-    if (!amount) return 'N/A';
+    if (amount == null) return 'N/A';
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
       currency: 'USD',
       minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
+      maximumFractionDigits: 2,
     }).format(amount);
   };
 
@@ -56,6 +56,7 @@ export function H1BTable({
     if (!dateString) return 'N/A';
     try {
       return new Date(dateString).toLocaleDateString('en-US', {
+        timeZone: 'UTC',
         year: 'numeric',
         month: 'short',
         day: 'numeric'
@@ -175,6 +176,7 @@ export function H1BTable({
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                   {formatCurrency(record.wage_rate_of_pay_from)}
+                  {record.wage_unit_of_pay && <span> / {record.wage_unit_of_pay}</span>}
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                   {record.worksite_city && record.worksite_state
