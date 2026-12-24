@@ -11,8 +11,8 @@ struct SavedJobsView: View {
     @State private var request = UUID()
 
     private var matches: [SavedRole] {
-        (jobs ?? []).filter { search.isEmpty || $0.company_name.localizedCaseInsensitiveContains(search)
-            || $0.job_title.localizedCaseInsensitiveContains(search) }
+        (jobs ?? []).filter { search.isEmpty || $0.companyName.localizedCaseInsensitiveContains(search)
+            || $0.jobTitle.localizedCaseInsensitiveContains(search) }
     }
 
     var body: some View {
@@ -36,16 +36,16 @@ struct SavedJobsView: View {
                 }
                 ForEach(matches) { job in
                     HStack(spacing: 12) {
-                        EmployerLogo(name: job.company_name)
+                        EmployerLogo(name: job.companyName)
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(job.company_name).font(.headline)
-                            Text(job.job_title).font(.subheadline)
-                            if job.application_id != nil {
+                            Text(job.companyName).font(.headline)
+                            Text(job.jobTitle).font(.subheadline)
+                            if job.applicationID != nil {
                                 Label("In applications", systemImage: "checkmark.circle").font(.caption)
                             }
                         }
                         Spacer()
-                        if let url = Listing.safeLink(job.job_url) {
+                        if let url = Listing.safeLink(job.jobURL) {
                             Link(destination: url) {
                                 Label("Open listing", systemImage: "arrow.up.right").labelStyle(.iconOnly)
                                     .frame(width: 44, height: 44)

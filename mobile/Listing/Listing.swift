@@ -2,10 +2,18 @@ import Foundation
 
 struct SavedRole: Decodable, Identifiable {
     let id: UUID
-    let company_name: String
-    let job_title: String
-    let job_url: String
-    let application_id: Int?
+    let companyName: String
+    let jobTitle: String
+    let jobURL: String
+    let applicationID: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case companyName = "company_name"
+        case jobTitle = "job_title"
+        case jobURL = "job_url"
+        case applicationID = "application_id"
+    }
 }
 
 struct ListingReceipt: Decodable {
@@ -21,11 +29,16 @@ struct ListingReceipt: Decodable {
 //= openspec/changes/upgrade-ios-tracker/specs/ios-opportunities/spec.md#requirement-saved-roles
 //# The app and Share Extension SHALL require review of an HTTPS listing and save it to the signed-in account without applying.
 struct Listing: Encodable {
-    let expected_owner: UUID
+    let expectedOwner: UUID
     let link: String
     let company: String
     let title: String
     let reviewed = ""
+
+    enum CodingKeys: String, CodingKey {
+        case expectedOwner = "expected_owner"
+        case link, company, title, reviewed
+    }
 
     static func safeLink(_ text: String) -> URL? {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -41,7 +54,7 @@ struct Listing: Encodable {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let url = Self.safeLink(link), (1...300).contains(company.unicodeScalars.count),
               (1...300).contains(title.unicodeScalars.count) else { return nil }
-        self.expected_owner = owner
+        self.expectedOwner = owner
         self.link = url.absoluteString
         self.company = company
         self.title = title

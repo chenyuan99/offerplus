@@ -55,8 +55,14 @@ private struct SubmittedResumeView: View {
     }
 
     private func load() async {
-        struct Content: Decodable { let resume_text: String }
-        struct Row: Decodable { let resume_versions: Content }
+        struct Content: Decodable {
+            let resumeText: String
+            enum CodingKeys: String, CodingKey { case resumeText = "resume_text" }
+        }
+        struct Row: Decodable {
+            let version: Content
+            enum CodingKeys: String, CodingKey { case version = "resume_versions" }
+        }
         failed = false
         do {
             guard let owner = application.user_id else { throw URLError(.userAuthenticationRequired) }
@@ -64,7 +70,7 @@ private struct SubmittedResumeView: View {
                 .select("resume_versions(resume_text)").eq("user_id", value: owner)
                 .eq("application_id", value: application.id).eq("resume_version_id", value: version.id)
                 .single().execute().value
-            text = row.resume_versions.resume_text
+            text = row.version.resumeText
         } catch { failed = true }
     }
 }

@@ -7,13 +7,15 @@ struct ResumeConfirmation: Decodable {
         let id: UUID
         let name: String
     }
-    let resume_versions: Version
+    let version: Version
+
+    enum CodingKeys: String, CodingKey { case version = "resume_versions" }
 
     enum State {
         case loading, unavailable, unconfirmed, confirmed(Version)
         init(rows: [ResumeConfirmation]?) {
             guard let rows else { self = .unavailable; return }
-            if let row = rows.first { self = .confirmed(row.resume_versions) }
+            if let row = rows.first { self = .confirmed(row.version) }
             else { self = .unconfirmed }
         }
     }
@@ -23,12 +25,20 @@ struct ResumeConfirmation: Decodable {
 //# The app SHALL show employer cooldowns, keep unknown expiry blocked and allow optional local reminders for future eligibility dates.
 struct Cooldown: Decodable, Identifiable {
     let id: Int
-    let company_name: String
-    let starts_on: String
-    let eligible_on: String?
+    let companyName: String
+    let startsOn: String
+    let eligibleOn: String?
     let reason: String
     let notes: String?
-    let cleared_at: String?
+    let clearedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, reason, notes
+        case companyName = "company_name"
+        case startsOn = "starts_on"
+        case eligibleOn = "eligible_on"
+        case clearedAt = "cleared_at"
+    }
 
     static var calendar: Calendar {
         var cal = Calendar(identifier: .gregorian)
@@ -50,15 +60,15 @@ struct Cooldown: Decodable, Identifiable {
 
     enum Status { case scheduled, blocked, unknown, elapsed, cleared }
     func status(on day: String) -> Status {
-        if cleared_at != nil { return .cleared }
-        if starts_on > day { return .scheduled }
-        guard let eligible_on else { return .unknown }
-        return eligible_on <= day ? .elapsed : .blocked
+        if clearedAt != nil { return .cleared }
+        if startsOn > day { return .scheduled }
+        guard let eligibleOn else { return .unknown }
+        return eligibleOn <= day ? .elapsed : .blocked
     }
 
     func reminderDate(now: Date, timeZone: TimeZone = .current) -> Date? {
-        guard cleared_at == nil, let eligible_on, eligible_on > Self.day(now),
-              let midnight = Self.date(eligible_on) else { return nil }
+        guard clearedAt == nil, let eligibleOn, eligibleOn > Self.day(now),
+              let midnight = Self.date(eligibleOn) else { return nil }
         var parts = Self.calendar.dateComponents([.year, .month, .day], from: midnight)
         parts.hour = 9
         parts.timeZone = timeZone
@@ -70,33 +80,41 @@ struct Cooldown: Decodable, Identifiable {
 
     func label(on today: String) -> String {
         switch status(on: today) {
-        case .scheduled: return "Starts \(starts_on)"
-        case .blocked: return "Blocked until \(eligible_on ?? "")"
+        case .scheduled: return "Starts \(startsOn)"
+        case .blocked: return "Blocked until \(eligibleOn ?? "")"
         case .unknown: return "Blocked · End date unknown"
-        case .elapsed: return "Cooldown ended \(eligible_on ?? "")"
+        case .elapsed: return "Cooldown ended \(eligibleOn ?? "")"
         case .cleared: return "Cleared"
         }
     }
 }
 
 struct CooldownUpdate: Encodable {
-    let user_id: UUID
-    let company_name: String
-    let starts_on: String
-    let eligible_on: String?
+    let userID: UUID
+    let companyName: String
+    let startsOn: String
+    let eligibleOn: String?
     let reason: String
     let notes: String
 
     // The server needs explicit nulls to remove a date or reactivate a cleared record.
-    enum CodingKeys: String, CodingKey { case user_id, company_name, starts_on, eligible_on, reason, notes, cleared_at }
+    enum CodingKeys: String, CodingKey {
+        case userID = "user_id"
+        case companyName = "company_name"
+        case startsOn = "starts_on"
+        case eligibleOn = "eligible_on"
+        case reason, notes
+        case clearedAt = "cleared_at"
+    }
+
     func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
-        try values.encode(user_id, forKey: .user_id)
-        try values.encode(company_name, forKey: .company_name)
-        try values.encode(starts_on, forKey: .starts_on)
-        try values.encode(eligible_on, forKey: .eligible_on)
+        try values.encode(userID, forKey: .userID)
+        try values.encode(companyName, forKey: .companyName)
+        try values.encode(startsOn, forKey: .startsOn)
+        try values.encode(eligibleOn, forKey: .eligibleOn)
         try values.encode(reason, forKey: .reason)
         try values.encode(notes, forKey: .notes)
-        try values.encodeNil(forKey: .cleared_at)
+        try values.encodeNil(forKey: .clearedAt)
     }
 }

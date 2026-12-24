@@ -55,7 +55,7 @@ final class ShareViewController: UIViewController {
 
     // Reuse the widget's short-lived access token. Refresh credentials stay in the app.
     private func submit(_ listing: Listing) async throws -> ListingReceipt {
-        guard account == listing.expected_owner, let token = defaults?.string(forKey: "accessToken") else {
+        guard account == listing.expectedOwner, let token = defaults?.string(forKey: "accessToken") else {
             throw URLError(.userAuthenticationRequired)
         }
         var request = URLRequest(url: Config.supabaseURL.appendingPathComponent("rest/v1/rpc/tailor_listing"))

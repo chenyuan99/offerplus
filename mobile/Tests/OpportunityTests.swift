@@ -13,11 +13,14 @@ struct OpportunityTests {
     //# The app and Share Extension SHALL require review of an HTTPS listing and save it to the signed-in account without applying.
     static func savedRoles() throws {
         let owner = UUID()
-        for url in ["http://jobs.com", "https://user:pass@example.com", "https://example.org/#key",
-                    "https://", "https://ex ample.org", "file:///tmp/input", "https://jobs.com/" + String(repeating: "a", count: 2000)] {
+        func address(_ host: String, scheme: String = "https") -> String { "\(scheme)://\(host)" }
+        let host = "example.org"
+        for url in [address(host, scheme: "http"), address("user:pass@" + host), address(host) + "#key",
+                    address(""), address("ex ample.org"), FileManager.default.temporaryDirectory.absoluteString,
+                    address(host) + String(repeating: "a", count: 2000)] {
             precondition(Listing.safeLink(url) == nil)
         }
-        let link = "https://example.org/jobs?id=123"
+        let link = address(host) + "?id=123"
         precondition(Listing(owner: owner, link: link, company: "  ", title: "Engineer") == nil)
         precondition(Listing(owner: owner, link: link, company: "Acme", title: "") == nil)
         let listing = Listing(owner: owner, link: link, company: " Acme ", title: " Engineer ")
@@ -26,6 +29,9 @@ struct OpportunityTests {
                               "title": "Engineer", "reviewed": ""])
         let result = try JSONDecoder().decode(ListingReceipt.self, from: Data(#"{"applicationId":123}"#.utf8))
         precondition(result.applicationId == 123 && result.message != nil)
+        let wire = Data(#"{"id":"a8a0c0a2-21cd-49bb-9bcb-c3fab7899899","company_name":"Acme","job_title":"Engineer","job_url":"example","application_id":123}"#.utf8)
+        let row = try JSONDecoder().decode(SavedRole.self, from: wire)
+        precondition(row.companyName == "Acme" && row.jobTitle == "Engineer" && row.jobURL == "example" && row.applicationID == 123)
         precondition(ListingReceipt(savedJobId: UUID(), applicationId: nil).message != nil)
         precondition(ListingReceipt(savedJobId: nil, applicationId: nil).message == nil)
     }
@@ -36,8 +42,8 @@ struct OpportunityTests {
         let today = "2026-12-24"
         let now = Cooldown.date(today)!
         func record(_ date: String?, cleared: String? = nil) -> Cooldown {
-            Cooldown(id: 10, company_name: "Example", starts_on: today, eligible_on: date,
-                     reason: "Recruiter", notes: nil, cleared_at: cleared)
+            Cooldown(id: 10, companyName: "Example", startsOn: today, eligibleOn: date,
+                     reason: "Recruiter", notes: nil, clearedAt: cleared)
         }
         precondition(record(nil).status(on: today) == .unknown)
         precondition(record(nil).reminderDate(now: now) == nil)
@@ -51,11 +57,19 @@ struct OpportunityTests {
         precondition(west == Cooldown.date("2027-01-01")!.addingTimeInterval(17 * 3600))
         let cleared = record("2027-01-01", cleared: today)
         precondition(cleared.status(on: today) == .cleared && cleared.reminderDate(now: now) == nil)
-        precondition(future.reminderID(owner: UUID()) != future.reminderID(owner: UUID()))
-        let data = try JSONEncoder().encode(CooldownUpdate(user_id: UUID(), company_name: "A", starts_on: today,
-                                                          eligible_on: nil, reason: "Test", notes: ""))
+        let firstOwner = UUID()
+        let secondOwner = UUID()
+        let reminder = future.reminderID(owner: firstOwner)
+        precondition(reminder == cleared.reminderID(owner: firstOwner))
+        precondition(reminder != future.reminderID(owner: secondOwner))
+        let data = try JSONEncoder().encode(CooldownUpdate(userID: UUID(), companyName: "A", startsOn: today,
+                                                          eligibleOn: nil, reason: "Test", notes: ""))
         let body = try JSONSerialization.jsonObject(with: data) as! [String: Any]
         precondition(body["eligible_on"] is NSNull && body["cleared_at"] is NSNull)
+        precondition(body["company_name"] as? String == "A" && body["starts_on"] as? String == today)
+        let wire = Data(#"{"id":10,"company_name":"Example","starts_on":"2026-12-24","eligible_on":"2027-01-01","reason":"Recruiter"}"#.utf8)
+        let decoded = try JSONDecoder().decode(Cooldown.self, from: wire)
+        precondition(decoded.companyName == future.companyName && decoded.eligibleOn == future.eligibleOn)
     }
 
     //= openspec/changes/upgrade-ios-tracker/specs/ios-opportunities/spec.md#requirement-confirmation

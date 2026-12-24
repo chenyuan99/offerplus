@@ -66,11 +66,11 @@ struct CooldownsView: View {
                     .disabled(store.rows == nil || store.failed)
             }
             .sheet(isPresented: $showingEditor) { CooldownEditor(store: store, row: editing) }
-            .confirmationDialog("Clear the cooldown for \(clearing?.company_name ?? "")?",
+            .confirmationDialog("Clear the cooldown for \(clearing?.companyName ?? "")?",
                                 isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } }),
                                 titleVisibility: .visible, presenting: clearing) { row in
                 Button("Clear cooldown", role: .destructive) { Task { await store.clear(row) } }
-                Button("Cancel", role: .cancel) {}
+                Button("Cancel", role: .cancel) { clearing = nil }
             }
             .alert("Reapply", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) {
                 Button("OK") { store.message = nil }
@@ -86,9 +86,9 @@ struct CooldownsView: View {
     private func cooldown(_ row: Cooldown) -> some View {
         let enabled = store.reminders.contains(row.reminderID(owner: store.owner))
         return HStack(spacing: 12) {
-            EmployerLogo(name: row.company_name)
+            EmployerLogo(name: row.companyName)
             VStack(alignment: .leading, spacing: 5) {
-                Text(row.company_name).font(.headline)
+                Text(row.companyName).font(.headline)
                 Text(row.label(on: Cooldown.day(Date()))).font(.subheadline.bold())
                     .foregroundStyle(Color.accentColor)
                 Text(row.reason).font(.caption).lineLimit(2)
@@ -101,11 +101,11 @@ struct CooldownsView: View {
                 }.buttonStyle(.borderless)
             }
             Menu {
-                Button(row.cleared_at == nil ? "Edit cooldown" : "Restart cooldown") {
+                Button(row.clearedAt == nil ? "Edit cooldown" : "Restart cooldown") {
                     editing = row
                     showingEditor = true
                 }
-                if row.cleared_at == nil {
+                if row.clearedAt == nil {
                     Button("Clear cooldown", role: .destructive) { clearing = row }
                 }
             } label: {
@@ -132,19 +132,19 @@ private struct CooldownEditor: View {
     init(store: CooldownStore, row: Cooldown?) {
         self.store = store
         self.row = row
-        _company = State(initialValue: row?.company_name ?? "")
+        _company = State(initialValue: row?.companyName ?? "")
         _reason = State(initialValue: row?.reason ?? "")
         _notes = State(initialValue: row?.notes ?? "")
-        let first = row.flatMap { Cooldown.date($0.starts_on) } ?? Date()
+        let first = row.flatMap { Cooldown.date($0.startsOn) } ?? Date()
         _start = State(initialValue: first)
-        _end = State(initialValue: row?.eligible_on.flatMap(Cooldown.date) ?? first)
-        _known = State(initialValue: row?.eligible_on != nil)
+        _end = State(initialValue: row?.eligibleOn.flatMap(Cooldown.date) ?? first)
+        _known = State(initialValue: row?.eligibleOn != nil)
     }
 
     private var employer: String { company.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var source: String { reason.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var duplicate: Bool {
-        row == nil && (store.rows ?? []).contains { $0.company_name.caseInsensitiveCompare(employer) == .orderedSame }
+        row == nil && (store.rows ?? []).contains { $0.companyName.caseInsensitiveCompare(employer) == .orderedSame }
     }
 
     var body: some View {
@@ -191,8 +191,8 @@ private struct CooldownEditor: View {
         busy = true
         defer { busy = false }
         do {
-            try await store.save(CooldownUpdate(user_id: store.owner, company_name: employer,
-                                               starts_on: Cooldown.day(start), eligible_on: known ? Cooldown.day(end) : nil,
+            try await store.save(CooldownUpdate(userID: store.owner, companyName: employer,
+                                               startsOn: Cooldown.day(start), eligibleOn: known ? Cooldown.day(end) : nil,
                                                reason: source, notes: notes))
             dismiss()
         } catch { failed = true }

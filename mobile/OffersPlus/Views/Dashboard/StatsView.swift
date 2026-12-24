@@ -24,7 +24,9 @@ struct StatsView: View {
                 Label("\(stage.title) · \(stats.count(stage))", systemImage: "line.3.horizontal.decrease.circle")
             }
         } else {
-            let columns = width == .regular ? 6 : (typeSize > .xLarge ? 2 : 3)
+            let compactColumns = typeSize > .xLarge ? 2 : 3
+            let columns = width == .regular ? 6 : compactColumns
+            let selectedText: Color = scheme == .dark ? .black : .white
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 0) {
                 ForEach(options, id: \.self) { item in
                     let selected = item == stage
@@ -39,7 +41,7 @@ struct StatsView: View {
                         .lineLimit(1).minimumScaleFactor(0.76)
                         .frame(maxWidth: .infinity)
                         .padding(.horizontal, 6).padding(.vertical, 8)
-                        .foregroundStyle(selected ? (scheme == .dark ? Color.black : .white) : .primary)
+                        .foregroundStyle(selected ? selectedText : .primary)
                         .background(selected ? Color.accentColor : Color(uiColor: .secondarySystemBackground), in: Capsule())
                         .frame(minHeight: 44)
                     }

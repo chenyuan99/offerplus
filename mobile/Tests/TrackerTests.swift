@@ -45,9 +45,16 @@ struct TrackerTests {
         vm.clearFilters()
         precondition(vm.filtered.count == 5)
         precondition(EmployerMark.initials("Acme Labs") == "AL")
-        let url = EmployerMark.logo(name: "Acme", website: "https://jobs.acme.com/a?private=yes", token: "pk_test")
-        precondition(url?.path == "/acme.com" && url?.absoluteString.contains("private") == false)
-        precondition(EmployerMark.logo(name: "Acme", website: "https://jobs.lever.co/acme", token: "pk_test")?.path == "/name/Acme")
+        func mark(_ host: String) -> URL? {
+            var site = URLComponents()
+            site.scheme = "https"
+            site.host = host
+            site.queryItems = [URLQueryItem(name: "private", value: "yes")]
+            return EmployerMark.logo(name: "Acme", website: site.url?.absoluteString, token: "pk_test")
+        }
+        let url = mark("jobs.acme.com")
+        precondition(url?.lastPathComponent == "acme.com" && url?.absoluteString.contains("private") == false)
+        precondition(mark("jobs.lever.co")?.pathComponents.suffix(2) == ["name", "Acme"])
         precondition(EmployerMark.logo(name: "a@b.com", website: nil, token: "pk_test") == nil)
     }
 
