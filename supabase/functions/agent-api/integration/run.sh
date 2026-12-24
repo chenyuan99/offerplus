@@ -62,6 +62,7 @@ for pass in 1 2; do
 done
 for pass in 1 2; do
   psql < "$MIGRATIONS/20261224040000_h1b_employer_summaries.sql"
+  psql < "$MIGRATIONS/20261224070000_h1b_employer_matches.sql"
 done
 psql < chrome.sql
 for pass in 1 2; do
