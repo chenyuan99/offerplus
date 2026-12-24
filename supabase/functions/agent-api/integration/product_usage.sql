@@ -1,25 +1,26 @@
 BEGIN;
 --= openspec/changes/measure-product-usage/specs/product-usage/spec.md#requirement-private-counters
 --# OfferPlus SHALL aggregate fixed actions by authenticated account and UTC day in private Supabase storage and restrict usage reports to operators.
-INSERT INTO product_metrics.daily VALUES
-  (timezone('UTC', now())::date - 90, 'saved_jobs.open', '11111111-1111-1111-1111-111111111111', 7);
 DO $$
+DECLARE
+  web_role CONSTANT name := 'authenticated';
+  claim_key CONSTANT text := 'request.jwt.claim.sub';
+  alice CONSTANT text := '11111111-1111-1111-1111-111111111111';
+  opened CONSTANT text := 'saved_jobs.open';
+  invalid text;
 BEGIN
+  INSERT INTO product_metrics.daily VALUES (timezone('UTC', now())::date - 90, opened, alice::uuid, 7);
   IF has_function_privilege('anon','public.record_product_usage(text)','execute')
-    OR has_schema_privilege('authenticated','product_metrics','usage')
+    OR has_schema_privilege(web_role,'product_metrics','usage')
     OR has_schema_privilege('anon','product_metrics','usage')
-    OR has_function_privilege('authenticated','product_metrics.report(integer)','execute')
-    OR has_table_privilege('authenticated','product_metrics.daily','select,insert,update,delete') THEN
+    OR has_function_privilege(web_role,'product_metrics.report(integer)','execute')
+    OR has_table_privilege(web_role,'product_metrics.daily','select,insert,update,delete') THEN
     RAISE EXCEPTION 'Unexpected app access to telemetry';
   END IF;
-END $$;
-SET LOCAL ROLE authenticated;
-SET LOCAL request.jwt.claim.sub = '11111111-1111-1111-1111-111111111111';
-SELECT public.record_product_usage('saved_jobs.open');
-SELECT public.record_product_usage('saved_jobs.open');
-DO $$
-DECLARE invalid text;
-BEGIN
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config(claim_key, alice, true);
+  PERFORM public.record_product_usage(opened);
+  PERFORM public.record_product_usage(opened);
   FOREACH invalid IN ARRAY ARRAY[NULL,'swelist.new','free form','saved_jobs.open?secret'] LOOP
     BEGIN
       PERFORM public.record_product_usage(invalid);
@@ -27,43 +28,43 @@ BEGIN
     EXCEPTION WHEN invalid_parameter_value THEN NULL;
     END;
   END LOOP;
-END $$;
-SET LOCAL request.jwt.claim.sub = '22222222-2222-2222-2222-222222222222';
-SELECT public.record_product_usage('saved_jobs.open');
-RESET ROLE;
-DO $$
-BEGIN
+  PERFORM set_config(claim_key, '22222222-2222-2222-2222-222222222222', true);
+  PERFORM public.record_product_usage(opened);
+  RESET ROLE;
   IF NOT EXISTS (SELECT FROM product_metrics.report() WHERE feature='saved_jobs' AND action='open' AND total=3 AND accounts=2)
-    OR (SELECT count(*) FROM product_metrics.daily WHERE action='saved_jobs.open') <> 2 THEN
+    OR (SELECT count(*) FROM product_metrics.daily WHERE action=opened) <> 2 THEN
     RAISE EXCEPTION 'Incorrect daily aggregation, expiry or account attribution';
   END IF;
 END $$;
 
 --= openspec/changes/measure-product-usage/specs/product-usage/spec.md#requirement-bookmark-attribution
 --# OfferPlus SHALL distinguish new swelist bookmarks from repeated saves on the server without collecting CLI searches.
-SET LOCAL request.headers = '{"x-offerplus-source":"swelist"}';
-SET LOCAL ROLE authenticated;
-SELECT public.tailor_listing(auth.uid(),'https://example.test/web','Example','Developer','');
-RESET ROLE;
-SET LOCAL ROLE service_role;
 DO $$
-DECLARE owner_id uuid := '11111111-1111-1111-1111-111111111111';
+DECLARE
+  owner_id CONSTANT uuid := '11111111-1111-1111-1111-111111111111';
+  employer CONSTANT text := 'Example';
+  position_title CONSTANT text := 'Developer';
+  cli CONSTANT text := 'swelist';
+  web_link CONSTANT text := 'https://example.test/web';
+  cli_link CONSTANT text := 'https://example.test/cli';
 BEGIN
-  PERFORM public.save_posting(owner_id,'https://example.test/cli','Example','Developer','swelist');
-  PERFORM public.save_posting(owner_id,'https://example.test/cli?utm_campaign=retry','Example','Developer','swelist');
-  PERFORM public.save_posting('22222222-2222-2222-2222-222222222222','https://example.test/web','Example','Developer','swelist');
+  SET LOCAL request.headers = '{"x-offerplus-source":"swelist"}';
+  SET LOCAL ROLE authenticated;
+  PERFORM public.tailor_listing(auth.uid(),web_link,employer,position_title,'');
+  RESET ROLE;
+  SET LOCAL ROLE service_role;
+  PERFORM public.save_posting(owner_id,cli_link,employer,position_title,cli);
+  PERFORM public.save_posting(owner_id,cli_link || '?utm_campaign=retry',employer,position_title,cli);
+  PERFORM public.save_posting('22222222-2222-2222-2222-222222222222',web_link,employer,position_title,cli);
   UPDATE public.saved_jobs SET application_id=NULL WHERE user_id=owner_id;
-END $$;
-SET LOCAL request.headers = '{"x-offerplus-source":"chrome-extension"}';
-SELECT public.save_posting('11111111-1111-1111-1111-111111111111','https://example.test/cli','Example','Developer','Other');
-RESET ROLE;
-DO $$
-BEGIN
-  IF NOT EXISTS (SELECT FROM product_metrics.report() WHERE feature='swelist' AND action='new' AND total=1)
-    OR NOT EXISTS (SELECT FROM product_metrics.report() WHERE feature='swelist' AND action='repeat' AND total=2 AND accounts=2)
+  SET LOCAL request.headers = '{"x-offerplus-source":"chrome-extension"}';
+  PERFORM public.save_posting(owner_id,cli_link,employer,position_title,'Other');
+  RESET ROLE;
+  IF NOT EXISTS (SELECT FROM product_metrics.report() WHERE feature=cli AND action='new' AND total=1)
+    OR NOT EXISTS (SELECT FROM product_metrics.report() WHERE feature=cli AND action='repeat' AND total=2 AND accounts=2)
     OR NOT EXISTS (SELECT FROM product_metrics.report() WHERE feature='extension' AND action='repeat' AND total=1)
     OR NOT EXISTS (SELECT FROM product_metrics.report() WHERE feature='saved_jobs' AND action='new' AND total=1)
-    OR EXISTS (SELECT FROM public.saved_jobs WHERE job_url='https://example.test/web' AND source='swelist') THEN
+    OR EXISTS (SELECT FROM public.saved_jobs WHERE job_url=web_link AND source=cli) THEN
     RAISE EXCEPTION 'Incorrect source or duplicate attribution';
   END IF;
 END $$;
