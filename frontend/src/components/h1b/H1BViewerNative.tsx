@@ -107,7 +107,7 @@ export function H1BViewerNative() {
   return (
     <div className="mx-auto max-w-7xl py-5 text-gray-900 sm:px-6">
       <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">H-1B employer search</h1>
-      <p className="mb-5 mt-2 text-sm text-gray-600">Explore past filings by employer, job title or case number.</p>
+      <p className="mb-5 mt-2 text-sm text-gray-600">U.S. Department of Labor filings · October 2024–June 2025 (FY2025 Q3)</p>
       <H1BFiltersComponent
         filters={urlFilters}
         onFiltersChange={handleFiltersChange}
