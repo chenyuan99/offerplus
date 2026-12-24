@@ -27,21 +27,19 @@ export function DocumentManager() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
-    void loadDocuments();
+    let active = true;
+    void documentsService.list()
+      .then(data => {
+        if (active) setDocuments(data);
+      })
+      .catch((err: unknown) => {
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load documents');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
-
-  const loadDocuments = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await documentsService.list();
-      setDocuments(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load documents');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setSelectedFile(event.target.files?.[0] ?? null);
@@ -63,6 +61,15 @@ export function DocumentManager() {
       setError(err instanceof Error ? err.message : 'Failed to upload document');
     } finally {
       setIsUploading(false);
+    }
+  };
+
+  const handleDownload = async (document: UserDocument) => {
+    setError(null);
+    try {
+      await documentsService.download(document);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to download document');
     }
   };
 
@@ -161,15 +168,14 @@ export function DocumentManager() {
                 </div>
               </div>
               <div className="flex items-center gap-1 shrink-0">
-                <a
-                  href={document.file_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                <button
+                  type="button"
+                  onClick={() => handleDownload(document)}
                   className="p-2 text-gray-500 hover:text-[#861F41] rounded-md hover:bg-gray-100 transition-colors"
                   title="Download"
                 >
                   <Download className="h-4 w-4" />
-                </a>
+                </button>
                 <button
                   onClick={() => handleDelete(document)}
                   disabled={deletingId === document.id}

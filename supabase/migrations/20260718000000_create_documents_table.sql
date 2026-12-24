@@ -45,7 +45,7 @@ create policy "Users can delete their own documents"
 -- (doing so fails: storage.objects is owned by supabase_storage_admin,
 -- not the role migrations run as).
 insert into storage.buckets (id, name, public)
-values ('documents', 'documents', true)
+values ('documents', 'documents', false)
 on conflict (id) do nothing;
 
 drop policy if exists "Allow users to upload their own documents" on storage.objects;
@@ -62,10 +62,8 @@ create policy "Allow users to read their own documents"
 on storage.objects for select
 using (
     bucket_id = 'documents'
-    and (
-        auth.role() = 'authenticated'
-        or auth.role() = 'anon'
-    )
+    and auth.role() = 'authenticated'
+    and (storage.foldername(name))[1] = auth.uid()::text
 );
 
 drop policy if exists "Allow users to delete their own documents" on storage.objects;

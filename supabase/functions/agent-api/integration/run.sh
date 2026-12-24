@@ -35,13 +35,24 @@ psql() { docker exec -i "$PG" psql -U postgres -v ON_ERROR_STOP=1 -q "$@"; }
 psql < supabase_shim.sql
 psql -v auth_password="$AUTH_PASSWORD" <<< "ALTER ROLE authenticator PASSWORD :'auth_password';"
 psql < base_schema.sql
-psql < "$MIGRATIONS/20260522_backfill_company_names_and_create_api_keys.sql"
+# Replay pending migrations with the legacy schema and pre-existing policies.
+psql < legacy_schema.sql
+for pass in 1 2; do
+  psql < "$MIGRATIONS/20240125235959_align_legacy_h1b_applications.sql"
+  psql < "$MIGRATIONS/20240126_create_h1b_filter_functions.sql"
+  psql < "$MIGRATIONS/20240127_optimize_h1b_performance.sql"
+  psql < "$MIGRATIONS/20240622_remove_django_auth.sql"
+  psql < "$MIGRATIONS/20250509_cleanup_legacy_tables.sql"
+  psql < "$MIGRATIONS/20260522_backfill_company_names_and_create_api_keys.sql"
+  psql < "$MIGRATIONS/20260523_fix_rls_policies.sql"
+  psql < "$MIGRATIONS/20260718000000_create_documents_table.sql"
+done
+psql < legacy_replay.sql
 psql < "$MIGRATIONS/20261107_application_events_and_soft_delete.sql"
 
 psql < "$MIGRATIONS/20261207000000_employer_cooldowns.sql"
 psql < "$MIGRATIONS/20261207190000_resume_versions.sql"
 psql < resume_versions_rls.sql
-psql < "$MIGRATIONS/20240123_create_h1b_applications_table.sql"
 for pass in 1 2; do
   psql < "$MIGRATIONS/20261213010000_chrome_extension.sql"
 done
@@ -53,7 +64,8 @@ psql < resume_opportunities.sql
 
 # Exercise the H1B status-option functions in a separate disposable database.
 psql -c "CREATE DATABASE h1b_status_test;"
-for migration in 20240123_create_h1b_applications_table.sql 20240126_create_h1b_filter_functions.sql 20240127_optimize_h1b_performance.sql; do
+for migration in 20240123_create_h1b_applications_table.sql 20240125235959_align_legacy_h1b_applications.sql \
+  20240126_create_h1b_filter_functions.sql 20240127_optimize_h1b_performance.sql; do
   psql -d h1b_status_test < "$MIGRATIONS/$migration"
 done
 psql -d h1b_status_test < ../../../tests/h1b-status-options.sql
