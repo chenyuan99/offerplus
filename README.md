@@ -107,4 +107,4 @@ Install or use the [public OfferPlus agent skills](skills/README.md) for resume 
 
 ## Saved Jobs
 
-[Save a role manually, from Chrome or from swelist](docs/Saved-Jobs.md) and open it in ResumeGPT before applying. The guide also explains how to review aggregate usage.
+[Save a role manually, from Chrome or from swelist](docs/Saved-Jobs.md) and open it in ResumeGPT before applying. [Review product usage in Supabase](docs/Product-Usage.md), including new and repeated swelist saves.

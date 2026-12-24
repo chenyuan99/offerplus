@@ -72,6 +72,10 @@ psql < "$MIGRATIONS/20261214010000_referral_manager.sql"
 for pass in 1 2; do
   psql < "$MIGRATIONS/20261224050000_career_workflows.sql"
 done
+for pass in 1 2; do
+  psql < "$MIGRATIONS/20261224060000_product_usage.sql"
+done
+psql < product_usage.sql
 psql < career.sql
 psql < legacy_replay.sql
 
@@ -96,3 +100,14 @@ until curl -sf "http://localhost:$PORT/" >/dev/null; do sleep 0.5; done
 
 AGENT_API_IT_URL="http://localhost:$PORT" AGENT_API_IT_JWT_SECRET="$SECRET" \
   deno test --allow-net=localhost --allow-env integration.test.ts
+
+# Check the server's channel header through the real PostgREST role and upsert.
+psql <<'SQL'
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT FROM product_metrics.report() WHERE feature='swelist' AND action='new' AND total=1)
+    OR NOT EXISTS (SELECT FROM product_metrics.report() WHERE feature='swelist' AND action='repeat' AND total=1) THEN
+    RAISE EXCEPTION 'Expected one swelist bookmark and one repeat';
+  END IF;
+END $$;
+SQL

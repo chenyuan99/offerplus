@@ -1,3 +1,4 @@
+import { recordUsage } from '../../career/usage';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search } from 'lucide-react';
@@ -42,7 +43,10 @@ function EmployerRow({ item }: Readonly<{ item: Employer }>) {
   return (
     <li className="grid min-w-0 grid-cols-3 gap-3 p-4 text-sm sm:grid-cols-[minmax(0,2fr)_1fr_1fr_1fr] sm:items-center">
       <div className="col-span-3 min-w-0 wrap-anywhere sm:col-span-1">
-        <button type="button" onClick={() => dialog.current?.showModal()} aria-haspopup="dialog"
+        <button type="button" onClick={() => {
+          dialog.current?.showModal();
+          void recordUsage('h1b.detail');
+        }} aria-haspopup="dialog"
           className="text-left text-base font-semibold text-[#861F41] underline-offset-4 hover:underline">{name}</button>
         {item.alias && <p className="text-gray-600">{item.employer_name}</p>}
         <p className="mt-1 text-xs text-gray-600">Last decision {date.format(new Date(item.last_decision))}</p>

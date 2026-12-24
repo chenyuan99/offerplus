@@ -1,3 +1,4 @@
+import { recordUsage } from '../career/usage';
 import { supabase } from '../lib/supabase';
 import type { JobGPTMode, JobGPTResponse } from '../types/jobgpt';
 
@@ -38,6 +39,7 @@ export async function generateJobGPT(input: JobGPTInput): Promise<JobGPTResponse
   if (typeof data?.response !== 'string' || !data.response.trim() || data.model !== JOBGPT_MODEL || data.mode !== input.mode) {
     throw new Error('JobGPT returned an invalid response.');
   }
+  void recordUsage('jobgpt.generate');
   return {
     response: data.response,
     mode: input.mode,

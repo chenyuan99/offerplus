@@ -1,3 +1,4 @@
+import { recordUsage } from '../career/usage';
 import { CareerLibrary } from '../career/Library';
 import { EmployerContext } from '../career/Context';
 import { Panel } from '../career/ui';
@@ -183,6 +184,7 @@ function TailoringGuidance({
       });
       if (invokeError) throw invokeError;
       setSuggestions(parseGuidance(data, resumeText, jobDescription));
+      void recordUsage('resumegpt.guidance');
     } catch {
       setError('AI guidance is unavailable. You can still use the local match analysis.');
     } finally {
@@ -355,6 +357,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
     setProfileError('');
     try {
       await saveProfileResume(userId, text);
+      void recordUsage('profile.resume');
       setProfileText(text);
       setProfileMessage('Profile resume saved.');
     } catch {
@@ -386,6 +389,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
       return;
     }
     setAnalysis(analyzeResume(resumeText, jobDescription));
+    void recordUsage('resumegpt.analyze');
     setError('');
   }
 

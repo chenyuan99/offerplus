@@ -11,7 +11,7 @@ import { Profile } from './pages/Profile';
 import { Companies } from './pages/Companies';
 import { CompanyDetail } from './pages/CompanyDetail';
 import { OpportunityRoute } from './pages/OpportunityRoute';
-import { privatePage } from './career/usage';
+import { privatePage, usePageUsage } from './career/usage';
 import { AddApplication } from './pages/AddApplication';
 import EditApplication from './pages/EditApplication';
 import { Privacy } from './pages/Privacy';
@@ -83,6 +83,7 @@ const PublicRoute = ({ children }: { children: React.ReactNode }) => {
 };
 
 function AppContent() {
+  usePageUsage();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   return (

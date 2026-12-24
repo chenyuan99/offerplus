@@ -686,3 +686,16 @@ format = "markdown"
 
 [[source]]
 pattern = "frontend/src/career/usage.ts"
+
+[[specification]]
+source = "openspec/changes/measure-product-usage/specs/product-usage/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "supabase/migrations/20261224060000_product_usage.sql"
+comment-style = { meta = "--=", content = "--#" }
+
+[[source]]
+pattern = "supabase/functions/agent-api/integration/product_usage.sql"
+type = "test"
+comment-style = { meta = "--=", content = "--#" }

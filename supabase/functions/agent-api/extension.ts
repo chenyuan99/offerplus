@@ -128,12 +128,14 @@ async function rpc(rest: Rest, name: string, body: Fields) {
 export async function saveBookmark(req: Request, rest: Rest, owner: string, client: 'extension' | 'agent') {
   const body = await parse(req)
   const job = jobFields(body)
-  const source = req.headers.get('User-Agent') === 'swelist' ? 'swelist' : 'Agent API'
+  const cli = client === 'agent' && req.headers.get('User-Agent') === 'swelist'
+  const source = cli ? 'swelist' : 'Agent API'
+  const agentChannel = cli ? 'swelist' : 'agent-api'
   const platform = client === 'extension' ? field(body.platform, 40) : source
   const row = await data(await rest.request('/rpc/save_posting', {
     method: 'POST',
     body: { owner_id: owner, ...job, platform },
-    headers: { 'x-offerplus-source': client === 'extension' ? 'chrome-extension' : 'agent-api' },
+    headers: { 'x-offerplus-source': client === 'extension' ? 'chrome-extension' : agentChannel },
   }))
   const id = (Array.isArray(row) ? row[0] : row)?.id
   if (!id) throw unavailable()

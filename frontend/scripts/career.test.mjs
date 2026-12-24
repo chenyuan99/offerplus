@@ -56,6 +56,7 @@ async function workspace(t) {
     user,
   );
   const writes = [];
+  const actions = [];
   const library = {
     revision: 1,
     content: {
@@ -78,6 +79,12 @@ async function workspace(t) {
     const url = new URL(req.url());
     if (url.hostname === '127.0.0.1') return route.continue();
     if (url.hostname !== 'auth.example.test') return route.abort();
+    if (req.method() === 'POST' && url.pathname.endsWith('/rpc/record_product_usage')) {
+      const body = req.postDataJSON();
+      assert.deepEqual(Object.keys(body), ['p_action']);
+      actions.push(body.p_action);
+      return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } });
+    }
     const one = url.searchParams.has('id');
     const tables = {
       user,
@@ -118,7 +125,7 @@ async function workspace(t) {
   });
   const goto = (path) => page.goto(new URL(path, server.resolvedUrls.local[0]).href);
   const click = (name) => page.getByRole('button', { name, exact: true }).click();
-  return { page, goto, click, writes };
+  return { page, goto, click, writes, actions };
 }
 
 test('local document extraction, pagination and downloads use the same frozen content', async (t) => {
@@ -162,7 +169,7 @@ test('local document extraction, pagination and downloads use the same frozen co
 });
 
 test('saved jobs, history, interview and writing entry points retain owner context', async (t) => {
-  const { page, goto, click, writes } = await workspace(t);
+  const { page, goto, click, writes, actions } = await workspace(t);
   await goto('/job-postings?listing=old');
   await page.waitForURL('**/saved-jobs');
   await page.getByText('Acme · swelist').waitFor();
@@ -195,6 +202,8 @@ test('saved jobs, history, interview and writing entry points retain owner conte
     assert.equal(await page.getByText('Generate', { exact: true }).isEnabled(), false);
   }
   assert.equal(writes.length, 1);
+  assert.deepEqual(actions.filter(action => action.startsWith('saved_jobs.')), ['saved_jobs.open', 'saved_jobs.resume']);
+  for (const action of ['resumegpt.open', 'dashboard.open', 'jobgpt.open']) assert.ok(actions.includes(action), action);
 });
 
 test('career evidence, referral drafting and capture are explicit from each entry point', async (t) => {

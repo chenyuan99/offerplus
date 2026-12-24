@@ -14,7 +14,7 @@ The CLI sends only company, title and link in the JSON body of `POST /functions/
 
 ## Measure adoption
 
-Use Vercel Web Analytics for visits to `/saved-jobs`. Where custom events are enabled, compare **Saved Jobs save** (successful manual bookmark requests, including retries) with **Saved Jobs resume** (clicks from the list or confirmation). Events have no custom properties. Query strings and fragments are stripped before analytics. These are interaction counts and may be incomplete due to blocking.
+See the [Supabase usage report](Product-Usage.md) for signed-in opens, manual saves, ResumeGPT launches and swelist saves and repeats. Vercel Hobby still measures page traffic.
 
 Run the following read-only query in the private Supabase SQL editor for a rolling 30-day view of first saves. It uses existing owner-protected rows. It does not persist a telemetry table or expose results to clients.
 

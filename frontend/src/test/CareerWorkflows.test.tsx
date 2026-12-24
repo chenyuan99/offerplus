@@ -8,16 +8,14 @@ import { analyzeResume } from '../../../supabase/functions/_shared/resume-match'
 import { summarize, verifyOriginal } from '../career/events';
 import { InterviewPrep } from '../career/InterviewPrep';
 import { ReferralResume } from '../career/ReferralResume';
-import { track } from '@vercel/analytics';
-import { privatePage } from '../career/usage';
+import { privatePage, recordUsage } from '../career/usage';
 import { SaveJob } from '../career/Discovery';
 import { EmployerContext, ExcerptPrompt } from '../career/Context';
 import { CaptureResume, associate } from '../career/Capture';
 import { generateJobGPT } from '../services/jobgptService';
 
-const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), user: vi.fn(), saved: vi.fn(), generate: vi.fn() }));
-vi.mock('@vercel/analytics', () => ({ track: vi.fn() }));
-vi.mock('../lib/supabase', () => ({ supabase: { from: mocks.from, rpc: mocks.rpc, auth: { getUser: mocks.user } } }));
+const mocks = vi.hoisted(() => ({ session: vi.fn(), from: vi.fn(), rpc: vi.fn(), user: vi.fn(), saved: vi.fn(), generate: vi.fn() }));
+vi.mock('../lib/supabase', () => ({ supabase: { from: mocks.from, rpc: mocks.rpc, auth: { getUser: mocks.user, getSession: mocks.session } } }));
 vi.mock('../services/resumeVersions', () => ({ loadSavedResumes: mocks.saved }));
 vi.mock('../services/jobgptService', () => ({ generateJobGPT: mocks.generate }));
 const version = {
@@ -155,7 +153,16 @@ it('cancels or rejects unsafe manual links without creating a bookmark', async (
   click('Save job');
   expect(await screen.findByRole('alert')).toHaveTextContent('HTTPS');
   expect(mocks.rpc).not.toHaveBeenCalled();
-  expect(track).not.toHaveBeenCalled();
+});
+
+//= openspec/changes/measure-product-usage/specs/product-usage/spec.md#requirement-web-actions
+//# The web app SHALL send only fixed action names for signed-in product interactions and continue working if measurement fails.
+it('skips public visitors and removes company names from pageviews', async () => {
+  mocks.session.mockResolvedValueOnce({ data: { session: null } });
+  await recordUsage('interview.complete');
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  expect(privatePage({ type: 'pageview', url: 'https://example.test/company/Acme?query=abc' }).url)
+    .toBe('https://example.test/company/:id');
 });
 
 //= openspec/changes/promote-saved-jobs/specs/saved-jobs/spec.md#requirement-usage-counts
@@ -166,8 +173,8 @@ it('removes identifiers and finishes a reviewed save even if analytics is blocke
   expect(privatePage({ type: 'event', url: 'https://example.test/resumegpt?savedJobId=123' }).url)
     .toBe('https://example.test/resumegpt');
   const onSaved = vi.fn();
-  vi.mocked(track).mockImplementation(() => { throw new Error('blocked'); });
-  mocks.rpc.mockResolvedValue({ data: { savedJobId: bookmark } });
+  mocks.session.mockResolvedValueOnce({ data: { session: { user: { id: 'owner' } } } });
+  mocks.rpc.mockResolvedValueOnce({ data: { savedJobId: bookmark } }).mockRejectedValueOnce(new Error('blocked'));
   render(<SaveJob cancel={vi.fn()} onSaved={onSaved} />);
   change('Job link', 'https://example.test/role');
   change('Company', 'Example');
@@ -177,7 +184,8 @@ it('removes identifiers and finishes a reviewed save even if analytics is blocke
   expect(mocks.rpc).toHaveBeenCalledWith('tailor_listing', {
     expected_owner: 'owner', link: 'https://example.test/role', company: 'Example', title: 'Developer', reviewed: '',
   });
-  expect(track).toHaveBeenCalledExactlyOnceWith('Saved Jobs save');
+  expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  expect(mocks.rpc).toHaveBeenLastCalledWith('record_product_usage', { p_action: 'saved_jobs.save' });
 });
 
 //= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-interview-preparation

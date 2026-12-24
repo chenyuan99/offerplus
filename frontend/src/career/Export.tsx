@@ -1,3 +1,4 @@
+import { recordUsage } from './usage';
 import { useEffect, useState } from 'react';
 import type { ResumeVersion } from '../services/resumeVersions';
 import { input, button, card, download } from './ui';
@@ -87,7 +88,10 @@ export function Export({ version, attach }: Readonly<{ version: ResumeVersion; a
               <output>PDF and DOCX text verified</output>
               {[result.pdf, result.docx].map((file) => (
                 <div key={file.name} className="flex flex-wrap gap-2">
-                  <button className={button} onClick={() => download(file, file.name)}>
+                  <button className={button} onClick={() => {
+                    download(file, file.name);
+                    void recordUsage('resumegpt.export');
+                  }}>
                     Download {file.name}
                   </button>
                   {attach && (
