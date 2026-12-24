@@ -413,6 +413,10 @@ pattern = "supabase/migrations/20261213010000_chrome_extension.sql"
 comment-style = { meta = "--=", content = "--#" }
 
 [[source]]
+pattern = "supabase/migrations/20261224070000_h1b_employer_matches.sql"
+comment-style = { meta = "--=", content = "--#" }
+
+[[source]]
 pattern = "supabase/functions/agent-api/integration/chrome.sql"
 type = "test"
 comment-style = { meta = "--=", content = "--#" }

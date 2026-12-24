@@ -42,10 +42,39 @@ BEGIN
     OR public.employer_filings('expl')->>'filings' IS DISTINCT FROM '1'
     OR public.employer_filings(employer)->>'state' IS DISTINCT FROM 'review' THEN RAISE EXCEPTION 'Unexpected employer summary'; END IF;
 END $$;
+--= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-independent-job-checks
+--# The extension SHALL present cooldowns, historical filings and sponsorship language as independent evidence and identify unavailable checks.
+-- The two similarly named Palantir employers must never share a filing total.
+INSERT INTO public.h1b_employers
+  (employer_name, filings, certified, certified_withdrawn, denied, withdrawn, first_date, last_date, last_decision)
+VALUES
+  ('NVIDIA Corporation', 11, 11, 0, 0, 0, '2025-01-01', '2025-01-02', '2025-01-07'),
+  ('PALANTIR TECHNOLOGIES INC.', 7, 7, 0, 0, 0, '2025-01-03', '2025-01-04', '2025-01-09'),
+  ('Palantir.net Inc.', 2, 2, 0, 0, 0, '2025-01-05', '2025-01-06', '2025-01-10');
+DO $$
+BEGIN
+  IF public.employer_filings(' nViDiA ')->>'filings' IS DISTINCT FROM '11'
+    OR public.employer_filings('Palantir Technologies')->>'filings' IS DISTINCT FROM '7'
+    OR public.employer_filings('Palantir') IS DISTINCT FROM public.employer_filings('PALANTIR TECHNOLOGIES INC.')
+    OR public.employer_filings('Palantir.net Inc.')->>'filings' IS DISTINCT FROM '2'
+    OR public.employer_filings('Palantir.net')->>'state' IS DISTINCT FROM 'review'
+    OR public.employer_filings('NVIDIA Labs')->>'state' IS DISTINCT FROM 'none'
+    THEN RAISE EXCEPTION 'Incorrect H-1B employer match'; END IF;
+  UPDATE public.h1b_employers SET alias = 'Palantir' WHERE employer_name = 'Palantir.net Inc.';
+  IF public.employer_filings('Palantir')->>'state' IS DISTINCT FROM 'review'
+    THEN RAISE EXCEPTION 'Ambiguous alias returned a count'; END IF;
+  UPDATE public.h1b_employers SET alias = 'NVIDIA Corporation' WHERE employer_name = 'Palantir.net Inc.';
+  IF public.employer_filings('NVIDIA Corporation')->>'filings' IS DISTINCT FROM '11'
+    THEN RAISE EXCEPTION 'Alias displaced an exact name'; END IF;
+END $$;
 SET LOCAL ROLE authenticated;
 SET LOCAL request.jwt.claim.sub='22222222-2222-2222-2222-222222222222';
 DO $$
 BEGIN
+  IF public.match_h1b_employer('NVIDIA')->>'employer' IS DISTINCT FROM 'NVIDIA Corporation'
+    OR has_function_privilege('anon','public.match_h1b_employer(text)','EXECUTE')
+    OR has_function_privilege(current_user,'public.employer_filings(text)','EXECUTE')
+    THEN RAISE EXCEPTION 'Incorrect H-1B lookup access'; END IF;
   IF EXISTS(SELECT FROM public.saved_jobs) OR has_table_privilege(current_user,'public.saved_jobs','UPDATE')
     OR has_function_privilege(current_user,'public.record_posting(uuid,uuid,timestamptz)','EXECUTE')
     OR has_table_privilege(current_user,'public.extension_grants','SELECT') THEN RAISE EXCEPTION 'permissions'; END IF;

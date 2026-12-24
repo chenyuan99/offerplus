@@ -280,14 +280,25 @@ it('links a chosen version without confirming it and counts confirmed outcomes o
 });
 
 it('escapes wildcard characters in the employer history filters', async () => {
-  for (const table of ['employer_cooldowns', 'applications', 'referral_contacts', 'h1b_employers']) {
+  for (const table of ['employer_cooldowns', 'applications', 'referral_contacts']) {
     tables.set(table, query([]));
   }
+  mocks.rpc.mockResolvedValue({ data: { state: 'none' } });
   render(<EmployerContext owner="owner" job={{ ...job, company: 'Example_50%' }} />);
   await screen.findByText('Historical H-1B filings');
   const literal = String.raw`Example\_50\%`;
-  expect(tables.get('h1b_employers')?.ilike).toHaveBeenCalledWith('employer_name', literal);
+  expect(mocks.rpc).toHaveBeenCalledWith('match_h1b_employer', { company: 'Example_50%' });
   expect(tables.get('employer_cooldowns')?.ilike).toHaveBeenCalledWith('company_name', literal);
   expect(tables.get('referral_contacts')?.ilike).toHaveBeenCalledWith('employer', literal);
   expect(tables.get('applications')?.ilike).toHaveBeenCalledWith('company_name', literal);
+});
+
+it('shows the matched legal name for H-1B history without expanding private employer searches', async () => {
+  for (const table of ['employer_cooldowns', 'applications', 'referral_contacts']) tables.set(table, query([]));
+  mocks.rpc.mockResolvedValue({ data: {
+    employer: 'NVIDIA Corporation', filings: 5, first_date: '2025-01-01', last_date: '2025-05-01',
+  } });
+  render(<EmployerContext owner="owner" job={{ ...job, company: 'NVIDIA' }} />);
+  expect(await screen.findByText(/NVIDIA Corporation · 5 filings · 2025-01-01 – 2025-05-01/)).toBeVisible();
+  expect(tables.get('applications')?.ilike).toHaveBeenCalledWith('company_name', 'NVIDIA');
 });

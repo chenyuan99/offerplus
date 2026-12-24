@@ -95,6 +95,11 @@ The system SHALL distinguish exact live application matches from possible matche
 
 The extension SHALL present cooldowns, historical filings and sponsorship language as independent evidence and identify unavailable checks.
 
+#### Scenario: Verified H-1B alias
+- **WHEN** a listing names NVIDIA, Palantir or Palantir Technologies and one approved legal employer matches
+- **THEN** the historical count and dates come from that employer alone, keeping Palantir.net separate
+- **AND** an exact legal name takes priority over an alias and tied matches require review
+
 #### Scenario: Restricted employer
 - **WHEN** the eligibility service reports active, unknown end or review required
 - **THEN** the popup displays the restriction or review warning and still allows bookmarking

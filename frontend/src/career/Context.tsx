@@ -16,24 +16,32 @@ async function readEmployer(owner: string, company: string) {
       .is('deleted_at', null)
       .ilike('company_name', exact),
     supabase.from('referral_contacts').select('referral_requests(stage)').eq('user_id', owner).ilike('employer', exact),
-    supabase.from('h1b_employers').select('employer_name,filings,first_date,last_date').ilike('employer_name', exact),
+    supabase.rpc('match_h1b_employer', { company }),
   ]);
   return [
     ['Cooldowns', cooldowns.data?.map((row) => cooldownLabel(row))],
     ['Applications', roles.data?.map((row) => [row.job_title, row.date_applied?.slice(0, 10), row.status].join(' · '))],
     ['Referrals', contacts.data?.flatMap((row) => row.referral_requests.map((r) => r.stage))],
-    [
-      'Historical H-1B filings',
-      filings.data?.map((row) => row.filings + ' filings · ' + row.first_date + ' – ' + row.last_date),
-    ],
+    ['Historical H-1B filings', filingSummary(filings.data)],
   ] as const;
 }
+
+type EmployerMatch =
+  | { state: 'review' | 'none' }
+  | { employer: string; filings: number; first_date: string; last_date: string };
+
+function filingSummary(row: EmployerMatch | null) {
+  if (!row) return undefined;
+  if ('state' in row) return row.state === 'review' ? ['Review employer match'] : [];
+  return [`${row.employer} · ${row.filings} filings · ${row.first_date} – ${row.last_date}`];
+}
+
 export function EmployerContext({ owner, job }: Readonly<{ owner: string; job: Opportunity }>) {
   const { value, error } = useRead(useCallback(() => readEmployer(owner, job.company), [owner, job.company]));
   const language = job.description.split('\n').filter((line) => /sponsor|work authorization|visa\b/i.test(line));
   return (
     <div className="space-y-2">
-      <p>Exact employer name · {job.company}. History is separate from matching and does not predict sponsorship.</p>
+      <p>{job.company} · H-1B history includes verified employer aliases and does not predict sponsorship.</p>
       {value?.map(([label, items]) => (
         <p key={label}>
           <strong>{label}</strong> · {items ? items.join(' / ') || 'No exact match' : 'Unavailable'}
