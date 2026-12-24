@@ -6,7 +6,7 @@ enum LoginMethod: String, CaseIterable {
     case google = "Continue with Google"
     case github = "Continue with GitHub"
 
-    static let scheme = "com.riseworks.offersplus"
+    static let scheme = "io.offerplus"
     static let callback = URL(string: scheme + "://login-callback")
 
     func available(email: String, password: String) -> Bool {

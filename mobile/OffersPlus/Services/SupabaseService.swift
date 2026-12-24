@@ -31,7 +31,7 @@ class AuthState: ObservableObject {
     }
 
     private func syncCredentialsToWidget(session: Session?) {
-        let defaults = UserDefaults(suiteName: "group.com.riseworks.offersplus")
+        let defaults = UserDefaults(suiteName: "group.io.offerplus")
         if let session {
             defaults?.set(Config.supabaseURL.absoluteString, forKey: "supabaseURL")
             defaults?.set(Config.supabaseAnonKey,             forKey: "anonKey")

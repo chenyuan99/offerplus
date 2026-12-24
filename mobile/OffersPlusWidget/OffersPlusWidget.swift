@@ -4,7 +4,7 @@ import UIKit
 
 // MARK: - Shared storage
 
-let appGroupID = "group.com.riseworks.offersplus"
+let appGroupID = "group.io.offerplus"
 
 func widgetDefaults() -> UserDefaults {
     UserDefaults(suiteName: appGroupID) ?? .standard

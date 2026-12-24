@@ -115,7 +115,7 @@ class DashboardViewModel: ObservableObject {
             .filter { [.oa, .vo, .interview].contains($0.status) }
             .map { Slim(id: $0.id, company_name: $0.company_name, job_title: $0.job_title, status: $0.status.rawValue) }
         if let data = try? JSONEncoder().encode(active) {
-            UserDefaults(suiteName: "group.com.riseworks.offersplus")?.set(data, forKey: "activeApplications")
+            UserDefaults(suiteName: "group.io.offerplus")?.set(data, forKey: "activeApplications")
             WidgetCenter.shared.reloadAllTimelines()
         }
         #endif
