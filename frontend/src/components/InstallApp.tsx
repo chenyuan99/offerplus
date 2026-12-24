@@ -78,7 +78,7 @@ export function InstallApp() {
           <li>Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</li>
         </ol>
         <form method="dialog">
-          <button className="w-full rounded-md bg-[#861F41] py-2 font-medium text-white">Done</button>
+          <button type="submit" className="w-full rounded-md bg-[#861F41] py-2 font-medium text-white">Done</button>
         </form>
       </dialog>
     </>
