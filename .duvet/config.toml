@@ -234,9 +234,6 @@ pattern = "frontend/src/pages/auth/CheckEmail.tsx"
 pattern = "frontend/src/pages/Extension.tsx"
 
 [[source]]
-pattern = "frontend/src/pages/JobPostings.tsx"
-
-[[source]]
 pattern = "frontend/src/pages/Companies.tsx"
 
 [[source]]
@@ -682,3 +679,10 @@ pattern = "frontend/src/career/Capture.tsx"
 [[source]]
 pattern = "frontend/src/test/CareerWorkflows.test.tsx"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/promote-saved-jobs/specs/saved-jobs/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/career/usage.ts"

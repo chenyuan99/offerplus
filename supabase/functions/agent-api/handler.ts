@@ -1,4 +1,4 @@
-import { extensionRequest, type ExtensionConfig } from './extension.ts'
+import { extensionRequest, saveBookmark, type ExtensionConfig } from './extension.ts'
 import type { Rest } from '../_shared/agent/rest.ts'
 import { authenticate, type Caller } from '../_shared/agent/auth.ts'
 import { analyzeResume, MAX_RESUME_MATCH_TEXT_LENGTH } from '../_shared/resume-match.ts'
@@ -135,6 +135,7 @@ async function applicationRoute(req: Request, url: URL, path: string, apps: Retu
 async function agentRoute(req: Request, url: URL, path: string, rest: Rest, caller: Caller) {
   const cooldowns = cooldownsFor(rest, caller)
   switch (req.method + ' ' + path) {
+    case 'POST /saved-jobs': return json(await saveBookmark(req, rest, caller.userId, 'agent'))
     case 'POST /resume/analyze': return json(await resumeAnalysis(req, rest, caller))
     case 'GET /cooldowns': return json(await cooldowns.list())
     case 'POST /cooldowns': return json(await cooldowns.upsert(await readBody(req)), 201)
@@ -152,11 +153,14 @@ export async function handle(req: Request, rest: Rest, config?: ExtensionConfig)
 
   const url = new URL(req.url)
   const path = url.pathname.replace(/^\/(functions\/v1\/)?agent-api/, '').replace(/\/$/, '')
-  if (/^\/(auth\/extension|saved-jobs|jobs\/check|h1b\/employer-summary)(\/|$)/.test(path)) {
+  //= openspec/changes/promote-saved-jobs/specs/saved-jobs/spec.md#requirement-cli-handoff
+  //# A personal API key SHALL save only the selected role for the key owner, reuse the bookmark on retry and leave extension permissions unchanged.
+  const authorization = req.headers.get('Authorization')
+  const keySave = req.method === 'POST' && path === '/saved-jobs' && authorization?.startsWith('Bearer op_')
+  if (!keySave && /^\/(auth\/extension|saved-jobs|jobs\/check|h1b\/employer-summary)(\/|$)/.test(path)) {
     return handleExtension(req, rest, path, config)
   }
 
-  const authorization = req.headers.get('Authorization')
   if (/^Bearer\s+ext_/i.test(authorization ?? '')) {
     return json({ error: 'Extension token outside its scope' }, 401)
   }

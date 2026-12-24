@@ -326,3 +326,16 @@ Deno.test('resume API preserves technical phrases and ignores benefits copy', as
   assert.equal(response.data.keywordCoverage, 75)
   assert.deepEqual(response.data.missingKeywords, ['kafka'])
 })
+
+//= openspec/changes/promote-saved-jobs/specs/saved-jobs/spec.md#requirement-cli-handoff
+//# A personal API key SHALL save only the selected role for the key owner, reuse the bookmark on retry and leave extension permissions unchanged.
+Deno.test('personal keys can only save validated roles through the bookmark endpoint', async () => {
+  const { call } = await setup()
+  const path = '/saved-jobs'
+  const body = { company: 'Example', title: 'Engineer', link: 'https://example.test/role' }
+  assert.equal((await call('POST', path, { token: 'op_unknown', body })).status, 401)
+  for (const link of ['http://example.test/', 'https://user@example.test/', 'javascript:alert(1)', '']) {
+    assert.equal((await call('POST', path, { body: { ...body, link } })).status, 400)
+  }
+  assert.equal((await call('POST', path + '/tailor', { body })).status, 503)
+})

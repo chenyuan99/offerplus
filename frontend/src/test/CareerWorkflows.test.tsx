@@ -8,12 +8,15 @@ import { analyzeResume } from '../../../supabase/functions/_shared/resume-match'
 import { summarize, verifyOriginal } from '../career/events';
 import { InterviewPrep } from '../career/InterviewPrep';
 import { ReferralResume } from '../career/ReferralResume';
-import { TailorListing } from '../career/Discovery';
+import { track } from '@vercel/analytics';
+import { privatePage } from '../career/usage';
+import { SaveJob } from '../career/Discovery';
 import { EmployerContext, ExcerptPrompt } from '../career/Context';
 import { CaptureResume, associate } from '../career/Capture';
 import { generateJobGPT } from '../services/jobgptService';
 
 const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn(), user: vi.fn(), saved: vi.fn(), generate: vi.fn() }));
+vi.mock('@vercel/analytics', () => ({ track: vi.fn() }));
 vi.mock('../lib/supabase', () => ({ supabase: { from: mocks.from, rpc: mocks.rpc, auth: { getUser: mocks.user } } }));
 vi.mock('../services/resumeVersions', () => ({ loadSavedResumes: mocks.saved }));
 vi.mock('../services/jobgptService', () => ({ generateJobGPT: mocks.generate }));
@@ -33,13 +36,6 @@ const job = {
   confirmedId: version.id,
   draftId: draft.id,
 } as const;
-const listing = {
-  id: '77',
-  company_name: 'Example',
-  title: 'Engineer',
-  url: 'https://example.test/role',
-  description: 'Original job',
-};
 const bookmark = '33333333-3333-3333-3333-333333333333';
 const library = { ...emptyLibrary, entries: parseLines('Built Kafka services\nMaintained SQL', 'Example') };
 function query(data: unknown) {
@@ -62,7 +58,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   tables.clear();
   tables.set('career_libraries', query({ content: library, revision: 1 }));
-  tables.set('jobgpt_jobposting', query(listing));
   tables.set('resume_versions', query([version, draft]));
   tables.set('resume_events', query([{ kind: 'employer', version_id: version.id, description: 'Original job' }]));
   mocks.from.mockImplementation((name: string) => tables.get(name));
@@ -147,20 +142,42 @@ it('checks the original bytes on retrieval and rejects a modified document', asy
 
 //= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-discovery
 //# Listings and the extension SHALL open an owned opportunity by ID with explicit review before description transfer.
-it('opens a listing for review and cancels without creating a bookmark', async () => {
-  render(
-    <MemoryRouter>
-      <TailorListing listing={listing} />
-    </MemoryRouter>,
-  );
-  click('Tailor resume');
-  await screen.findByDisplayValue('Original job');
+//= openspec/changes/promote-saved-jobs/specs/saved-jobs/spec.md#requirement-saved-jobs
+//# Signed-in candidates SHALL reach Saved Jobs from both menus and old listings links, save an HTTPS role manually and open it by ID without applying.
+it('cancels or rejects unsafe manual links without creating a bookmark', async () => {
+  const cancel = vi.fn();
+  render(<SaveJob cancel={cancel} onSaved={vi.fn()} />);
   click('Cancel');
+  expect(cancel).toHaveBeenCalledOnce();
+  change('Job link', 'https://user@example.test/role');
+  change('Company', 'Example');
+  change('Job title', 'Developer');
+  click('Save job');
+  expect(await screen.findByRole('alert')).toHaveTextContent('HTTPS');
   expect(mocks.rpc).not.toHaveBeenCalled();
-  tables.set('jobgpt_jobposting', query({ ...listing, title: 'Different' }));
-  click('Tailor resume');
-  await screen.findByRole('alert');
-  expect(screen.getByText('Save and open ResumeGPT')).toBeDisabled();
+  expect(track).not.toHaveBeenCalled();
+});
+
+//= openspec/changes/promote-saved-jobs/specs/saved-jobs/spec.md#requirement-usage-counts
+//# Saved Jobs SHALL measure opens, successful saves and resume launches without putting personal details or job identifiers in event properties.
+it('removes identifiers and finishes a reviewed save even if analytics is blocked', async () => {
+  expect(privatePage({ type: 'pageview', url: 'https://example.test/edit/123?token=abc#fragment' }).url)
+    .toBe('https://example.test/edit/:id');
+  expect(privatePage({ type: 'event', url: 'https://example.test/resumegpt?savedJobId=123' }).url)
+    .toBe('https://example.test/resumegpt');
+  const onSaved = vi.fn();
+  vi.mocked(track).mockImplementation(() => { throw new Error('blocked'); });
+  mocks.rpc.mockResolvedValue({ data: { savedJobId: bookmark } });
+  render(<SaveJob cancel={vi.fn()} onSaved={onSaved} />);
+  change('Job link', 'https://example.test/role');
+  change('Company', 'Example');
+  change('Job title', 'Developer');
+  click('Save job');
+  await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ savedJobId: bookmark }));
+  expect(mocks.rpc).toHaveBeenCalledWith('tailor_listing', {
+    expected_owner: 'owner', link: 'https://example.test/role', company: 'Example', title: 'Developer', reviewed: '',
+  });
+  expect(track).toHaveBeenCalledExactlyOnceWith('Saved Jobs save');
 });
 
 //= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-interview-preparation

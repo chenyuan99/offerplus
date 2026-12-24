@@ -75,7 +75,7 @@ export function ApiKeyManager() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h2 className="text-xl font-semibold text-gray-900">Agent API Keys</h2>
-          <p className="text-sm text-gray-500 mt-1">Allow external AI agents to read and update your applications.</p>
+          <p className="text-sm text-gray-500 mt-1">Personal keys let tools like swelist save jobs and access your applications. Keep keys private.</p>
         </div>
         <button
           onClick={() => setShowForm(true)}

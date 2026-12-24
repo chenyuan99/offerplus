@@ -104,3 +104,7 @@ Install or use the [public OfferPlus agent skills](skills/README.md) for resume 
             alt="Offers&#0032;Plus - AI&#0032;Job&#0032;Hunter | Product Hunt"
             style="width: 250px; height: 54px;" width="250" height="54"/></a>
 </div>
+
+## Saved Jobs
+
+[Save a role manually, from Chrome or from swelist](docs/Saved-Jobs.md) and open it in ResumeGPT before applying. The guide also explains how to review aggregate usage.

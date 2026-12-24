@@ -125,6 +125,21 @@ async function rpc(rest: Rest, name: string, body: Fields) {
     }),
   )
 }
+export async function saveBookmark(req: Request, rest: Rest, owner: string, client: 'extension' | 'agent') {
+  const body = await parse(req)
+  const job = jobFields(body)
+  const source = req.headers.get('User-Agent') === 'swelist' ? 'swelist' : 'Agent API'
+  const platform = client === 'extension' ? field(body.platform, 40) : source
+  const row = await data(await rest.request('/rpc/save_posting', {
+    method: 'POST',
+    body: { owner_id: owner, ...job, platform },
+    headers: { 'x-offerplus-source': client === 'extension' ? 'chrome-extension' : 'agent-api' },
+  }))
+  const id = (Array.isArray(row) ? row[0] : row)?.id
+  if (!id) throw unavailable()
+  return { id }
+}
+
 async function partial(request: Promise<unknown>) {
   try {
     return await request
@@ -191,13 +206,7 @@ export async function extensionRequest(req: Request, rest: Rest, path: string, c
     }
     case 'POST /saved-jobs': {
       requireScopes(allowed, 'saved_jobs:write')
-      const body = await parse(req)
-      const row = await rpc(rest, 'save_posting', {
-        owner_id,
-        ...jobFields(body),
-        platform: field(body.platform, 40),
-      })
-      return { id: (Array.isArray(row) ? row[0] : row).id }
+      return saveBookmark(req, rest, owner_id, 'extension')
     }
   }
   const match = /^POST \/saved-jobs\/([a-f0-9-]{36})\/apply$/.exec(op)
