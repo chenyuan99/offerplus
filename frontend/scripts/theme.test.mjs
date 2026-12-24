@@ -14,8 +14,13 @@ test('theme switch fits next to the mobile menu and supports keyboard selection 
   const mode = name => group.getByRole('radio', { name });
   const menu = page.getByRole('button', { name: 'Open main menu' });
   await group.waitFor();
+  await page.evaluate(() => globalThis.dispatchEvent(new Event('beforeinstallprompt', { cancelable: true })));
+  const install = page.getByRole('button', { name: 'Install OfferPlus' });
+  await install.waitFor();
+  const installBox = await install.boundingBox();
   const switchBox = await group.boundingBox();
   const menuBox = await menu.boundingBox();
+  assert.ok(installBox.x + installBox.width <= switchBox.x);
   assert.ok(switchBox.x + switchBox.width <= menuBox.x);
   assert.ok(menuBox.x + menuBox.width <= 320);
 
