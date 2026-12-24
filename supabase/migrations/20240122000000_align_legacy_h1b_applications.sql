@@ -1,6 +1,7 @@
 -- Some projects recorded 20240125 before it included the column repair.
--- Run before the first case_number index in 20240126, even on those projects.
-ALTER TABLE public.h1b_applications
+-- Sort before the 8-digit versions so file order matches version order.
+-- Fresh projects get the complete table from 20240123 instead.
+ALTER TABLE IF EXISTS public.h1b_applications
     ADD COLUMN IF NOT EXISTS case_number TEXT,
     ADD COLUMN IF NOT EXISTS case_status TEXT,
     ADD COLUMN IF NOT EXISTS received_date TIMESTAMPTZ,
@@ -26,13 +27,16 @@ ALTER TABLE public.h1b_applications
     ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
     ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
 
--- Keep the conflict target used by the importer. The canonical table already
--- has this index from its UNIQUE constraint. Legacy job IDs are not case IDs.
-CREATE UNIQUE INDEX IF NOT EXISTS h1b_applications_case_number_key
-    ON public.h1b_applications (case_number);
-
 DO $$
 BEGIN
+    IF to_regclass('public.h1b_applications') IS NULL THEN
+        RETURN;
+    END IF;
+
+    -- Preserve the importer's conflict target without inventing case IDs.
+    CREATE UNIQUE INDEX IF NOT EXISTS h1b_applications_case_number_key
+        ON public.h1b_applications (case_number);
+
     IF NOT EXISTS (SELECT 1 FROM public.h1b_applications WHERE case_number IS NULL) THEN
         ALTER TABLE public.h1b_applications ALTER COLUMN case_number SET NOT NULL;
     END IF;
