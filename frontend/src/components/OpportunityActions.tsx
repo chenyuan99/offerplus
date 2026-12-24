@@ -58,7 +58,7 @@ export function OpportunityActions({ job, userId, description, versionId }: Read
         <button className={action} type="button" disabled={busy || !canSave} onClick={() => void save()}>
           {bookmark ? 'Save description and version to job' : 'Save job description'}
         </button>
-        <span role="status">{canSave ? 'Unsaved job changes' : 'Job is up to date'}</span>
+        <output>{canSave ? 'Unsaved job changes' : 'Job is up to date'}</output>
       </div>
       {!versionId && <p>Select or save a resume version to continue with JobGPT{bookmark ? '.' : ' or confirm a submission.'}</p>}
       {changed && versionId && <p>Save the description to use it in JobGPT.</p>}
