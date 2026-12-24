@@ -1,6 +1,6 @@
 import { Owlffer } from '../components/Owlffer';
 import { OwlfferLoader } from '../components/OwlfferLoader';
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { ArrowUp, BriefcaseBusiness, ChartColumn, FileText, Layers, ShieldCheck } from 'lucide-react';
 import {
   analyzeResume,
@@ -13,7 +13,7 @@ import { ResumeVersions } from '../components/ResumeVersions';
 import { ResumeImport } from '../components/ResumeImport';
 import { OpportunityActions } from '../components/OpportunityActions';
 import { workspaceHref, type JobSelection } from '../services/resumeOpportunity';
-import { WorkspaceDrafts } from '../services/workspaceDrafts';
+import { useRememberDraft, WorkspaceDrafts } from '../services/workspaceDrafts';
 import { JobPicker } from '../components/JobPicker';
 import { Link } from 'react-router-dom';
 import { ResumeSemantic } from '../components/ResumeSemantic';
@@ -272,6 +272,12 @@ function JobRanking({ resumeText }: Readonly<{ resumeText: string }>) {
   );
 }
 
+function hasResumeEdits(text: string, savedProfile: string, profileLoaded: boolean, hasVersion: boolean) {
+  if (!profileLoaded || text !== savedProfile) return true;
+  // Clearing an existing version is an edit even when the profile is empty.
+  return hasVersion && text === '';
+}
+
 function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selection?: JobSelection }>) {
   const job = selection?.job;
   const drafts = useContext(WorkspaceDrafts);
@@ -298,21 +304,14 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
   const [revision, setRevision] = useState(0);
   const edited = useRef(Boolean(selection?.version) || kept?.resume !== undefined);
   const resumeDirty = !selectedVersionId && (revision > 0 || kept?.resume !== undefined)
-    && (!profileLoaded || resumeText !== profileText || (resumeText === '' && Boolean(selection?.version)));
+    && hasResumeEdits(resumeText, profileText, profileLoaded, Boolean(selection?.version ?? job?.draftId));
   const bookmarkChanged = Boolean(job?.savedJobId) && selectedVersionId !== savedBookmarkVersion
     && (!selection?.explicitVersionId || revision > 0 || kept?.versionId !== undefined);
   const jobDirty = jobDescription !== savedDescription || bookmarkChanged;
 
-  // A route change can also come from browser history. Keep only edited fields in this account's workspace.
-  useLayoutEffect(() => {
-    if (!drafts) return;
-    if (!resumeDirty && !jobDirty) drafts.delete(draftKey);
-    else drafts.set(draftKey, {
-      resume: resumeDirty ? resumeText : undefined,
-      versionId: bookmarkChanged ? selectedVersionId : undefined,
-      description: jobDescription !== savedDescription ? jobDescription : undefined,
-    });
-  }, [drafts, draftKey, resumeDirty, resumeText, jobDirty, jobDescription, savedDescription, bookmarkChanged, selectedVersionId]);
+  useRememberDraft(draftKey, {
+    resumeText, resumeDirty, jobDescription, savedDescription, selectedVersionId, bookmarkChanged,
+  });
 
   useEffect(() => {
     let active = true;
