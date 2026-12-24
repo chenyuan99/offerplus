@@ -23,9 +23,8 @@ BEGIN
   END IF;
 END $$;
 
-INSERT INTO storage.objects (bucket_id,name) VALUES
-  ('documents','11111111-1111-1111-1111-111111111111/resume.pdf'),
-  ('documents','22222222-2222-2222-2222-222222222222/resume.pdf');
+INSERT INTO storage.objects (bucket_id,name)
+  SELECT 'documents', id::text || '/resume.pdf' FROM auth.users;
 SET LOCAL ROLE anon;
 DO $$ BEGIN
   IF EXISTS (SELECT FROM storage.objects) THEN RAISE EXCEPTION 'Public document access'; END IF;
