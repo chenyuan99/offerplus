@@ -80,7 +80,7 @@
     "playwright": "^1.59.1",
     "postcss": "^8.5.26",
     "prettier": "^3.9.6",
-    "storybook": "^10.6.7",
+    "storybook": "^11.0.7",
     "tailwindcss": "^4.3.5",
     "ts-node": "^10.9.2",
     "tsx": "^4.23.5",
