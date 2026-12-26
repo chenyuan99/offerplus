@@ -22,13 +22,3 @@ export interface ResumeUploadResponse {
   message: string;
   error?: string;
 }
-
-export interface JobGPTState {
-  mode: JobGPTMode;
-  model: AIModel | 'gpt-4o-mini';
-  isLoading: boolean;
-  error: string | null;
-  input: string;
-  output: string;
-  lastResponse?: JobGPTResponse;
-}

@@ -1,27 +1,36 @@
 import { Owlffer } from '../components/Owlffer';
 import { OwlfferLoader } from '../components/OwlfferLoader';
 import React, { useState, useEffect } from 'react';
-import { FileText, AlertCircle, Zap } from 'lucide-react';
-import { generateJobGPT, JOBGPT_MODEL } from '../services/jobgptService';
+import { FileText, AlertCircle, Check, Copy, Zap } from 'lucide-react';
+import { generateJobGPT, type JobGPTInput } from '../services/jobgptService';
 import { loadProfileResume } from '../services/profileResume';
 import type { JobSelection } from '../services/resumeOpportunity';
 import { useAuth } from '../hooks/useAuth';
-import type { JobGPTMode, JobGPTState } from '../types/jobgpt';
+import type { JobGPTMode, JobGPTResponse } from '../types/jobgpt';
 
-const modeLabels: Record<JobGPTMode, string> = {
-  why_company: 'Why Company',
-  behavioral: 'Behavioral',
-  general: 'General',
+const modes: { mode: JobGPTMode; label: string; description: string }[] = [
+  { mode: 'why_company', label: 'Why Company', description: 'Company fit answers' },
+  { mode: 'behavioral', label: 'Behavioral', description: 'Interview questions' },
+  { mode: 'general', label: 'General', description: 'Custom prompts' },
+];
+
+interface Draft {
+  input: string;
+  error: string | null;
+  response?: JobGPTResponse;
+}
+
+const emptyDraft: Draft = { input: '', error: null };
+const emptyDrafts: Record<JobGPTMode, Draft> = {
+  why_company: emptyDraft, behavioral: emptyDraft, general: emptyDraft,
 };
 
-const initialState: JobGPTState = {
-  mode: 'why_company',
-  model: JOBGPT_MODEL,
-  isLoading: false,
-  error: null,
-  input: '',
-  output: '',
-};
+const quickTasks = ['Cover letter', 'Application answer', 'Recruiter reply'];
+
+function starterPrompt(task: string, hasJob: boolean) {
+  const target = hasJob ? 'this role' : '[role] at [company]';
+  return `${task} for ${target}. Use only my reviewed background. Ask about missing facts.\n`;
+}
 
 //= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-ai-feedback
 //# JobGPT and ResumeGPT SHALL show the curious owl during generation and ResumeGPT SHALL show discovery alongside local match results.
@@ -44,10 +53,56 @@ function backgroundSource(selection?: JobSelection) {
   return selection.job.confirmedId === selection.version.id ? 'Submitted resume' : 'Linked draft';
 }
 
+//= openspec/changes/improve-jobgpt-workspace/specs/jobgpt-workspace/spec.md#requirement-generation-guidance
+//# JobGPT SHALL explain beside the generate button which confirmation is missing without relaxing consent.
+function missingConfirmation(needsOptIn: boolean, consent: boolean) {
+  if (needsOptIn) return 'Include your profile resume above, or clear the background to enter your own.';
+  return consent ? '' : 'Tick the box above to confirm what you’re sending. JobGPT asks each time.';
+}
+
+function missingInput({ mode, input, companyName, resumeText }: JobGPTInput) {
+  if (mode !== 'why_company') return input.trim() ? null : 'Please enter some text.';
+  return companyName && (input.trim() || resumeText?.trim()) ? null
+    : 'Enter a company and add your background if you aren’t including a resume.';
+}
+
+interface ProfileResumeCardProps {
+  loading: boolean;
+  failed: boolean;
+  available: boolean;
+  included: boolean;
+  disabled: boolean;
+  onToggle: (include: boolean) => void;
+}
+
+function ProfileResumeCard({ loading, failed, available, included, disabled, onToggle }: Readonly<ProfileResumeCardProps>) {
+  return (
+    <section className="bg-white rounded-lg shadow-sm p-4 sm:p-6 mb-4 sm:mb-6" aria-label="Shared profile resume">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+        <FileText className="h-5 w-5 shrink-0 text-[#861F41]" aria-hidden="true" />
+        {loading && <output className="text-gray-500">Loading profile resume…</output>}
+        {failed && <p role="alert" className="text-red-700">Could not load your profile resume. You can still enter your own prompt.</p>}
+        {!loading && !failed && (available ? (
+          <label className="flex items-center gap-2 text-gray-700">
+            <input type="checkbox" checked={included} disabled={disabled}
+              onChange={event => onToggle(event.target.checked)} />
+            <span>Include my saved profile resume with my edits</span>
+          </label>
+        ) : <p className="text-gray-600">No saved profile resume yet (optional).</p>)}
+        <a href="/profile#resume-settings" className="font-medium text-[#861F41] hover:underline">Manage profile resume</a>
+      </div>
+    </section>
+  );
+}
+
 function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selection?: JobSelection }>) {
   const job = selection?.job;
   const version = selection?.version;
-  const [state, setState] = useState<JobGPTState>(initialState);
+  const [mode, setMode] = useState<JobGPTMode>('why_company');
+  const [drafts, setDrafts] = useState(emptyDrafts);
+  const [isLoading, setIsLoading] = useState(false);
+  const draft = drafts[mode];
+  const response = draft.response;
   const [profileResume, setProfileResume] = useState('');
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileError, setProfileError] = useState(false);
@@ -60,7 +115,7 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
   const preview = Boolean(job && source.trim() && manual === undefined && !includeResume);
   const showingResume = includeResume || preview;
   const background = showingResume ? editedResume ?? source : manual ?? '';
-  const needsOptIn = preview && state.mode === 'why_company';
+  const needsOptIn = preview && mode === 'why_company';
 
   function toggleResume(include: boolean) {
     setIncludeResume(include);
@@ -73,7 +128,10 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
     else setManual(text);
     setConsent(false);
   }
-  const [showPrompts, setShowPrompts] = useState(false);
+
+  function updateDraft(target: JobGPTMode, changes: Partial<Draft>) {
+    setDrafts(previous => ({ ...previous, [target]: { ...previous[target], ...changes } }));
+  }
 
   //= openspec/changes/integrate-jobgpt-profile/specs/jobgpt-integration/spec.md#requirement-shared-resume-context
   //# The system SHALL load only the authenticated user's canonical profile resume for JobGPT and include it in an AI request only when the user explicitly selects it.
@@ -93,61 +151,74 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
     return () => { active = false; };
   }, [userId, version]);
 
-  function handleModeChange(mode: JobGPTMode) {
-    setState({ ...initialState, mode });
-    setCompanyName(job?.company ?? '');
-    setShowPrompts(false);
+  //= openspec/changes/improve-jobgpt-workspace/specs/jobgpt-workspace/spec.md#requirement-retained-mode-drafts
+  //# JobGPT SHALL keep each mode's prompt and answer in memory while the workspace is open and require new consent after a mode change.
+  function handleModeChange(next: JobGPTMode) {
+    if (next === mode) return;
+    setMode(next);
     setConsent(false);
   }
 
-  function handleInputChange(event: React.ChangeEvent<HTMLTextAreaElement>) {
+  //= openspec/changes/improve-jobgpt-workspace/specs/jobgpt-workspace/spec.md#requirement-task-first-layout
+  //# JobGPT SHALL present writing tasks before resume options and offer task shortcuts with or without a selected job.
+  function startTask(task: string) {
+    const starters = quickTasks.map(item => starterPrompt(item, Boolean(job)));
+    const written = drafts.general.input;
+    const keep = starters.includes(written) ? '' : written;
+    updateDraft('general', { input: starterPrompt(task, Boolean(job)) + keep, error: null });
+    setMode('general');
     setConsent(false);
-    const input = event.target.value;
-    setState(previous => ({ ...previous, input }));
   }
 
   async function handleSubmit() {
-    if (state.isLoading || !consent || needsOptIn) return;
-    const resumeText = includeResume && background.trim() ? background : undefined;
+    if (isLoading || !consent || needsOptIn) return;
     const manualInput = includeResume ? '' : background;
-    const input = state.mode === 'why_company' ? manualInput : state.input;
-    const company = state.mode === 'why_company' ? companyName.trim() : undefined;
-    if (state.mode === 'why_company' ? !company || (!input.trim() && !resumeText?.trim()) : !input.trim()) {
-      setState(previous => ({ ...previous, error: state.mode === 'why_company'
-        ? 'Enter a company and add your background if you aren’t including a resume.'
-        : 'Please enter some text.' }));
+    const request: JobGPTInput = {
+      mode, consent: true,
+      input: mode === 'why_company' ? manualInput : draft.input,
+      companyName: mode === 'why_company' ? companyName.trim() : undefined,
+      resumeText: includeResume && background.trim() ? background : undefined,
+      ...(job && { jobTitle: job.title, employer: job.company, jobDescription: job.description }),
+    };
+    const problem = missingInput(request);
+    if (problem) {
+      updateDraft(mode, { error: problem });
       return;
     }
-    setState(previous => ({ ...previous, isLoading: true, error: null, output: '', lastResponse: undefined }));
+    setIsLoading(true);
+    updateDraft(mode, { error: null });
     try {
-      const response = await generateJobGPT({
-        mode: state.mode, input, companyName: company, resumeText, consent: true,
-        ...(job && { jobTitle: job.title, employer: job.company, jobDescription: job.description }),
-      });
-      setState(previous => ({ ...previous, isLoading: false, output: response.response, lastResponse: response }));
+      const generated = await generateJobGPT(request);
+      updateDraft(mode, { response: generated });
     } catch (error) {
-      setState(previous => ({ ...previous, isLoading: false, error: error instanceof Error ? error.message : 'JobGPT is temporarily unavailable.' }));
+      updateDraft(mode, { error: error instanceof Error ? error.message : 'JobGPT is temporarily unavailable.' });
     } finally {
+      setIsLoading(false);
       setConsent(false);
     }
   }
 
+  const guidance = missingConfirmation(needsOptIn, consent);
+
   return (
-    <div className="min-h-screen bg-gray-50 py-8 sm:py-12">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div className="max-w-4xl mx-auto">
+      {/*
+      //= openspec/changes/improve-jobgpt-workspace/specs/jobgpt-workspace/spec.md#requirement-compact-layout
+      //# JobGPT SHALL use the app container without a second frame and keep modes and resume status compact on phones.
+      */}
         {/* Page Header */}
-        <div className="mb-8">
+        <div className="mb-4 sm:mb-8">
           <div className="flex items-center gap-2 mb-2">
-            <Zap className="h-8 w-8 text-[#861F41]" />
-            <h1 className="text-4xl font-bold text-gray-900">JobGPT Assistant</h1>
+            <Zap className="h-6 w-6 sm:h-8 sm:w-8 shrink-0 text-[#861F41]" />
+            <h1 className="text-2xl sm:text-4xl font-bold text-gray-900">JobGPT Assistant</h1>
           </div>
           <p className="mt-2 text-gray-600 max-w-3xl">
-            AI-powered assistant to help you craft compelling cover letters, improve your resume, and prepare for interviews.
+            Draft cover letters and application answers, and prepare for interviews.
           </p>
         </div>
 
         {job ? (
-          <section className="bg-white rounded-lg shadow-sm p-6 mb-6 space-y-3 wrap-anywhere" aria-label="Selected job and resume">
+          <section className="bg-white rounded-lg shadow-sm p-4 sm:p-6 mb-4 sm:mb-6 space-y-3 wrap-anywhere" aria-label="Selected job and resume">
             <h2 className="font-semibold">{job.title} · {job.company}</h2>
             <details>
               <summary className="cursor-pointer text-sm">Review job description</summary>
@@ -155,68 +226,54 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
             </details>
             {version && (
               <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={includeResume} disabled={state.isLoading}
+                <input type="checkbox" checked={includeResume} disabled={isLoading}
                   onChange={event => toggleResume(event.target.checked)} />
                 Include resume version “{version.name}” with my edits
               </label>
             )}
           </section>
         ) : null}
-        {!version && <section className="bg-white rounded-lg shadow-sm p-6 mb-6" aria-label="Shared profile resume">
-          <div className="flex items-center gap-2 mb-4">
-            <FileText className="h-5 w-5 text-[#861F41]" />
-            <h2 className="text-lg font-semibold text-gray-900">Profile resume (optional)</h2>
-          </div>
-          <p className="text-sm text-gray-600 mb-3">Use the same source resume as ResumeGPT. Import DOCX, text or Markdown in your Profile settings.</p>
-          {profileLoading && <output className="block text-sm text-gray-500">Loading profile resume…</output>}
-          {profileError && <p role="alert" className="text-sm text-red-700">Could not load your profile resume. You can still enter your own prompt.</p>}
-          {!profileLoading && !profileError && (profileResume.trim() ? (
-            <label className="flex items-center gap-2 text-sm text-gray-700">
-              <input type="checkbox" checked={includeResume} disabled={state.isLoading}
-                onChange={event => toggleResume(event.target.checked)} />
-              <span>Include my saved profile resume with my edits</span>
-            </label>
-          ) : <p className="text-sm text-gray-500">No saved profile resume yet. You can still use JobGPT.</p>)}
-          <a href="/profile#resume-settings" className="inline-block mt-3 text-sm font-medium text-[#861F41] hover:underline">Manage profile resume</a>
-        </section>}
-
-        {job && <section className="mb-4 flex flex-wrap gap-2" aria-label="JobGPT writing tasks">
-          {['Cover letter', 'Application answer', 'Recruiter reply'].map(task =>
-            <button className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" key={task} disabled={state.isLoading}
-              onClick={() => {
-                handleModeChange('general');
-                setState({ ...initialState, mode:'general', input: task + ' for this role. Use only my reviewed background. Ask about missing facts.\n' });
-              }}>{task}</button>)}
-        </section>}
-        {/* Mode Selection */}
-        <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Select Mode</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
-            {[
-              { mode: 'why_company' as JobGPTMode, label: 'Why Company', description: 'Company fit answers' },
-              { mode: 'behavioral' as JobGPTMode, label: 'Behavioral', description: 'Interview questions' },
-              { mode: 'general' as JobGPTMode, label: 'General', description: 'Custom prompts' }
-            ].map(({ mode, label, description }) => (
+        <section className="bg-white rounded-lg shadow-sm p-4 sm:p-6 mb-4 sm:mb-6" aria-labelledby="jobgpt-task">
+          <h2 id="jobgpt-task" className="text-lg font-semibold text-gray-900 mb-4">What do you need?</h2>
+          {/*
+          //= openspec/changes/improve-jobgpt-workspace/specs/jobgpt-workspace/spec.md#requirement-selected-mode-semantics
+          //# JobGPT SHALL expose the selected mode to assistive technology.
+          */}
+          <fieldset className="grid grid-cols-3 gap-2 sm:gap-3">
+            <legend className="sr-only">Mode</legend>
+            {modes.map(({ mode: option, label, description }) => (
               <button
-                key={mode}
-                onClick={() => handleModeChange(mode)}
-                disabled={state.isLoading}
-                className={`p-4 rounded-lg border-2 transition-all ${
-                  state.mode === mode
+                key={option}
+                type="button"
+                aria-pressed={mode === option}
+                onClick={() => handleModeChange(option)}
+                disabled={isLoading}
+                className={`px-1 py-3 sm:p-4 rounded-lg border-2 transition-all ${
+                  mode === option
                     ? 'border-[#861F41] bg-[#861F41]/10 text-gray-900'
                     : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300'
                 }`}
               >
                 <div className="font-medium text-sm">{label}</div>
-                <div className="text-xs text-gray-500 mt-1">{description}</div>
+                <div className="hidden sm:block text-xs text-gray-500 mt-1">{description}</div>
               </button>
             ))}
-          </div>
+          </fieldset>
+          <section className="mt-4 flex flex-wrap items-center gap-2" aria-label="JobGPT writing tasks">
+            <span className="text-sm text-gray-600">Or start with:</span>
+            {quickTasks.map(task =>
+              <button type="button" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" key={task} disabled={isLoading}
+                onClick={() => startTask(task)}>{task}</button>)}
+          </section>
+        </section>
+        {!version && (
+          <ProfileResumeCard loading={profileLoading} failed={profileError} available={Boolean(profileResume.trim())}
+            included={includeResume} disabled={isLoading} onToggle={toggleResume} />
+        )}
 
-          <p className="mb-4 text-sm text-gray-600">AI model: GPT-4o mini · Requests use OfferPlus's authenticated server.</p>
-
+        <div className="bg-white rounded-lg shadow-sm p-4 sm:p-6 mb-4 sm:mb-6">
           {/* Input Fields */}
-          {state.mode === 'why_company' ? (
+          {mode === 'why_company' ? (
             <div className="mb-6 space-y-4">
               <div>
                 <label htmlFor="company" className="block text-sm font-medium text-gray-700 mb-2">
@@ -228,7 +285,7 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41]"
                   placeholder="e.g., Google, Stripe, Microsoft"
                   maxLength={200}
-                  disabled={state.isLoading}
+                  disabled={isLoading}
                   value={companyName}
                   onChange={(e) => { setCompanyName(e.target.value); setConsent(false); }}
                 />
@@ -237,25 +294,25 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
           ) : (
             <div className="mb-6">
               <label htmlFor="input" className="block text-sm font-medium text-gray-700 mb-2">
-                {state.mode === 'behavioral' ? 'Question' : 'Your Prompt'}
+                {mode === 'behavioral' ? 'Question' : 'Your Prompt'}
               </label>
               <textarea
                 id="input"
                 className="w-full h-32 px-3 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41] resize-none"
-                placeholder={getPlaceholder(state.mode)}
+                placeholder={getPlaceholder(mode)}
                 maxLength={20000}
-                disabled={state.isLoading}
-                value={state.input}
-                onChange={handleInputChange}
+                disabled={isLoading}
+                value={draft.input}
+                onChange={event => { updateDraft(mode, { input: event.target.value }); setConsent(false); }}
               />
             </div>
           )}
 
-          {(state.mode === 'why_company' || includeResume) && (
+          {(mode === 'why_company' || includeResume) && (
             <div className="mb-6 space-y-2 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="background" className="font-medium text-gray-700">Your Background & Experience</label>
-                <button type="button" className="font-medium text-[#861F41] hover:underline" disabled={state.isLoading}
+                <button type="button" className="font-medium text-[#861F41] hover:underline" disabled={isLoading}
                   onClick={() => { toggleResume(false); setManual(''); setEditedResume(undefined); }}>Clear background</button>
               </div>
               <p id="background-source" className="text-gray-600">
@@ -263,23 +320,23 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
                 {preview && ' Select Include my saved profile resume above to send this text, or clear it to enter your own.'}
               </p>
               <textarea id="background" aria-describedby="background-source"
-                className="w-full h-44 px-3 py-2 border border-gray-300 rounded-md focus:ring-1 focus:ring-[#861F41] resize-y"
+                className="w-full h-32 sm:h-44 px-3 py-2 border border-gray-300 rounded-md focus:ring-1 focus:ring-[#861F41] resize-y"
                 placeholder="Your skills, experience, and what excites you about this type of work..."
-                maxLength={20000} disabled={state.isLoading} value={background}
+                maxLength={20000} disabled={isLoading} value={background}
                 onChange={event => changeBackground(event.target.value)} />
             </div>
           )}
 
           {/* Error Alert */}
-          {state.error && (
+          {draft.error && (
             <div role="alert" className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
               <AlertCircle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
-              <p className="text-red-800 text-sm">{state.error}</p>
+              <p className="text-red-800 text-sm">{draft.error}</p>
             </div>
           )}
 
           <label className="flex items-start gap-2 mb-4 text-sm text-gray-700">
-            <input type="checkbox" checked={consent} disabled={state.isLoading || needsOptIn} onChange={event => setConsent(event.target.checked)} />
+            <input type="checkbox" checked={consent} disabled={isLoading || needsOptIn} onChange={event => setConsent(event.target.checked)} />
             <span>{job
               ? 'I agree to send my prompt, employer, role, saved job description and any selected resume text to OpenAI.'
               : 'I agree to send my prompt and any selected profile resume text to OpenAI to generate a response.'}</span>
@@ -287,11 +344,13 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
           {/* Action Button */}
           <div className="flex flex-wrap items-center gap-3">
             <button
+              type="button"
               onClick={handleSubmit}
-              disabled={state.isLoading || !consent || needsOptIn}
+              disabled={isLoading || !consent || needsOptIn}
+              aria-describedby={guidance && !isLoading ? 'generate-guidance' : undefined}
               className="inline-flex items-center gap-2 px-6 py-2 bg-[#861F41] text-white rounded-md hover:bg-[#621531] focus:outline-hidden focus:ring-2 focus:ring-[#861F41] focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium"
             >
-              {state.isLoading ? (
+              {isLoading ? (
                 <>
                   <Owlffer mood="curious" size={24} />
                   Generating...
@@ -299,96 +358,84 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
               ) : (
                 <>
                   <Zap className="h-4 w-4" />
-                  Generate
+                  {response ? 'Generate again' : 'Generate'}
                 </>
               )}
             </button>
-            {state.isLoading && (
+            {isLoading && (
               <span className="text-sm text-gray-600">
                 Using GPT-4o mini
               </span>
             )}
+            {guidance && !isLoading && <p id="generate-guidance" className="text-sm text-gray-600">{guidance}</p>}
           </div>
+          <p className="mt-4 text-xs text-gray-500">AI model: GPT-4o mini · Requests use OfferPlus's authenticated server.</p>
         </div>
 
-        {/* Output Section */}
-        {state.output && (
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            {/* Prompts Section */}
-            {(state.lastResponse?.systemPrompt || state.lastResponse?.userPrompt) && (
-              <div className="mb-6 border-b border-gray-200 pb-4">
-                <button
-                  onClick={() => setShowPrompts(!showPrompts)}
-                  className="flex items-center justify-between w-full text-left hover:text-[#861F41] transition-colors"
-                >
-                  <h3 className="text-sm font-medium text-gray-700">View Prompts</h3>
-                  <span className={`transform transition-transform ${showPrompts ? 'rotate-180' : ''}`}>
-                    ▼
-                  </span>
-                </button>
-                {showPrompts && (
-                  <div className="mt-4 space-y-4">
-                    {state.lastResponse?.systemPrompt && (
-                      <div>
-                        <h4 className="text-xs font-semibold text-gray-600 mb-2">System Prompt</h4>
-                        <div className="bg-gray-50 rounded-sm p-3 text-sm text-gray-700 whitespace-pre-wrap max-h-40 overflow-y-auto border border-gray-200">
-                          {state.lastResponse.systemPrompt}
-                        </div>
-                      </div>
-                    )}
-                    {state.lastResponse?.userPrompt && (
-                      <div>
-                        <h4 className="text-xs font-semibold text-gray-600 mb-2">User Prompt</h4>
-                        <div className="bg-gray-50 rounded-sm p-3 text-sm text-gray-700 whitespace-pre-wrap max-h-40 overflow-y-auto border border-gray-200">
-                          {state.lastResponse.userPrompt}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+        {response && <Answer key={mode} response={response} />}
+    </div>
+  );
+}
 
-            <div className="mb-4">
-              <h2 className="text-lg font-semibold text-gray-900 mb-3">Generated Response</h2>
-              <div className="flex items-center flex-wrap gap-2">
-                <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-[#861F41]/10 text-[#861F41]">
-                  GPT-4o mini
-                </span>
-                <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-gray-100 text-gray-700">
-                  {modeLabels[state.lastResponse?.mode ?? state.mode]}
-                </span>
-                {state.lastResponse?.templateUsed && (
-                  <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-700">
-                    Template: {state.lastResponse.templateUsed}
-                  </span>
-                )}
-                {state.lastResponse?.processingTime && (
-                  <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-blue-100 text-blue-700">
-                    {state.lastResponse.processingTime}ms
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="bg-gray-50 rounded-sm p-4 mb-4">
-              <p className="text-gray-900 whitespace-pre-wrap leading-relaxed">{state.output}</p>
-            </div>
-
-            {state.lastResponse?.usage && (
-              <div className="text-xs text-gray-500 pt-3 border-t border-gray-200">
-                <div className="space-y-1">
-                  <div>Tokens used: {state.lastResponse.usage.totalTokens} total</div>
-                  <div className="text-gray-400">
-                    ({state.lastResponse.usage.promptTokens} prompt + {state.lastResponse.usage.completionTokens} completion)
-                  </div>
-                </div>
-              </div>
-            )}
-
-          </div>
-        )}
+//= openspec/changes/improve-jobgpt-workspace/specs/jobgpt-workspace/spec.md#requirement-answer-first-results
+//# JobGPT SHALL show the generated answer with a copy action before collapsed generation details.
+function Answer({ response }: Readonly<{ response: JobGPTResponse }>) {
+  return (
+    <section className="bg-white rounded-lg shadow-sm p-4 sm:p-6" aria-labelledby="jobgpt-answer">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 id="jobgpt-answer" className="text-lg font-semibold text-gray-900">Generated Response</h2>
+        <CopyAnswer key={response.response} text={response.response} />
       </div>
+      <p className="bg-gray-50 rounded-sm p-4 text-gray-900 whitespace-pre-wrap wrap-anywhere leading-relaxed">{response.response}</p>
+      <details className="mt-4 text-sm text-gray-600">
+        <summary className="cursor-pointer">Generation details</summary>
+        <div className="mt-3 space-y-3">
+          <p>GPT-4o mini · Template: {response.templateUsed} · {response.processingTime}ms</p>
+          {response.usage && (
+            <p>
+              Tokens used: {response.usage.totalTokens} total ({response.usage.promptTokens} prompt + {response.usage.completionTokens} completion)
+            </p>
+          )}
+          {response.systemPrompt && <PromptText title="System Prompt" text={response.systemPrompt} />}
+          {response.userPrompt && <PromptText title="User Prompt" text={response.userPrompt} />}
+        </div>
+      </details>
+    </section>
+  );
+}
+
+function PromptText({ title, text }: Readonly<{ title: string; text: string }>) {
+  return (
+    <div>
+      <h3 className="text-xs font-semibold text-gray-600 mb-2">{title}</h3>
+      <div className="bg-gray-50 rounded-sm p-3 text-gray-700 whitespace-pre-wrap max-h-40 overflow-y-auto border border-gray-200">{text}</div>
+    </div>
+  );
+}
+
+function CopyAnswer({ text }: Readonly<{ text: string }>) {
+  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus('copied');
+    } catch {
+      setStatus('failed');
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <output className="text-sm text-gray-600">
+        {status === 'copied' && 'Copied to clipboard'}
+        {status === 'failed' && 'Couldn’t copy. Select the text and copy it manually.'}
+      </output>
+      <button type="button" onClick={copy}
+        className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+        {status === 'copied' ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+        Copy
+      </button>
     </div>
   );
 }
