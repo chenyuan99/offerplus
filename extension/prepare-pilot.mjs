@@ -11,7 +11,7 @@ if (api.href !== api.origin + '/' || api.protocol !== 'https:' || api.hostname.e
     api.hostname.includes('*')) throw new Error('Set OFFERPLUS_API_ORIGIN to the HTTPS project origin')
 const readManifest = (dir) => JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'))
 const manifest = readManifest(source)
-if (manifest.name !== 'OfferPlus · Job assistant' || manifest.host_permissions?.length !== 1 ||
+if (manifest.name !== 'OfferPlus – Job Application Tracker' || manifest.host_permissions?.length !== 1 ||
     manifest.host_permissions[0] !== 'https://preview.invalid/*')
   throw new Error('Expected an unpacked OfferPlus offline preview')
 

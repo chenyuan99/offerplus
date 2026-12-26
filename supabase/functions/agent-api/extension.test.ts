@@ -12,7 +12,7 @@ const config = {
 }
 const verifier = 'a'.repeat(64)
 
-function fixture() {
+function fixture(redirects = config.redirects) {
   let grant: Record<string, unknown> | null = null
   let failure = ''
   let state = 'active'
@@ -58,7 +58,7 @@ function fixture() {
         headers: { Authorization: 'Bearer ' + token },
       }),
       rest,
-      config,
+      { ...config, redirects },
     )
   }
   async function issue() {
@@ -118,6 +118,23 @@ Deno.test('consent, callback, PKCE, replay, expiration, scopes and logout', asyn
   const token = await db.login()
   assert.equal((await db.call('/auth/extension/revoke', {}, token)).status, 200)
   assert.equal((await db.call('/jobs/check', job, token)).status, 401)
+})
+
+Deno.test('pausing Chrome blocks existing sessions and new consent until grants are rotated', async () => {
+  const redirects = [redirect_uri]
+  const db = fixture(redirects)
+  const token = await db.login()
+  redirects.length = 0
+  assert.equal((await db.call('/saved-jobs', job, token)).status, 503)
+  assert.equal((await db.call('/auth/extension/authorize', { redirect_uri, challenge: await pkce(verifier) })).status, 503)
+  assert.equal(db.lastBody, undefined)
+  redirects.push(redirect_uri.replace('a'.repeat(32), 'b'.repeat(32)))
+  assert.equal((await db.call('/jobs/check', job, token)).status, 401)
+  // Simulate an administrator invalidating the old grant before restoring the callback.
+  db.grant.expires_at = '2001-01-01'
+  redirects[0] = redirect_uri
+  assert.equal((await db.call('/jobs/check', job, token)).status, 401)
+  assert.equal((await db.call('/jobs/check', job, await db.login())).status, 200)
 })
 
 Deno.test('owner is derived from grant, confirmed conversion rejects a foreign bookmark', async () => {

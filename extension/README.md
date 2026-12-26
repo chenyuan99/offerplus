@@ -37,3 +37,24 @@ Load `.output/chrome-mv3` as an unpacked extension. The popup identifies offline
 The popup requests temporary tab access and scripting for extraction, identity for web consent, session storage for the token and one API origin for checks and tracking. A popup refresh or change of selected job discards the previous results. The page description is classified locally. Ordinary checks and bookmarks send listing metadata only. **Use description in ResumeGPT** opens a local review. Approving transfers only the reviewed text and listing metadata and may replace the saved description. Reconnect older grants for this permission. Recording additionally sends a bookmark identifier, confirmation and date. The backend retains saved jobs and application records in the user's account. Disconnecting revokes access and preserves records. No resume, form answers or full page text are collected. A historical filing is not a sponsorship promise.
 
 Before distributing, verify each live site and the generic fallback, check the ZIP digest against the tested build, review retention and store disclosures, and record the commit, Chrome version, date and results. Pause rollout on data exposure or duplicate writes. Clear `CHROME_REDIRECTS` to disable extension access and invalidate outstanding grants before re-enabling. Roll back the client and API first and retain user records. The default build is for testing only.
+
+## Chrome Web Store draft
+
+Use Node 24, npm and unzip. Run the preview checks first. From this directory
+set `OFFERPLUS_API_ORIGIN` to the verified production Supabase project origin
+(HTTPS, no path, no key), then run `npm run zip:store`. This pins the website
+to https://www.offerplus.io and checks the actual archive before placing it
+and SHA256SUMS under `.output/store/`. Verify the digest there with
+`shasum -a 256 -c SHA256SUMS`. Run `npm run smoke:store` to recheck and extract that ZIP,
+test all five listing fixtures and capture synthetic popup screens under
+`.output/gallery/`. Only upload the extension ZIP, never the
+offline CI artifact, the pilot folder or the submission materials.
+
+Create or update the correct draft in the [developer dashboard](https://chrome.google.com/webstore/devconsole/).
+Keep it in draft. Record the assigned item ID. Allow exactly
+`https://<item-id>.chromiumapp.org/offerplus` in both settings above, retaining
+approved pilot IDs. This is a Chrome identity return URL, not a replacement
+for any Supabase Auth provider callback. Use the dashboard public key in a
+separate unpacked test copy to verify the assigned ID before testing consent.
+Do not put that key in the upload. Verify the production privacy and support
+pages, reviewer access, live sites, revocation and recovery before review.

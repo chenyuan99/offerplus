@@ -8,6 +8,11 @@ const sections = [
     'The iOS app shares a short-lived sign-in token with its widget and share extension through the Keychain. The widget caches employer names, job titles, application IDs and stages on the device. Anyone who can see your widget may see job details. Signing out clears the shared session and widget cache.',
     'When you save a shared job, the extension sends the link and details you confirm to OfferPlus. Cooldown reminders are scheduled locally with your permission. You can turn off notification previews in iOS Settings.',
     'With employer logos enabled, the app requests images from Logo.dev using the employer name or domain. The provider receives your IP address as part of that request. Switch off Employer logos in Applications → Settings to use initials.'],
+  ['OfferPlus for Chrome',
+    'Opening the popup reads the selected HTTPS listing and checks sponsorship wording on your device. It does not monitor other tabs or submit employer forms. You can correct the title and employer before sharing.',
+    'Check job and Save job send the title, employer, site and listing URL to OfferPlus. We use these details to check your application history, reapplication restrictions and historical H-1B filings or to save the job. Recording an application also sends the saved job ID and the date you confirm. A job description is sent to OfferPlus only when you review and approve the text for ResumeGPT.',
+    'The extension keeps a short-lived access token in Chrome session storage. Access lasts up to one hour. Use Disconnect in the popup or Disconnect all Chrome sessions in Saved Jobs on the website. Revoking access or removing the extension does not erase saved jobs or applications. Supabase receives your IP address when you connect and may retain it in service logs. Daily feature counts include connections, saves and application activity as described below.',
+    'Our use of information from Chrome APIs complies with the Chrome Web Store User Data Policy, including its Limited Use requirements. We do not sell Chrome data or use it for advertising.'],
   ['Files, AI tools and connected services',
     'Only upload information you have permission to use. A résumé shared through a public file link may be accessible to anyone with that link. Keep links private. Deletion cannot recall copies that other people have already saved.',
     'When you choose AI features that use OpenAI, relevant inputs such as résumé text, job descriptions and prompts may be sent to OpenAI to generate results. Review the information before submitting it. Connected agents and browser extensions can access the data you authorize.',
@@ -23,7 +28,7 @@ const sections = [
 export function Privacy() {
   return (
     <HelpPage title="Privacy policy" page="privacy" summary="How OfferPlus uses your information on the web, in the iOS app and in connected tools.">
-      <p className="text-sm text-gray-500">Last updated December 24, 2026</p>
+      <p className="text-sm text-gray-500">Last updated December 26, 2026</p>
       {sections.map(([heading, ...paragraphs]) => (
         <section key={heading} className="space-y-3">
           <h2 className="text-xl font-semibold text-gray-900">{heading}</h2>

@@ -6,8 +6,10 @@
   "scripts": {
     "build": "wxt build -b chrome",
     "zip": "wxt zip -b chrome",
+    "zip:store": "node package-store.mjs",
     "typecheck": "wxt prepare && tsc --noEmit",
     "test": "node --test tests/*.test.mjs",
+    "smoke:store": "node tests/store.mjs",
     "smoke": "node tests/smoke.mjs"
   },
   "dependencies": {
