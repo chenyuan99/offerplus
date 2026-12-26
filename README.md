@@ -8,20 +8,28 @@ Track job applications, compare resumes with job descriptions, and explore H-1B 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/chenyuan99/offerplus)
 [![Powered by Supabase](https://img.shields.io/badge/Powered%20by-Supabase-3ecf8e?style=flat&logo=supabase)](https://supabase.com)
 
-[Get started](#development) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Get started](#development) · [Tech stack](#tech-stack) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-## Project structure
+<a id="project-structure"></a>
 
-| Area | Start here |
+## Tech stack
+
+| Area | How OfferPlus uses it |
 | --- | --- |
-| Web, iOS and browser extension | [React frontend](frontend/), [iOS project](mobile/), [Chrome extension](extension/) |
-| Data and APIs | [Supabase functions](supabase/functions/), [migrations](supabase/migrations/), [OpenAPI schema](backend/openapi.yaml) |
-| Resume analysis | [Resume core](resume-core/), [shared matcher](supabase/functions/_shared/resume-match.ts) |
-| Agent integrations | [MCP server](mcp/), [public skills](skills/), [Agent API](docs/API_CONTRACT.md#agent-api) |
-| H-1B data | [Import pipeline](h1b/), [explorer guides](docs/h1b/) |
-| Development | [Scripts](scripts/), [specifications](openspec/), [documentation](docs/) |
+| [Web app](frontend/) | React and TypeScript power the dashboard. Vite builds the app and Tailwind CSS handles styling. |
+| [iPhone and iPad](mobile/) | SwiftUI powers the tracker, WidgetKit shows application statuses, and the [Share Extension](mobile/OffersPlusShare/) saves jobs from Safari. |
+| [Chrome extension](extension/) | WXT packages the React and TypeScript popup as a Manifest V3 extension for checking and saving jobs. |
+| Accounts and data | Supabase Auth handles sign-in, [PostgreSQL](supabase/migrations/) stores application records, and Supabase Storage holds uploaded files. |
+| APIs | [Supabase Edge Functions](supabase/functions/) run TypeScript on Deno. See the [OpenAPI schema](backend/openapi.yaml) and [Agent API](docs/API_CONTRACT.md#agent-api). |
+| Resume analysis | [Rust compiled to WebAssembly](resume-core/) extracts DOCX text in the browser. The [TypeScript matcher](supabase/functions/_shared/resume-match.ts) compares keywords. |
+| Optional AI features | With your consent, server-side functions call the OpenAI API for [semantic matching](supabase/functions/resume-semantic/), [resume suggestions](supabase/functions/resume-tailor/) and [JobGPT](supabase/functions/jobgpt-prompt/). |
+| [H-1B data](h1b/) | Python aggregates disclosure records into employer summaries for the [explorer](docs/h1b/). |
+| Agent integrations | Node.js runs the local [MCP server](mcp/). [Public skills](skills/) describe workflows for managing applications and resumes. |
+| Hosting and email | [Vercel](docs/setup/vercel.md) hosts the web app and pull request previews. Cloudflare proxies web traffic and routes support email. |
 
 ## Development
+
+[Scripts](scripts/) · [Specifications](openspec/) · [Documentation index](docs/)
 
 ### Run the web app
 
