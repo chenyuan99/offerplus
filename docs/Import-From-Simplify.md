@@ -1,54 +1,47 @@
-# Importing Job Applications from Simplify.jobs
+# Import applications from Simplify
 
-This guide explains how to import job application data from a CSV file exported from Simplify.jobs into OfferPlus.
+1. Sign in to the OfferPlus account that should receive the applications. On the [Applications dashboard](https://www.offerplus.io/dashboard), choose **Import from Simplify**.
+2. Select a CSV up to 2 MiB with at most 2,000 data records. OfferPlus reads the file in your browser and previews the first 10 valid records. **Cancel / close** discards the preview.
+3. If a record has an error, correct the CSV and select it again. The header is record 1. A quoted field with line breaks still belongs to a single record. Any error blocks the whole import.
+4. Choose **Import applications**. OfferPlus shows how many records it imported and skipped, then refreshes the dashboard. If the account changed, reopen the import in the intended account.
 
-## Step 1: Export CSV from Simplify.jobs
-1. Log in to your Simplify.jobs account.
-2. Navigate to the section where you can export job applications.
-3. Export the data as a CSV file.
+## CSV columns
 
-## Step 2: Map CSV Columns to Database Fields
-Identify how the columns in the CSV file map to the fields in your Django models. Here is an example mapping:
+| Column | Required | Other accepted headers |
+| --- | --- | --- |
+| Job Title | Yes | Position, Role |
+| Company Name | Name or link | Company |
+| Company Link | Name or link | Company URL |
+| Job Link | No | Job URL |
+| Status | Yes | — |
+| Date Applied | Yes | Application Date, Applied Date |
+| Notes | No | — |
 
-- **CSV Column: `Job Title`** -> **Model Field: `ApplicationRecord.position`**
-- **CSV Column: `Company Name`** -> **Model Field: `ApplicationRecord.company`**
-- **CSV Column: `Application Date`** -> **Model Field: `ApplicationRecord.applied_date`**
-- **CSV Column: `Status`** -> **Model Field: `ApplicationRecord.status`**
+Header matching ignores case, spaces, underscores and punctuation. Use one header per field. Extra columns, including user IDs, are ignored. If Company Name is blank, OfferPlus uses the hostname from Company Link. Links must be absolute HTTP or HTTPS URLs without embedded credentials.
 
-## Step 3: Import CSV Data
-Create a script to read the CSV file and import the data into your Django models. Use Django's ORM to create or update records in your database.
+Use UTF-8 CSV. A byte order mark and CRLF line endings are supported. Quote fields containing commas or line breaks and double any embedded quotes.
 
-### Example Script
-```python
-import csv
-from django.utils import timezone
-from tracks.models import ApplicationRecord, Company
-
-# Path to the CSV file
-csv_file_path = 'path/to/your/simplify_jobs_export.csv'
-
-with open(csv_file_path, newline='') as csvfile:
-    reader = csv.DictReader(csvfile)
-    for row in reader:
-        # Get or create the company
-        company, _ = Company.objects.get_or_create(name=row['Company Name'])
-
-        # Create or update the application record
-        ApplicationRecord.objects.update_or_create(
-            position=row['Job Title'],
-            company=company,
-            defaults={
-                'applied_date': timezone.datetime.strptime(row['Application Date'], '%Y-%m-%d'),
-                'status': row['Status'],
-                'source': 'Simplify.jobs'
-            }
-        )
+```csv
+Job Title,Company Name,Job Link,Status,Date Applied,Notes
+"Engineer, Backend",Example Labs,https://example.com/jobs/42,Interview,2025-06-21,"Recruiter call, next week"
 ```
 
-## Step 4: Run the Import Script
-1. Place the CSV file in a location accessible by your Django project.
-2. Run the script to import the data into your database.
+## Status and date formats
 
-## Additional Notes
-- Ensure that the date format in the CSV matches the format expected by the script.
-- Modify the script as needed to accommodate any additional fields or custom logic specific to your application.
+| Simplify status | OfferPlus status |
+| --- | --- |
+| Applied, Application | Applied |
+| Interview, Interviewing, In Progress, in_progress | In progress |
+| OA, Online Assessment | OA |
+| VO, Onsite, On-site, Virtual Onsite | VO |
+| Offer, Accepted, Rejected | The corresponding status |
+
+Status matching ignores case. Remove Saved and Wishlist entries before importing. Blank or unsupported statuses block import.
+
+Use YYYY-MM-DD, US M/D/YYYY, an ISO timestamp with a time zone, or a timestamp such as `Sat Jun 21 2025 23:03:23 GMT-0400 (Eastern Daylight Time)`. Date-only values use midnight UTC.
+
+## Duplicates and retries
+
+OfferPlus skips duplicates in the file and in your existing applications. It compares job URLs after removing fragments, trailing slashes and common tracking parameters. Job identifiers are preserved. Without a job URL it compares company, job title and UTC application date. Existing edits are preserved.
+
+If a save fails, retry from the preview. OfferPlus checks for duplicates again before saving. Use one tab at a time because simultaneous imports can create duplicates.

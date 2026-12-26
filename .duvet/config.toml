@@ -769,3 +769,32 @@ pattern = "frontend/src/components/CompanyCombobox.tsx"
 [[source]]
 pattern = "frontend/src/test/CompanyCombobox.test.tsx"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/import-from-simplify/specs/application-import/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/utils/simplifyImport.ts"
+
+[[source]]
+pattern = "frontend/src/services/simplifyImport.ts"
+
+[[source]]
+pattern = "frontend/src/components/SimplifyImport.tsx"
+
+[[source]]
+pattern = "frontend/src/utils/__tests__/simplifyImport.test.ts"
+type = "test"
+
+[[source]]
+pattern = "frontend/src/services/__tests__/simplifyImport.test.ts"
+type = "test"
+
+[[source]]
+pattern = "frontend/src/components/__tests__/SimplifyImport.test.tsx"
+type = "test"
+
+[[source]]
+pattern = "frontend/src/test/SimplifyDashboard.test.tsx"
+type = "test"

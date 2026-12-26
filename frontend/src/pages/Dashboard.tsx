@@ -9,6 +9,7 @@ import { OwlfferLoader } from '../components/OwlfferLoader';
 import { Owlffer } from '../components/Owlffer';
 import { ApplicationNotice } from '../components/ApplicationNotice';
 import { CooldownTracker } from '../components/CooldownTracker';
+import { SimplifyImport } from '../components/SimplifyImport';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { companies } from '../interview/companies';
 import { applicationEmployer } from '../utils/companyLogo';
@@ -204,6 +205,11 @@ export function Dashboard() {
             <p className="text-red-800">{error}</p>
           </div>
         )}
+
+        <SimplifyImport onImported={() => {
+          setCurrentPage(1);
+          void fetchApplications();
+        }} />
 
         <details className="mb-4">
           <summary className="cursor-pointer py-2 font-medium text-[#861F41]">Employer cooldowns</summary>
