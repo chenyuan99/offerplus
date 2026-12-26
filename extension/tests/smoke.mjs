@@ -24,8 +24,23 @@ const svg = readFileSync(new URL('../../frontend/public/icons/owlffer.svg', impo
 for (const size of sizes) {
   const path = `icons/owlffer-${size}.png`
   assert.equal(manifest.icons[size], path)
-  const expected = new Resvg(svg, { fitTo: { mode: 'width', value: size } })
-  assert.deepEqual(readFileSync(resolve(dir, path)), expected.render().asPng(), path)
+  const expected = new Resvg(svg, { fitTo: { mode: 'width', value: size === 128 ? 96 : size } }).render()
+  const png = readFileSync(resolve(dir, path))
+  if (size !== 128) {
+    assert.deepEqual(png, expected.asPng(), path)
+    continue
+  }
+  const canvas = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128">
+    <image width="128" height="128" href="data:image/png;base64,${png.toString('base64')}"/></svg>`).render()
+  assert.equal(png.readUInt32BE(16), 128)
+  assert.equal(png.readUInt32BE(20), 128)
+  const pixels = canvas.pixels
+  const reference = expected.pixels
+  for (let y = 0; y < 128; y++) for (let x = 0; x < 128; x++) {
+    const inside = x >= 16 && x < 112 && y >= 16 && y < 112
+    const alpha = inside ? reference[((y - 16) * 96 + x - 16) * 4 + 3] : 0
+    assert.equal(pixels[(y * 128 + x) * 4 + 3], alpha, path)
+  }
 }
 
 const context = await chromium.launchPersistentContext('', {

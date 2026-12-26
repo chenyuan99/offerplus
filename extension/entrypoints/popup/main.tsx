@@ -204,7 +204,7 @@ function Popup() {
         <div className="brand">
           <Owlffer mood={feedback} size={32} playOnce={feedback !== 'calm'} />
           <strong>
-            Offers<span>+</span>
+            Offer<span>Plus</span>
           </strong>
         </div>
         <AccountLink />
@@ -248,8 +248,8 @@ function Popup() {
               {review === undefined ? <button disabled={busy || !valid} onClick={()=>act(async()=>{
                 setReview(await send<string>({type:'review',key,job:fields(job)}))
               })}>Use description in ResumeGPT</button> : <>
-                <label>Review description<textarea style={{width:'100%'}} rows={6} maxLength={20000} disabled={busy} value={review} onChange={e=>setReview(e.target.value)}/></label>
-                <p>Save this job without applying. Text replaces the saved description. Leave blank to keep it or paste later.</p>
+                <label>Review description<textarea rows={5} maxLength={20000} disabled={busy} value={review} onChange={e=>setReview(e.target.value)}/></label>
+                <p>Approval saves this job and sends the text above to OfferPlus for ResumeGPT. Leave it blank to keep any saved description.</p>
                 <button disabled={busy} onClick={()=>act(tailor)}>Approve and open ResumeGPT</button>
                 <button disabled={busy} onClick={()=>setReview(undefined)}>Cancel transfer</button>
               </>}
@@ -304,8 +304,8 @@ function Popup() {
           {!snapshot.connected && apiOrigin() && (
             <>
               <p>
-                Check or save shares the title, employer, site and link with OfferPlus. The description stays
-                here.
+                Check or save shares the title, employer, site and link with OfferPlus. A description is
+                sent only if you review and approve it.
               </p>
               <button
                 disabled={busy}

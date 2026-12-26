@@ -21,15 +21,19 @@ export default defineConfig({
       for (const size of sizes) {
         // WXT accepts binary public assets by path. Stage them outside the source tree.
         const absoluteSrc = join(config.wxtDir, `owlffer-${size}.png`)
-        const image = new Resvg(svg, { fitTo: { mode: 'width', value: size } })
+        // Chrome recommends 16 transparent pixels on each side of the 128px store icon.
+        const source = size === 128
+          ? `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><image x="16" y="16" width="96" height="96" href="data:image/svg+xml;base64,${svg.toString('base64')}"/></svg>`
+          : svg
+        const image = new Resvg(source, { fitTo: { mode: 'width', value: size } })
         writeFileSync(absoluteSrc, image.render().asPng())
         files.push({ absoluteSrc, relativeDest: icons[size] })
       }
     },
   },
   manifest: {
-    name: 'OfferPlus · Job assistant',
-    description: 'Check the selected job, save it privately, and track completed applications.',
+    name: 'OfferPlus – Job Application Tracker',
+    description: 'Save jobs, check past applications, review reapplication restrictions and see historical H-1B filings as you browse job listings.',
     icons,
     action: { default_icon: icons },
     minimum_chrome_version: '116',
