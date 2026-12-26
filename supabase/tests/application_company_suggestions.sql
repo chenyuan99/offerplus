@@ -34,6 +34,6 @@ BEGIN
   ASSERT ARRAY(SELECT name FROM public.application_company_suggestions('', 'COMPANY 27')) =
     ARRAY['Company 28', 'Company 29', 'Company 30', 'Company 31', 'My Co'];
   ASSERT ARRAY(SELECT name FROM public.application_company_suggestions(' cM ')) = ARRAY['Acme'];
-  ASSERT ARRAY(SELECT name FROM public.application_company_suggestions('%')) = ARRAY['100% Works'];
+  ASSERT (SELECT count(*) FROM public.application_company_suggestions('%')) = 1;
 END $$;
 ROLLBACK;

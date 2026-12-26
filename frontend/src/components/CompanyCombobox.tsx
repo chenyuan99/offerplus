@@ -121,11 +121,8 @@ export function CompanyCombobox({ value, onChange }: Readonly<CompanyComboboxPro
       />
       <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-gray-500" />
       {open && (
-        <div
-          className="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-gray-200 bg-white text-sm shadow-lg"
-          onMouseDown={event => event.preventDefault()}
-        >
-          <ul
+        <div className="absolute z-20 mt-1 w-full overflow-hidden rounded-md border border-gray-200 bg-white text-sm shadow-lg">
+          <div
             id={listId}
             role="listbox"
             aria-label="Company suggestions"
@@ -136,23 +133,26 @@ export function CompanyCombobox({ value, onChange }: Readonly<CompanyComboboxPro
             }}
           >
             {names.map((name, index) => (
-              <li
+              <button
+                type="button"
+                tabIndex={-1}
+                onMouseDown={event => event.preventDefault()}
                 key={name}
                 id={`${listId}-${index}`}
                 role="option"
                 aria-selected={active === index}
                 onClick={() => select(name)}
-                className="cursor-pointer break-words px-3 py-2 text-gray-900 hover:bg-gray-100 aria-selected:bg-[#861F41] aria-selected:text-white"
+                className="block w-full cursor-pointer text-left break-words px-3 py-2 text-gray-900 hover:bg-gray-100 aria-selected:bg-[#861F41] aria-selected:text-white"
               >
                 {name}
-              </li>
+              </button>
             ))}
-          </ul>
-          <div role="status" className="px-3 py-2 text-gray-600 empty:hidden">
+          </div>
+          <output className="block px-3 py-2 text-gray-600 empty:hidden">
             {status === 'loading' && 'Loading companies…'}
             {status === 'error' && 'Suggestions unavailable. You can still enter a company name.'}
             {status === 'done' && !names.length && 'No matches. You can enter a new company name.'}
-          </div>
+          </output>
         </div>
       )}
     </div>
