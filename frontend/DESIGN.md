@@ -8,7 +8,7 @@ OfferPlus is a modern job application tracking system built with React, TypeScri
 
 1. **Clarity** - Clear visual hierarchy and intuitive navigation
 2. **Consistency** - Unified design language across all components
-3. **Accessibility** - WCAG 2.1 AA compliance with semantic HTML
+3. **Accessibility** - Target WCAG 2.1 AA and use semantic HTML
 4. **Responsiveness** - Mobile-first design that works on all devices
 5. **Performance** - Optimized for fast load times and smooth interactions
 
@@ -91,11 +91,9 @@ OfferPlus is a modern job application tracking system built with React, TypeScri
 - **States**: Default, Focus, Disabled, Error
 - **Label**: `block text-sm font-medium text-gray-700 mb-1`
 
-#### Loading Spinners
-- **Spinner**: Rotating SVG icon with color variants
-- **Pulse**: Pulsing dots animation
-- **Skeleton**: Placeholder loading state
-- **Bouncing Dots**: Bouncing animation for loaders
+#### Loading feedback
+- Use `LoadingSpinner` for a compact SVG indicator with an accessible label.
+- The dashboard uses `OwlfferLoader`. The shared `OwlfferLoadingBoundary` coordinates motion across consecutive loads.
 
 #### Feature Card
 - Used in hero/landing sections
@@ -103,9 +101,8 @@ OfferPlus is a modern job application tracking system built with React, TypeScri
 - Hover effect with shadow transition
 
 #### Company Logo
-- Displays company logos with fallback
-- Responsive sizing (24px to 120px)
-- Circular shape with fallback initial
+- `CompanyLogo` reserves a square at the requested size (40 pixels by default).
+- If the image is missing or fails to load, initials fill the same circle.
 
 #### Search Bar
 - Icon-prefixed input field
@@ -117,6 +114,14 @@ OfferPlus is a modern job application tracking system built with React, TypeScri
 - Responsive mobile menu
 - User dropdown with auth actions
 - Navigation links with active states
+
+#### Footer
+
+[App.tsx](src/App.tsx) renders the shared [footer](src/components/Footer.tsx) after the main content. Keep page-specific actions inside the page.
+
+### H-1B employer data
+
+The [H-1B page](src/pages/H1B.tsx) uses [EmployerExplorer](src/components/h1b/EmployerExplorer.tsx). The [viewer guide](src/components/h1b/README.md) covers the separate table, filters, statistics and export components.
 
 ## Layout Patterns
 
@@ -131,7 +136,7 @@ OfferPlus is a modern job application tracking system built with React, TypeScri
 │   px-4 sm:px-6 lg:px-8      │
 │                             │
 ├─────────────────────────────┤
-│      Footer (optional)      │
+│      Shared footer          │
 └─────────────────────────────┘
 ```
 
@@ -201,14 +206,14 @@ Uses Tailwind's spacing scale (4px base unit):
 - **Success**: Green accent, checkmark
 
 ### Loading States
-- Use `LoadingSpinner` component
+- Choose a loader based on the context and give it a descriptive label
 - Apply to buttons: add spinner icon + disable button
 - Show skeleton loaders for content
 - Indicate with progress bars where applicable
 
 ## Accessibility
 
-### WCAG 2.1 AA Compliance
+### WCAG 2.1 AA Goals
 - Minimum color contrast ratio: 4.5:1 for text
 - Focus indicators visible on all interactive elements
 - Semantic HTML (`<button>`, `<input>`, `<label>`)
@@ -240,12 +245,11 @@ import { Search, Plus, ChevronDown } from 'lucide-react';
 <Search className="h-5 w-5 text-gray-400" aria-hidden="true" />
 ```
 
-## Dark Mode
+## Theme selection
 
-Not currently implemented but ready for future expansion:
-- Use `dark:` prefix for dark mode styles
-- Ensure sufficient contrast in both modes
-- Test with prefers-color-scheme media query
+[ThemeSelector](src/components/ThemeSelector.tsx) offers Light, Dark and System in the navigation. The browser saves the selection locally. System follows the operating system preference.
+
+Check new surfaces, text, borders and focus indicators in both modes. The [theme stylesheet](src/styles/theme.css) adapts Tailwind utilities using the root `data-theme` attribute. Preserve the original colors of logos and images.
 
 ## Animation & Transitions
 
@@ -305,42 +309,24 @@ Not currently implemented but ready for future expansion:
 </div>
 ```
 
-## Status Badges
+## Status badges
 
-### Badge Colors
-- **Applied**: Blue (`bg-blue-100 text-blue-800`)
-- **Interview**: Green (`bg-green-100 text-green-800`)
-- **Rejected**: Red (`bg-red-100 text-red-800`)
-- **Pending**: Yellow (`bg-yellow-100 text-yellow-800`)
-- **Accepted**: Green (`bg-emerald-100 text-emerald-800`)
+The [dashboard](src/pages/Dashboard.tsx) uses [ApplicationStatus](src/types/supabase.ts) values. [JobList](src/components/JobList.tsx) matches display strings. Both use gray for unrecognized values. Always include a text label so the status is clear without color.
 
-```tsx
-<span className="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">
-  Interview
-</span>
-```
+| Color | Dashboard | JobList |
+| --- | --- | --- |
+| Green | `offer`, `accepted` | `Offer` |
+| Red | `rejected` | `Rejected` |
+| Yellow | `vo` | `In Progress` |
+| Blue | `oa` | `Applied` |
+| Purple | — | `Accepted` |
+| Gray | `applied`, `in_progress`, `interview` | Other values |
 
 ## Storybook
 
-All components have Storybook stories demonstrating:
-- Default states
-- All variants and sizes
-- Edge cases
-- Responsive layouts
-- Multiple usage examples
+Run `npm run storybook` from `frontend/`. Component stories cover `Navbar`, `SearchBar`, `CompanyLogo`, `FeatureCard` and `LoadingSpinner`. [Page stories](src/pages/Pages.stories.tsx) show how components fit together.
 
-Run Storybook with: `npm run storybook`
-
-## Future Enhancements
-
-- [ ] Dark mode support
-- [ ] Additional animation patterns
-- [ ] Toast notification system
-- [ ] Modal/dialog system
-- [ ] Tooltip components
-- [ ] Pagination components
-- [ ] Advanced filter UI
-- [ ] Data visualization (charts/graphs)
+When adding a new form or employer search control, include stories for keyboard focus, loading, empty results and errors.
 
 ## Resources
 
