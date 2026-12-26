@@ -22,8 +22,10 @@ All three commands print the answer. Use `--model` to change the default `gpt-4o
 ## Offline tests
 
 ```sh
-python -m pip install pytest
+python -m pip install -r requirements-test.in
 python -m pytest -q
 ```
 
 The tests replace the OpenAI client and clipboard with fakes. They require no key.
+
+CI uses a hashed lock for Python 3.12 on Linux. After changing dependencies, regenerate `requirements-ci.txt` from this directory with the command at the top of that file.
