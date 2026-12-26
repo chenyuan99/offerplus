@@ -10,9 +10,9 @@ Follow the [roadmap](../../../docs/Chrome-Extension-Roadmap.md) for dependencies
 
 ## 2. M2 · Account connection
 
-- [ ] 2.1 Register development and release callbacks and implement web consent, PKCE exchange and grant revocation.
+- [x] 2.1 Register development and release callbacks and implement web consent, PKCE exchange and grant revocation.
 - [x] 2.2 Enforce server-side scopes, trusted session storage and account-specific cache clearing.
-- [ ] 2.3 Verify sign-in, denial, invalid callbacks, code replay, insufficient scope, expiry, revocation, account switching and existing client access.
+- [x] 2.3 Verify sign-in, denial, invalid callbacks, code replay, insufficient scope, expiry, revocation, account switching and existing client access.
 
 ## 3. M3 · Listing extraction
 
@@ -35,6 +35,6 @@ Follow the [roadmap](../../../docs/Chrome-Extension-Roadmap.md) for dependencies
 
 ## 6. M6 · Release candidate
 
-- [ ] 6.1 Verify Duvet implementation and test coverage for every requirement, strict OpenSpec validation, behavioral suites and SonarCloud on the latest commit.
+- [x] 6.1 Verify Duvet implementation and test coverage for every requirement, strict OpenSpec validation, behavioral suites and SonarCloud on the latest commit.
 - [x] 6.2 Execute the five-path packaged Chrome test matrix, account isolation checks and failure recovery drill.
 - [x] 6.3 Review consent, permissions, retention and store disclosures, rehearse rollback and archive the tested ZIP with its build SHA and evidence.
