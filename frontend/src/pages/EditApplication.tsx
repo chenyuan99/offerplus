@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { CompanyCombobox } from '../components/CompanyCombobox';
 import { OwlfferLoader } from '../components/OwlfferLoader';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
@@ -12,6 +13,8 @@ import { stages, today, website } from '../utils/applicationTracker';
 //# The web tracker SHALL show discovery, acceptance or encouragement once for a confirmed status change to interview, accepted or rejected respectively.
 //= openspec/changes/animate-workspace-loading/specs/workspace-loading/spec.md#requirement-record-loading
 //# Saved jobs and the application editor SHALL pair an immediate label with a delayed waiting owl during the initial fetch and remove both on success or failure.
+//= openspec/changes/lazy-load-application-companies/specs/application-company-suggestions/spec.md#requirement-editing-a-company
+//# Edit Application SHALL show the saved company, load suggestions only on interaction and allow saving a selected, typed or blank name.
 export function EditApplication() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -167,13 +170,10 @@ export function EditApplication() {
             <label htmlFor="company_name" className="block text-sm font-medium text-gray-700 mb-1">
               Company Name
             </label>
-            <input
-              type="text"
-              id="company_name"
-              name="company_name"
+            <CompanyCombobox
               value={formData.company_name}
-              onChange={handleChange}
-              className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41] sm:text-sm"
+              required={false}
+              onChange={company_name => setFormData(prev => ({ ...prev, company_name }))}
             />
           </div>
 

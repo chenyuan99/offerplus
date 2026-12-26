@@ -12,7 +12,7 @@ Limit returned names and preserve the existing company_name payload. No company 
 
 Use a security-invoker function with explicit ownership and visibility filters. Deduplicate before pagination so repeated applications cannot crowd out results. Return 20 names plus one lookahead and use the last visible name as the cursor. Match literal case-insensitive substrings.
 
-Keep the input controlled by the form. Debounce typing and cancel obsolete requests. An editable combobox supports incremental scrolling and keyboard selection while keeping focus in the field.
+Keep the input controlled by the form. Use the saved or imported name as the initial search term when editing. Company remains optional on Edit and required on Add. Debounce typing and cancel obsolete requests. An editable combobox supports incremental scrolling and keyboard selection while keeping focus in the field.
 
 ## Risks / Trade-offs
 
