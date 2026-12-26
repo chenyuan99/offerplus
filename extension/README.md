@@ -38,7 +38,7 @@ The popup requests temporary tab access and scripting for extraction, identity f
 
 Before distributing, verify each live site and the generic fallback, check the ZIP digest against the tested build, review retention and store disclosures, and record the commit, Chrome version, date and results. Pause rollout on data exposure or duplicate writes. Clear `CHROME_REDIRECTS` to disable extension access and invalidate outstanding grants before re-enabling. Roll back the client and API first and retain user records. The default build is for testing only.
 
-## Chrome Web Store draft
+## Chrome Web Store release
 
 Use Node 24, npm and unzip. Run the preview checks first. From this directory
 set `OFFERPLUS_API_ORIGIN` to the verified production Supabase project origin
@@ -50,11 +50,22 @@ test all five listing fixtures and capture synthetic popup screens under
 `.output/gallery/`. Only upload the extension ZIP, never the
 offline CI artifact, the pilot folder or the submission materials.
 
-Create or update the correct draft in the [developer dashboard](https://chrome.google.com/webstore/devconsole/).
-Keep it in draft. Record the assigned item ID. Allow exactly
-`https://<item-id>.chromiumapp.org/offerplus` in both settings above, retaining
+Update the existing OfferPlus item in the [developer dashboard](https://chrome.google.com/webstore/devconsole/).
+Keep changes in draft until release checks pass. For the assigned store ID, allow exactly
+`https://lnhiaibfdoebeaccdpamgocajjcnnhib.chromiumapp.org/offerplus` in both settings above, retaining
 approved pilot IDs. This is a Chrome identity return URL, not a replacement
 for any Supabase Auth provider callback. Use the dashboard public key in a
 separate unpacked test copy to verify the assigned ID before testing consent.
 Do not put that key in the upload. Verify the production privacy and support
 pages, reviewer access, live sites, revocation and recovery before review.
+
+### Version 0.1.0 verification
+
+The submitted ZIP was built from `a941c4a42fb6af6cda9b701d38b8cb7631c13a12`.
+Its SHA-256 is `f52ff40dd7499800f0589a453df8148ad05d9fc0828298c75c9265c3efa042ad`.
+
+On December 26, 2026, Chromium 147.0.7727.15 checked, saved and reopened
+one live job on each of LinkedIn, Greenhouse, Lever, Workday and a site using
+structured JobPosting data. Each test produced one bookmark and no application.
+The structured listing needed manual description entry. Review the employer
+before saving because some Workday pages omit it or include payroll codes.
