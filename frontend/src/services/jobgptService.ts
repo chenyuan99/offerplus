@@ -4,7 +4,7 @@ import type { JobGPTMode, JobGPTResponse } from '../types/jobgpt';
 
 export const JOBGPT_MODEL = 'gpt-4o-mini';
 
-interface JobGPTInput {
+export interface JobGPTInput {
   mode: JobGPTMode;
   input: string;
   companyName?: string;

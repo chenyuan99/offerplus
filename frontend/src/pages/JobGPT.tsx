@@ -2,7 +2,7 @@ import { Owlffer } from '../components/Owlffer';
 import { OwlfferLoader } from '../components/OwlfferLoader';
 import React, { useState, useEffect } from 'react';
 import { FileText, AlertCircle, Check, Copy, Zap } from 'lucide-react';
-import { generateJobGPT } from '../services/jobgptService';
+import { generateJobGPT, type JobGPTInput } from '../services/jobgptService';
 import { loadProfileResume } from '../services/profileResume';
 import type { JobSelection } from '../services/resumeOpportunity';
 import { useAuth } from '../hooks/useAuth';
@@ -51,6 +51,48 @@ function backgroundSource(selection?: JobSelection) {
   if (!selection?.version) return 'Profile resume';
   if (selection.explicitVersionId) return 'Selected version';
   return selection.job.confirmedId === selection.version.id ? 'Submitted resume' : 'Linked draft';
+}
+
+//= openspec/changes/improve-jobgpt-workspace/specs/jobgpt-workspace/spec.md#requirement-generation-guidance
+//# JobGPT SHALL explain beside the generate button which confirmation is missing without relaxing consent.
+function missingConfirmation(needsOptIn: boolean, consent: boolean) {
+  if (needsOptIn) return 'Include your profile resume above, or clear the background to enter your own.';
+  return consent ? '' : 'Tick the box above to confirm what you’re sending. JobGPT asks each time.';
+}
+
+function missingInput({ mode, input, companyName, resumeText }: JobGPTInput) {
+  if (mode !== 'why_company') return input.trim() ? null : 'Please enter some text.';
+  return companyName && (input.trim() || resumeText?.trim()) ? null
+    : 'Enter a company and add your background if you aren’t including a resume.';
+}
+
+interface ProfileResumeCardProps {
+  loading: boolean;
+  failed: boolean;
+  available: boolean;
+  included: boolean;
+  disabled: boolean;
+  onToggle: (include: boolean) => void;
+}
+
+function ProfileResumeCard({ loading, failed, available, included, disabled, onToggle }: Readonly<ProfileResumeCardProps>) {
+  return (
+    <section className="bg-white rounded-lg shadow-sm p-4 sm:p-6 mb-4 sm:mb-6" aria-label="Shared profile resume">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+        <FileText className="h-5 w-5 shrink-0 text-[#861F41]" aria-hidden="true" />
+        {loading && <output className="text-gray-500">Loading profile resume…</output>}
+        {failed && <p role="alert" className="text-red-700">Could not load your profile resume. You can still enter your own prompt.</p>}
+        {!loading && !failed && (available ? (
+          <label className="flex items-center gap-2 text-gray-700">
+            <input type="checkbox" checked={included} disabled={disabled}
+              onChange={event => onToggle(event.target.checked)} />
+            <span>Include my saved profile resume with my edits</span>
+          </label>
+        ) : <p className="text-gray-600">No saved profile resume yet (optional).</p>)}
+        <a href="/profile#resume-settings" className="font-medium text-[#861F41] hover:underline">Manage profile resume</a>
+      </div>
+    </section>
+  );
 }
 
 function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selection?: JobSelection }>) {
@@ -130,23 +172,23 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
 
   async function handleSubmit() {
     if (isLoading || !consent || needsOptIn) return;
-    const resumeText = includeResume && background.trim() ? background : undefined;
     const manualInput = includeResume ? '' : background;
-    const input = mode === 'why_company' ? manualInput : draft.input;
-    const company = mode === 'why_company' ? companyName.trim() : undefined;
-    if (mode === 'why_company' ? !company || (!input.trim() && !resumeText?.trim()) : !input.trim()) {
-      updateDraft(mode, { error: mode === 'why_company'
-        ? 'Enter a company and add your background if you aren’t including a resume.'
-        : 'Please enter some text.' });
+    const request: JobGPTInput = {
+      mode, consent: true,
+      input: mode === 'why_company' ? manualInput : draft.input,
+      companyName: mode === 'why_company' ? companyName.trim() : undefined,
+      resumeText: includeResume && background.trim() ? background : undefined,
+      ...(job && { jobTitle: job.title, employer: job.company, jobDescription: job.description }),
+    };
+    const problem = missingInput(request);
+    if (problem) {
+      updateDraft(mode, { error: problem });
       return;
     }
     setIsLoading(true);
     updateDraft(mode, { error: null });
     try {
-      const generated = await generateJobGPT({
-        mode, input, companyName: company, resumeText, consent: true,
-        ...(job && { jobTitle: job.title, employer: job.company, jobDescription: job.description }),
-      });
+      const generated = await generateJobGPT(request);
       updateDraft(mode, { response: generated });
     } catch (error) {
       updateDraft(mode, { error: error instanceof Error ? error.message : 'JobGPT is temporarily unavailable.' });
@@ -156,11 +198,7 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
     }
   }
 
-  //= openspec/changes/improve-jobgpt-workspace/specs/jobgpt-workspace/spec.md#requirement-generation-guidance
-  //# JobGPT SHALL explain beside the generate button which confirmation is missing without relaxing consent.
-  let guidance = '';
-  if (needsOptIn) guidance = 'Include your profile resume above, or clear the background to enter your own.';
-  else if (!consent) guidance = 'Tick the box above to confirm what you’re sending. JobGPT asks each time.';
+  const guidance = missingConfirmation(needsOptIn, consent);
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -228,21 +266,10 @@ function JobGPTWorkspace({ userId, selection }: Readonly<{ userId: string; selec
                 onClick={() => startTask(task)}>{task}</button>)}
           </section>
         </section>
-        {!version && <section className="bg-white rounded-lg shadow-sm p-4 sm:p-6 mb-4 sm:mb-6" aria-label="Shared profile resume">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-            <FileText className="h-5 w-5 shrink-0 text-[#861F41]" aria-hidden="true" />
-            {profileLoading && <output className="text-gray-500">Loading profile resume…</output>}
-            {profileError && <p role="alert" className="text-red-700">Could not load your profile resume. You can still enter your own prompt.</p>}
-            {!profileLoading && !profileError && (profileResume.trim() ? (
-              <label className="flex items-center gap-2 text-gray-700">
-                <input type="checkbox" checked={includeResume} disabled={isLoading}
-                  onChange={event => toggleResume(event.target.checked)} />
-                <span>Include my saved profile resume with my edits</span>
-              </label>
-            ) : <p className="text-gray-600">No saved profile resume yet (optional).</p>)}
-            <a href="/profile#resume-settings" className="font-medium text-[#861F41] hover:underline">Manage profile resume</a>
-          </div>
-        </section>}
+        {!version && (
+          <ProfileResumeCard loading={profileLoading} failed={profileError} available={Boolean(profileResume.trim())}
+            included={includeResume} disabled={isLoading} onToggle={toggleResume} />
+        )}
 
         <div className="bg-white rounded-lg shadow-sm p-4 sm:p-6 mb-4 sm:mb-6">
           {/* Input Fields */}
