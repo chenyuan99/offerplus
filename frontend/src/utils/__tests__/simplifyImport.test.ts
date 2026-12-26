@@ -30,6 +30,7 @@ describe('Simplify CSV', () => {
   });
   it.each([
     '2026-02-30',
+    '2025-06-21T23:30:00',
     '13/24/2026',
     '',
     'tomorrow',
@@ -105,4 +106,17 @@ it('uses the company hostname and compares the UTC date even for legacy rows', (
       date_applied: '2026-11-23T21:00:00-05:00',
     }),
   );
+});
+
+it('preserves hash-routed job IDs and strips consecutive tracking parameters', () => {
+  const app = parseSimplifyCsv(header + '\n' + row).records[0];
+  const key = (path: string) => applicationIdentity({ ...app, job_link: 'https://jobs.example.com/' + path });
+  expect(key('#/job/123')).not.toBe(key('#/job/456'));
+  expect(key('#/job/123?utm_source=x&ref=y&pid=7')).toBe(key('#/job/123?pid=7'));
+  expect(key('?utm_source=x&ref=y&pid=7#top')).toBe(key('?pid=7'));
+});
+
+it('converts explicit offsets to a consistent UTC day', () => {
+  const text = row.replace('2026-11-24', '2025-06-21T23:30:00-07:00');
+  expect(parseSimplifyCsv(header + '\n' + text).records[0].date_applied).toBe('2025-06-22T06:30:00.000Z');
 });

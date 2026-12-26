@@ -42,6 +42,6 @@ Use YYYY-MM-DD, US M/D/YYYY, an ISO timestamp with a time zone, or a timestamp s
 
 ## Duplicates and retries
 
-OfferPlus skips duplicates in the file and in your existing applications. It compares job URLs after removing fragments, trailing slashes and common tracking parameters. Job identifiers are preserved. Without a job URL it compares company, job title and UTC application date. Existing edits are preserved.
+OfferPlus skips duplicates in the file and in your existing applications. It compares job URLs after removing ordinary page anchors, trailing slashes and common tracking parameters. It keeps job identifiers in query parameters and paths such as `#/job/123`. Without a job URL it compares company, job title and UTC application date. Existing edits are preserved.
 
 If a save fails, retry from the preview. OfferPlus checks for duplicates again before saving. Use one tab at a time because simultaneous imports can create duplicates.

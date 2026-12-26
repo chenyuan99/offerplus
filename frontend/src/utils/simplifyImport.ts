@@ -71,6 +71,9 @@ function appliedDate(value: string): string {
     );
   if (iso) {
     calendarDay(iso[1], iso[2], iso[3]);
+    if (value.includes('T') && !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value)) {
+      throw new Error('Date Applied timestamps require a time zone (Z or a UTC offset)');
+    }
   } else if (exported) {
     const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
     calendarDay(exported[3], String(months.indexOf(exported[1]) + 1), exported[2]);
@@ -151,16 +154,31 @@ export function parseSimplifyCsv(text: string): ImportPreview {
   });
   return result;
 }
+
+function normalizePath(url: URL) {
+  const kept = new URLSearchParams();
+  for (const [key, value] of url.searchParams) {
+    if (!/^(?:utm_|(?:trackingId|refId|source|ref|gclid|fbclid)$)/i.test(key)) kept.append(key, value);
+  }
+  kept.sort();
+  url.search = kept.toString();
+  if (url.pathname.endsWith('/') && url.pathname.length > 1) url.pathname = url.pathname.slice(0, -1);
+}
+
 export function applicationIdentity(
   app: Pick<ApplicationInsert, 'job_link' | 'company_name' | 'job_title' | 'date_applied'>,
 ): string {
   const url = website(app.job_link);
   if (url) {
-    url.hash = '';
-    for (const key of [...url.searchParams.keys()])
-      if (/^(?:utm_|(?:trackingId|refId|source|ref|gclid|fbclid)$)/i.test(key)) url.searchParams.delete(key);
-    url.searchParams.sort();
-    if (url.pathname.endsWith('/') && url.pathname.length > 1) url.pathname = url.pathname.slice(0, -1);
+    normalizePath(url);
+    // Hash routers use the fragment as the posting path. Ordinary page anchors are disposable.
+    if (/^#!?\//.test(url.hash)) {
+      const route = new URL(url.origin + url.hash.slice(url.hash.indexOf('/')));
+      normalizePath(route);
+      url.hash = route.pathname + route.search;
+    } else {
+      url.hash = '';
+    }
     return `url:${url.href}`;
   }
   return JSON.stringify([
