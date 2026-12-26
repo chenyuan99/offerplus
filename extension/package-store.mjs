@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { storeOrigin, verifyStoreOrigin } from './store-origin.mjs'
 
-const web = 'https://www.offerplus.io'
 const api = process.env.OFFERPLUS_API_ORIGIN
 assert.match(api ?? '', /^https:\/\/[a-z0-9]{20}\.supabase\.co$/, 'Expected a Supabase project origin')
 const { version } = JSON.parse(readFileSync('package.json', 'utf8'))
@@ -14,7 +14,7 @@ const out = '.output/store'
 mkdirSync(out, { recursive: true })
 for (const path of [zip, out + '/' + filename, out + '/SHA256SUMS']) rmSync(path, { force: true })
 execFileSync('npm', ['run', 'zip'], {
-  env: { ...process.env, OFFERPLUS_WEB_ORIGIN: web },
+  env: { ...process.env, OFFERPLUS_WEB_ORIGIN: storeOrigin },
   stdio: 'inherit',
 })
 const unzip = (...args) => execFileSync('unzip', args, { encoding: 'utf8' })
@@ -37,7 +37,7 @@ for (const file of files) {
   if (!file.endsWith('.png')) {
     const text = unzip('-p', zip, file)
     assert.doesNotMatch(text, /preview\.invalid|pilot\.test|sb_secret_|service_role|BEGIN PRIVATE KEY|eyJhbGciOi/)
-    if (file === 'background.js') assert.ok(text.includes(web))
+    if (file === 'background.js') verifyStoreOrigin(text)
   }
 }
 const sha = createHash('sha256').update(readFileSync(zip)).digest('hex')
