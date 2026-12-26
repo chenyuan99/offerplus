@@ -23,3 +23,18 @@ it('explains iOS storage, third parties, account metrics, retention and deletion
   }
   expect(screen.getByRole('link', { name: 'Help & support' })).toHaveAttribute('href', '/support');
 });
+
+it('explains the Chrome transfer, session lifetime, usage counters and revocation', () => {
+  render(<HelmetProvider><MemoryRouter><Privacy /></MemoryRouter></HelmetProvider>);
+  for (const phrase of ['review and approve', 'one hour', 'Disconnect all Chrome sessions', 'counts include connections', 'Limited Use']) {
+    expect(screen.getByRole('article')).toHaveTextContent(phrase);
+  }
+});
+
+it('offers Chrome connection and recovery help before login', () => {
+  render(<HelmetProvider><MemoryRouter><Support /></MemoryRouter></HelmetProvider>);
+  fireEvent.click(screen.getByText('How do I connect OfferPlus for Chrome?'));
+  expect(screen.getByText(/Chrome 116/)).toBeVisible();
+  fireEvent.click(screen.getByText('What if Chrome shows the wrong job or a save fails?'));
+  expect(screen.getByText(/check Saved Jobs before retrying/)).toBeVisible();
+});
