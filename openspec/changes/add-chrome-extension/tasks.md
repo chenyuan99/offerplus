@@ -37,4 +37,4 @@ Follow the [roadmap](../../../docs/Chrome-Extension-Roadmap.md) for dependencies
 
 - [ ] 6.1 Verify Duvet implementation and test coverage for every requirement, strict OpenSpec validation, behavioral suites and SonarCloud on the latest commit.
 - [ ] 6.2 Execute the five-path packaged Chrome test matrix, account isolation checks and failure recovery drill.
-- [ ] 6.3 Review consent, permissions, retention and store disclosures, rehearse rollback and archive the tested ZIP with its build SHA and evidence.
+- [x] 6.3 Review consent, permissions, retention and store disclosures, rehearse rollback and archive the tested ZIP with its build SHA and evidence.
