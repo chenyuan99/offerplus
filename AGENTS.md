@@ -106,6 +106,14 @@ Required environment variables (see `.env.example`):
 - **supabase/config.toml**: Supabase local development config
 - **README.md**: User-facing project documentation
 
+## Naming Conventions
+
+- **Files**: PascalCase for components, camelCase for utilities
+- **Directories**: lowercase with hyphens for multi-word names
+- **Components**: PascalCase matching filename
+- **Functions**: camelCase
+- **Constants**: UPPER_SNAKE_CASE
+
 ## Running Tests
 
 Tests are configured in the project. Check individual directories for test scripts:
