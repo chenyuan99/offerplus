@@ -40,3 +40,17 @@ Users SHALL be able to select a company by pointer or keyboard or submit a typed
 
 - **WHEN** no companies match or the lookup fails
 - **THEN** the field explains that manual entry remains available and the typed name can be saved
+
+### Requirement: Editing a company
+
+Edit Application SHALL show the saved company, load suggestions only on interaction and allow saving a selected, typed or blank name.
+
+#### Scenario: Review an existing company
+
+- **WHEN** the user opens the company field and dismisses the suggestions
+- **THEN** the previously loaded name remains in the field
+
+#### Scenario: Correct an employer
+
+- **WHEN** the user selects a suggestion or edits the name and saves
+- **THEN** the application reflects that name and retains unrelated fields

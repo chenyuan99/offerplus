@@ -6,12 +6,13 @@ const PAGE_SIZE = 20;
 
 interface CompanyComboboxProps {
   value: string;
+  required?: boolean;
   onChange: (name: string) => void;
 }
 
 type Status = 'closed' | 'loading' | 'more' | 'done' | 'error';
 
-export function CompanyCombobox({ value, onChange }: Readonly<CompanyComboboxProps>) {
+export function CompanyCombobox({ value, onChange, required = true }: Readonly<CompanyComboboxProps>) {
   const listId = useId();
   const [status, setStatus] = useState<Status>('closed');
   const [names, setNames] = useState<string[]>([]);
@@ -101,7 +102,7 @@ export function CompanyCombobox({ value, onChange }: Readonly<CompanyComboboxPro
         role="combobox"
         name="company_name"
         id="company_name"
-        required
+        required={required}
         autoComplete="off"
         aria-autocomplete="list"
         aria-expanded={open}

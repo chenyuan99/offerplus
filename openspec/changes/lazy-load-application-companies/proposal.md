@@ -2,7 +2,7 @@
 
 ## Why
 
-Typing the company name on every new application can produce inconsistent spellings. Suggestions can reuse known names without making the form wait for a directory to load.
+Typing the company name when creating or editing applications can produce inconsistent spellings. Suggestions can reuse known names without making the form wait for a directory to load.
 
 ## What Changes
 
@@ -13,7 +13,7 @@ Typing the company name on every new application can produce inconsistent spelli
 
 ### New Capabilities
 
-- `application-company-suggestions` covers the company field on Add Application.
+- `application-company-suggestions` covers the company field on Add Application and Edit Application.
 
 ### Modified Capabilities
 
@@ -21,4 +21,4 @@ None.
 
 ## Impact
 
-The application form reads a new Supabase function over the user's applications and public job postings. Application writes and the edit page stay unchanged.
+Both forms read the same Supabase function over the user's applications and public job postings. Application writes stay unchanged.
