@@ -1,4 +1,4 @@
-<img src="https://github.com/user-attachments/assets/1c93f0ea-c4fd-401e-a62e-a55564969422" width="150">
+<img src="mobile/OffersPlus/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png" alt="Owl’ffer, the OfferPlus owl on mint" width="150" height="150">
 
 # OfferPlus
 
