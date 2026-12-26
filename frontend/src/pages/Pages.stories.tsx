@@ -1,4 +1,4 @@
-import type { StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { BrowserRouter } from 'react-router-dom';
 
 const meta = {
@@ -14,7 +14,7 @@ const meta = {
     ),
   ],
   tags: ['autodocs'],
-};
+} satisfies Meta;
 
 export default meta;
 type Story = StoryObj;

@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import FeatureCard from './FeatureCard';
 import { Zap, Globe, Lock, Sparkles } from 'lucide-react';
 
@@ -46,7 +46,7 @@ export const Premium: Story = {
   },
 };
 
-export const MultipleCards: Story = {
+export const MultipleCards: StoryObj = {
   render: () => (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
       <FeatureCard icon={Zap} title="Fast" description="Lightning quick processing" />

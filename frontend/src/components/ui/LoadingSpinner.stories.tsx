@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { LoadingSpinner, PulseLoader, BouncingDots, SkeletonLoader } from './LoadingSpinner';
 
 const meta = {

@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { CompanyLogo } from './CompanyLogo';
 
 const meta = {
@@ -41,7 +41,7 @@ export const ExtraLarge: Story = {
   },
 };
 
-export const MultipleSizes: Story = {
+export const MultipleSizes: StoryObj = {
   render: () => (
     <div className="flex gap-8 items-center justify-center">
       <div className="flex flex-col items-center gap-2">
@@ -64,7 +64,7 @@ export const MultipleSizes: Story = {
   ),
 };
 
-export const MultipleCompanies: Story = {
+export const MultipleCompanies: StoryObj = {
   render: () => (
     <div className="grid grid-cols-4 gap-8">
       <div className="flex flex-col items-center gap-2">
