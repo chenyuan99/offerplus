@@ -40,7 +40,7 @@ Before distributing, verify each live site and the generic fallback, check the Z
 
 ## Chrome Web Store release
 
-Use Node 24, npm and unzip. Run the preview checks first. From this directory
+Use Node 24, npm and the system unzip at `/usr/bin/unzip`. Run the preview checks first. From this directory
 set `OFFERPLUS_API_ORIGIN` to the verified production Supabase project origin
 (HTTPS, no path, no key), then run `npm run zip:store`. This pins the website
 to https://www.offerplus.io and checks the actual archive before placing it

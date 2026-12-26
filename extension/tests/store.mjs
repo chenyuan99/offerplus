@@ -14,7 +14,7 @@ const sha = createHash('sha256').update(readFileSync(zip)).digest('hex')
 assert.equal(readFileSync('.output/store/SHA256SUMS', 'utf8').trim(), sha + '  ' + name)
 console.log('Testing archive', sha)
 const dir = mkdtempSync(resolve('.output/store/test-'))
-execFileSync('unzip', ['-q', zip, '-d', dir])
+execFileSync('/usr/bin/unzip', ['-q', zip, '-d', dir])
 const dest = resolve('.output/gallery')
 mkdirSync(dest, { recursive: true })
 const context = await chromium.launchPersistentContext('', {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { zip as buildZip } from 'wxt'
 import { storeOrigin, verifyStoreOrigin } from './store-origin.mjs'
 
 const api = process.env.OFFERPLUS_API_ORIGIN
@@ -13,11 +14,9 @@ const zip = '.output/' + filename
 const out = '.output/store'
 mkdirSync(out, { recursive: true })
 for (const path of [zip, out + '/' + filename, out + '/SHA256SUMS']) rmSync(path, { force: true })
-execFileSync('npm', ['run', 'zip'], {
-  env: { ...process.env, OFFERPLUS_WEB_ORIGIN: storeOrigin },
-  stdio: 'inherit',
-})
-const unzip = (...args) => execFileSync('unzip', args, { encoding: 'utf8' })
+process.env.OFFERPLUS_WEB_ORIGIN = storeOrigin
+await buildZip({ browser: 'chrome' })
+const unzip = (...args) => execFileSync('/usr/bin/unzip', args, { encoding: 'utf8' })
 const files = unzip('-Z1', zip).trim().split('\n')
 assert.equal(files.length, new Set(files).size)
 const manifest = JSON.parse(unzip('-p', zip, 'manifest.json'))
