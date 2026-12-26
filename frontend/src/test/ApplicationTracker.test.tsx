@@ -86,6 +86,8 @@ it('looks up name-only employers and uses their initials when the logo is missin
   render(<MemoryRouter><Dashboard /></MemoryRouter>);
   for (const [name, initials] of employers) {
     const image = await screen.findByRole('img', { name: name + ' logo' });
+    expect(image).toHaveAttribute('width', '40');
+    expect(image).toHaveAttribute('height', '40');
     const url = new URL(image.getAttribute('src') ?? '');
     expect(url.origin).toBe('https://img.logo.dev');
     expect(url.pathname).toBe('/name/' + encodeURIComponent(name));
@@ -125,4 +127,52 @@ it('handles website imports without a scheme and keeps query parameters out of l
   const src = screen.getByRole('img').getAttribute('src');
   expect(src).toContain('img.logo.dev/google.com?');
   expect(src).not.toContain('private');
+});
+
+const trackedRole = {
+  id: 1, company_name: 'Atlas', job_title: 'Backend Engineer',
+  status: 'applied', date_applied: '2026-01-01',
+};
+
+it('opens the application form from the first application prompt', async () => {
+  order.mockResolvedValue({ data: [] });
+  render(<MemoryRouter><Routes>
+    <Route path="/" element={<Dashboard />} />
+    <Route path="/add-application" element={<h1>New application</h1>} />
+  </Routes></MemoryRouter>);
+  fireEvent.click(await screen.findByRole('button', { name: 'Add your first application' }));
+  expect(screen.getByRole('heading', { name: 'New application' })).toBeVisible();
+});
+
+it('restores roles when a search with no matches is cleared', async () => {
+  order.mockResolvedValue({ data: [trackedRole] });
+  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  const search = await screen.findByRole('textbox', { name: 'Search by job title or company' });
+  fireEvent.change(search, { target: { value: 'Design' } });
+  expect(screen.getByText('No matches for “Design”')).toBeVisible();
+  expect(screen.queryByText('Add your first application')).toBeNull();
+  expect(screen.queryByText(trackedRole.job_title)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+  expect(search).toHaveValue('');
+  expect(screen.getByText(trackedRole.job_title)).toBeVisible();
+});
+
+it('clears an unmatched status filter without losing the application', async () => {
+  order.mockResolvedValue({ data: [trackedRole] });
+  render(<MemoryRouter initialEntries={['/dashboard?status=offer']}><Dashboard /></MemoryRouter>);
+  expect(await screen.findByText('No applications match this filter')).toBeVisible();
+  expect(screen.queryByText('Add your first application')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+  expect(screen.getByText(trackedRole.job_title)).toBeVisible();
+});
+
+it('refreshes the tracker from the database on demand', async () => {
+  order.mockResolvedValueOnce({ data: [] }).mockResolvedValue({ data: [trackedRole] });
+  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  expect(await screen.findByText('No applications found')).toBeVisible();
+  const refresh = screen.getByRole('button', { name: 'Refresh' });
+  expect(refresh).toHaveAttribute('title', 'Reload applications from the database');
+  fireEvent.click(refresh);
+  expect(await screen.findByText(trackedRole.job_title)).toBeVisible();
+  expect(refresh).toBeEnabled();
 });

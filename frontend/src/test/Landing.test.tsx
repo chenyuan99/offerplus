@@ -17,8 +17,16 @@ it('filters the sample without losing the registration and sign-in links', () =>
   expect(screen.getByText('Atlas Studio')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'All' }));
   expect(screen.getByText('Juniper Labs')).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/register');
+  const registration = screen.getByRole('link', { name: 'Get started' });
+  expect(registration).toHaveAttribute('href', '/register');
+  expect(registration).toHaveClass('bg-[#861F41]', 'text-white');
   expect(screen.getByRole('link', { name: 'Log in' })).toHaveAttribute('href', '/login');
   expect(screen.getByRole('link', { name: 'H-1B research' })).toHaveAttribute('href', '/h1b');
   expect(screen.getByRole('link', { name: 'MCP integration' })).toHaveAttribute('href', '/docs/mcp');
+});
+
+it('keeps the unverified customer endorsement off the homepage', () => {
+  render(<HelmetProvider><MemoryRouter><Landing /></MemoryRouter></HelmetProvider>);
+  expect(screen.getByText('Sample data')).toBeVisible();
+  expect(screen.queryByText(/Sarah Chen|Software Engineer at Google/i)).toBeNull();
 });
