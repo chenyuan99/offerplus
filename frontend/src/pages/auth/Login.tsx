@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { LinkedInSignIn } from '../../components/auth/LinkedInSignIn';
+import { clearSignInReturn, knownDestination, rememberSignInReturn } from '../../components/auth/signInReturn';
 import { authService } from '../../services/authService';
 import { Owlffer } from '../../components/Owlffer';
 import { AlertCircle } from 'lucide-react';
@@ -14,7 +15,22 @@ const Login = () => {
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const register = params.get('redirectTo') === '/referrals' ? '/register?redirectTo=%2Freferrals' : '/register';
+  const destination = knownDestination(params.get('redirectTo'));
+  const register = destination ? `/register?redirectTo=${encodeURIComponent(destination)}` : '/register';
+
+  //= openspec/changes/improve-jobgpt-workspace/specs/jobgpt-workspace/spec.md#requirement-sign-in-context
+  //# Login SHALL describe JobGPT when it is the requested destination, using fixed text.
+  const forJobGPT = destination?.startsWith('/jobgpt');
+
+  async function startProvider(provider: 'google' | 'github') {
+    setError(null);
+    rememberSignInReturn(destination);
+    const { data, error: providerError } = await authService.signInWithProvider(provider);
+    if (providerError || !data?.url) {
+      clearSignInReturn();
+      setError('Could not start sign-in. Try again or use another method.');
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,8 +68,13 @@ const Login = () => {
             <Owlffer mood={linkSent ? 'mail' : 'hello'} size={64} />
           </div>
           <h2 className="mt-4 text-center text-3xl font-extrabold text-gray-900">
-            Sign in to your account
+            {forJobGPT ? 'Sign in to use JobGPT' : 'Sign in to your account'}
           </h2>
+          {forJobGPT && (
+            <p className="mt-2 text-center text-sm text-gray-600">
+              Draft cover letters and application answers, and prepare for interviews.
+            </p>
+          )}
           <p className="mt-2 text-center text-sm text-gray-600">
             Or{' '}
             <button
@@ -71,7 +92,7 @@ const Login = () => {
             <output className="mb-4 block text-center text-sm text-gray-900">Check your email for the login link.</output>
           )}
           {error && (
-            <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
+            <div role="alert" className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3">
               <AlertCircle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
               <p className="text-red-800 text-sm">{error}</p>
             </div>
@@ -125,7 +146,8 @@ const Login = () => {
             <div className="mt-6 grid grid-cols-2 gap-3">
               <div>
                 <button
-                  onClick={() => authService.signInWithProvider('google')}
+                  type="button"
+                  onClick={() => startProvider('google')}
                   className="w-full inline-flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-xs bg-white text-sm font-medium text-gray-500 hover:bg-gray-50"
                 >
                   <span className="sr-only">Sign in with Google</span>
@@ -136,7 +158,8 @@ const Login = () => {
               </div>
               <div>
                 <button
-                  onClick={() => authService.signInWithProvider('github')}
+                  type="button"
+                  onClick={() => startProvider('github')}
                   className="w-full inline-flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-xs bg-white text-sm font-medium text-gray-500 hover:bg-gray-50"
                 >
                   <span className="sr-only">Sign in with GitHub</span>

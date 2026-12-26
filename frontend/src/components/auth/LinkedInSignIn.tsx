@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { FaLinkedin } from 'react-icons/fa6';
 import { useSearchParams } from 'react-router-dom';
 import { authService } from '../../services/authService';
-import { clearReferralReturn, rememberReferralReturn } from './referralReturn';
+import { clearSignInReturn, rememberSignInReturn } from './signInReturn';
 
 async function isEnabled(signal: AbortSignal) {
   const url = new URL('/auth/v1/settings', import.meta.env.NEXT_PUBLIC_SUPABASE_URL);
@@ -33,7 +33,7 @@ export function LinkedInSignIn() {
       // Leave other sign-in methods available when provider discovery fails.
     });
     function onReturn() {
-      clearReferralReturn();
+      clearSignInReturn();
       setPending(false);
     }
     window.addEventListener('pageshow', onReturn);
@@ -46,10 +46,10 @@ export function LinkedInSignIn() {
   async function signIn() {
     setPending(true);
     setFailed(false);
-    rememberReferralReturn(params.get('redirectTo'));
+    rememberSignInReturn(params.get('redirectTo'));
     const { data, error } = await authService.signInWithProvider('linkedin_oidc');
     if (error || !data?.url) {
-      clearReferralReturn();
+      clearSignInReturn();
       setPending(false);
       setFailed(true);
     }

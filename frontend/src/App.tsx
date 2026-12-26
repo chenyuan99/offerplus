@@ -29,7 +29,7 @@ import { Landing } from './components/Landing';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { supabase, type User as SupabaseUser } from './lib/supabase';
-import { useCallbackDestination } from './components/auth/referralReturn';
+import { useCallbackDestination } from './components/auth/signInReturn';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 import { OwlfferLoader } from './components/OwlfferLoader';
 

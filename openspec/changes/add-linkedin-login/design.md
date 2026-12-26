@@ -8,7 +8,7 @@ Authenticate with LinkedIn. Do not import contacts, post content, or request mes
 
 ## Decisions
 
-Use the public provider settings for discovery and the existing OAuth callback. Only an exact referral destination sets a ten-minute tab-local expiry. Ignore arbitrary return URLs. Provider discovery failures leave other login methods usable.
+Use the public provider settings for discovery and the existing OAuth callback. Only a listed destination (referrals, or JobGPT with validated identifiers) sets a ten-minute tab-local expiry. Ignore arbitrary return URLs. Provider discovery failures leave other login methods usable.
 
 ## Risks / Trade-offs
 

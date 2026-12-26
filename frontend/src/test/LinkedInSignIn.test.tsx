@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import Login from '../pages/auth/Login';
 import RegisterPage from '../pages/RegisterPage';
-import { clearReferralReturn, readCallbackDestination, rememberReferralReturn } from '../components/auth/referralReturn';
+import { clearSignInReturn, readCallbackDestination, rememberSignInReturn } from '../components/auth/signInReturn';
 
 const oauth = vi.hoisted(() => vi.fn());
 vi.mock('../lib/supabase', () => ({
@@ -23,7 +23,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  clearReferralReturn();
+  clearSignInReturn();
   window.history.replaceState(null, '', '/');
   vi.unstubAllGlobals();
   vi.resetAllMocks();
@@ -45,7 +45,7 @@ it.each([Login, RegisterPage])('starts LinkedIn OIDC from %s only after a click'
   expect(readCallbackDestination()).toBe('/dashboard');
   window.history.replaceState(null, '', '/auth/callback');
   expect(readCallbackDestination()).toBe('/referrals');
-  clearReferralReturn();
+  clearSignInReturn();
   expect(readCallbackDestination()).toBe('/dashboard');
 });
 
@@ -73,7 +73,50 @@ it('allows retry after an OAuth error without leaking diagnostics or retaining a
 it('never forwards an arbitrary destination', () => {
   window.history.replaceState(null, '', '/auth/callback');
   for (const destination of ['//example.invalid', '/referrals?next=other', '/referrals#external', null]) {
-    rememberReferralReturn(destination);
+    rememberSignInReturn(destination);
     expect(readCallbackDestination()).toBe('/dashboard');
   }
+});
+
+//= openspec/changes/improve-jobgpt-workspace/specs/jobgpt-workspace/spec.md#requirement-sign-in-return
+//# Provider sign-in SHALL return to a requested JobGPT or referral page using a fixed list of destinations, validated identifiers and a short-lived tab-local record.
+it.each(['Google', 'GitHub'])('returns to the requested page after %s sign-in', async provider => {
+  await act(async () => {
+    render(<MemoryRouter initialEntries={['/login?redirectTo=%2Fjobgpt%3FapplicationId%3D42']}><Login /></MemoryRouter>);
+  });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign in with ' + provider })); });
+  window.history.replaceState(null, '', '/auth/callback');
+  expect(readCallbackDestination()).toBe('/jobgpt?applicationId=42');
+});
+
+it('clears the destination and reports when Google sign-in cannot start', async () => {
+  oauth.mockResolvedValue({ data: null, error: new Error('synthetic diagnostic') });
+  await act(async () => {
+    render(<MemoryRouter initialEntries={['/login?redirectTo=%2Fjobgpt']}><Login /></MemoryRouter>);
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in with Google' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not start sign-in');
+  expect(screen.queryByText(/synthetic diagnostic/)).toBeNull();
+  window.history.replaceState(null, '', '/auth/callback');
+  expect(readCallbackDestination()).toBe('/dashboard');
+});
+
+it('keeps only validated JobGPT identifiers and expires them', () => {
+  window.history.replaceState(null, '', '/auth/callback');
+  const id = '11111111-1111-4111-8111-111111111111';
+  for (const [requested, expected] of [
+    ['/jobgpt', '/jobgpt'],
+    [`/jobgpt?savedJobId=${id}&versionId=${id}`, `/jobgpt?savedJobId=${id}&versionId=${id}`],
+    ['/jobgpt?applicationId=42%26x&next=//example.invalid', '/jobgpt'],
+    ['/jobgpt/../profile', '/dashboard'],
+    ['https://example.invalid/jobgpt', '/dashboard'],
+    ['//example.invalid/jobgpt', '/dashboard'],
+  ]) {
+    rememberSignInReturn(requested);
+    expect(readCallbackDestination()).toBe(expected);
+  }
+  rememberSignInReturn('/jobgpt');
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 11 * 60 * 1000);
+  expect(readCallbackDestination()).toBe('/dashboard');
+  now.mockRestore();
 });
