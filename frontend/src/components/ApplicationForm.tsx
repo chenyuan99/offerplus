@@ -4,6 +4,7 @@ import { applicationsService } from '../services/api';
 import type { ApplicationInsert } from '../types/supabase';
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle } from 'lucide-react';
+import { CompanyCombobox } from './CompanyCombobox';
 
 import { stages, today } from '../utils/applicationTracker';
 
@@ -69,14 +70,9 @@ export function ApplicationForm({ onSuccess }: Readonly<ApplicationFormProps>) {
           <label htmlFor="company_name" className="block text-sm font-medium text-gray-700 mb-1">
             Company Name *
           </label>
-          <input
-            type="text"
-            name="company_name"
-            id="company_name"
-            required
+          <CompanyCombobox
             value={formData.company_name}
-            onChange={handleChange}
-            className="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41] sm:text-sm"
+            onChange={company_name => setFormData(prev => ({ ...prev, company_name }))}
           />
         </div>
 

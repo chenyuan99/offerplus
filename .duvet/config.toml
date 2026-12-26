@@ -749,3 +749,23 @@ pattern = "frontend/src/pages/Support.tsx"
 [[source]]
 pattern = "frontend/src/test/StoreInformation.test.tsx"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/lazy-load-application-companies/specs/application-company-suggestions/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "supabase/migrations/20261226150000_application_company_suggestions.sql"
+comment-style = { meta = "--=", content = "--#" }
+
+[[source]]
+pattern = "supabase/tests/application_company_suggestions.sql"
+type = "test"
+comment-style = { meta = "--=", content = "--#" }
+
+[[source]]
+pattern = "frontend/src/components/CompanyCombobox.tsx"
+
+[[source]]
+pattern = "frontend/src/test/CompanyCombobox.test.tsx"
+type = "test"
