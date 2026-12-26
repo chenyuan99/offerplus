@@ -798,3 +798,16 @@ type = "test"
 [[source]]
 pattern = "frontend/src/test/SimplifyDashboard.test.tsx"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/add-jobgpt-cli/specs/jobgpt-cli/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "mcp/jobgpt-cli/jobgpt.py"
+comment-style = { meta = "#=", content = "##" }
+
+[[source]]
+pattern = "mcp/jobgpt-cli/test_jobgpt.py"
+type = "test"
+comment-style = { meta = "#=", content = "##" }
