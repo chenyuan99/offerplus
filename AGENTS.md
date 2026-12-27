@@ -26,13 +26,16 @@ Key directories for development:
 
 Run OpenSpec from the repository root. Use `openspec list --json` to find an existing change. For a new feature, use `openspec new change <change-name>` and write the proposal, requirements, scenarios, and tasks in its change directory. Use `openspec status --change <change-name>` and `openspec instructions apply --change <change-name> --json` to identify the next task. Check off tasks after verifying their behavior. Validate the change with `openspec validate <change-name> --strict`.
 
-Use AWS Labs Duvet to link a requirement to its implementation and tests. For the first example, see `openspec/changes/add-employer-cooldowns/specs/employer-cooldowns/spec.md` and `.duvet/config.toml`. Add the specification and relevant source paths to that configuration and mark test sources with `type = "test"`. Next to the implementation and its test, put the repository-relative spec path and section anchor after `//=`, then quote the exact requirement after `//#`. For SQL use `--=` and `--#`. When archiving or moving a spec, update the targets and rerun the report.
+Use AWS Labs Duvet to link each requirement to its implementation and tests. For an example, see `openspec/changes/add-employer-cooldowns/specs/employer-cooldowns/spec.md`. Next to both roles, put the repository-relative spec path and section anchor after `//=`, then quote the exact requirement after `//#`. Use `--=` and `--#` for SQL or `#=` and `##` for Python.
 
-Install the pinned CLI with `cargo install duvet --version 0.4.2 --locked`. From the repository root run:
+Active deltas are discovered automatically. Check [.duvet/base.toml](.duvet/base.toml) for shared patterns. For files outside them, add `sources` or `tests` lists of root-relative globs in `.duvet/features/<feature>.toml` like [the artwork example](.duvet/features/owlffer-artwork.toml). Tests take precedence over matching implementation patterns. On archive, add the synchronized target to that feature file, e.g. `accepted = ["openspec/specs/<capability>/spec.md"]`, and retarget both roles. Never edit or commit the generated `.duvet/config.toml`.
+
+Use Python 3.11+ and install the pinned CLI with `cargo install duvet --version 0.4.2 --locked`. From the repository root, regenerate and check registration before every report.
 
 ```bash
-openspec validate add-employer-cooldowns --strict
-duvet report --ci --require-citations --require-tests
+openspec validate --all --strict
+python3 -I scripts/traceability/check.py --generate &&
+  duvet report --ci --require-citations --require-tests
 ```
 
 Open `.duvet/reports/report.html` to inspect coverage. Run the behavioral tests separately. The report checks that annotations match the specification.

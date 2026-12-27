@@ -26,10 +26,10 @@ rules:
 operations:
   apply:
     guidance:
-      - Follow AGENTS.md to register each active delta, implementation and test in .duvet/config.toml and cite the requirement beside both roles.
-      - Run python3 -I scripts/traceability/check.py (Python 3.11+), openspec validate --all --strict and duvet report --ci --require-citations --require-tests. Run the behavioral tests separately.
+      - Cite both roles per AGENTS.md. Active deltas are automatic. Add exceptional source or test patterns to .duvet/features/<feature>.toml.
+      - Run python3 -I scripts/traceability/check.py --generate (Python 3.11+), openspec validate --all --strict and duvet report --ci --require-citations --require-tests. Run the behavioral tests separately.
   archive:
     guidance:
-      - After sync, retarget the tracked delta in .duvet/config.toml and both implementation and test citations to openspec/specs/<capability>/spec.md. Check anchors and quotes against the accepted requirements.
+      - After sync, select openspec/specs/<capability>/spec.md in the feature file's accepted list and retarget both implementation and test citations. Check anchors and quotes against the accepted requirements.
       - Replace any generated Purpose placeholder in a new accepted spec. Use a clean checkout or move stale generated files for the old path out of .duvet/requirements/ before reporting.
-      - After archive, rerun python3 -I scripts/traceability/check.py, openspec validate --all --strict and the strict Duvet report and behavioral tests from AGENTS.md.
+      - After archive, rerun python3 -I scripts/traceability/check.py --generate, openspec validate --all --strict and the strict Duvet report and behavioral tests from AGENTS.md.
