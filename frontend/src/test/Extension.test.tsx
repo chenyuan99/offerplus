@@ -7,7 +7,7 @@ import { ConnectExtension, registeredCallback, SavedJobs } from '../pages/Extens
 const auth = vi.hoisted(() => ({ onAuthStateChange: vi.fn(), getSession: vi.fn() }))
 const { order, revoke } = vi.hoisted(() => ({ order: vi.fn(), revoke: vi.fn() }))
 vi.mock('../lib/supabase', () => ({
-  supabase: { auth, from: () => ({ select: () => ({ order }) }), rpc: revoke },
+  supabase: { auth, from: () => ({ select: () => ({ order, eq: () => ({ order }) }) }), rpc: revoke },
 }))
 vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }))
 

@@ -33,6 +33,7 @@ export const MAX_LIMIT = 300
 const DEFAULT_LIMIT = 100
 
 export interface ListOptions {
+  archived?: boolean
   status?: string | null
   search?: string | null
   limit?: string | number | null
@@ -115,7 +116,7 @@ export function applicationsFor(rest: Rest, caller: Caller, source = 'agent-api'
 
   return {
     list(opts: ListOptions = {}) {
-      let qs = `${live}&select=${COLUMNS}&order=date_applied.desc.nullslast,id.desc&limit=${parseLimit(opts.limit)}`
+      let qs = `${live}&is_archived=eq.${opts.archived ?? false}&select=${COLUMNS}&order=date_applied.desc.nullslast,id.desc&limit=${parseLimit(opts.limit)}`
       if (opts.status) qs += `&status=eq.${checkStatus(opts.status)}`
       const search = opts.search ? sanitizeSearch(opts.search) : ''
       if (search) {

@@ -10,12 +10,12 @@ vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 vi.mock('../components/CompanyLogo', () => ({ CompanyLogo: () => null }));
 vi.mock('../lib/supabase', () => ({
   supabase: {
-    from: () => ({ select: () => ({ order: async () => ({ data: [
+    from: () => ({ select: () => ({ eq: () => ({ order: async () => ({ data: [
       { id: 42, company_name: ' pimco ', job_title: 'Data Engineer', status: 'interview', date_applied: '2026-05-03' },
       { id: 43, company_name: 'Example Labs', job_title: 'Backend Developer', status: 'oa', date_applied: '2026-05-02' },
       { id: 44, company_name: 'Example Labs', job_title: 'Team Lead', status: 'vo', date_applied: '2026-05-01' },
       { id: 45, company_name: 'Example Labs', job_title: 'Analyst', status: 'applied', date_applied: '2026-04-30' },
-    ] }) }) }),
+    ] }) }) }) }),
   },
 }));
 

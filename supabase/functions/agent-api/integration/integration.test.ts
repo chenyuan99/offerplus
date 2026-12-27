@@ -117,11 +117,37 @@ Deno.test({
       assert.deepEqual((await pg(aliceWeb, 'GET', '/profiles?id=eq.' + BOB)).data, [])
     })
 
+    await t.step('archive is owner scoped, separate from deletion and reversible', async () => {
+      const body = { company_name: 'ArchiveCo', date_applied: '2000-01-15', notes: 'Keep me' }
+      const created = await pg(aliceWeb, 'POST', '/applications?select=*,is_archived', {
+        ...body, user_id: ALICE, status: 'applied', job_title: 'Engineer',
+      })
+      assert.equal(created.status, 201, JSON.stringify(created.data))
+      const app = created.data[0]
+      assert.equal(app.is_archived, true)
+      const path = '/applications?id=eq.' + app.id
+      const archive = '/applications?archived=true'
+      assert.deepEqual((await api('op_alice', 'GET', '/applications')).data, [])
+      assert.equal((await api('op_alice', 'GET', archive)).data[0].id, app.id)
+      assert.deepEqual((await api('op_bob', 'GET', archive)).data, [])
+      const restore = (jwt: string) => pg(jwt, 'PATCH', path + '&is_archived=eq.true', { archive_exempt: true })
+      assert.deepEqual((await restore(bobWeb)).data, [])
+      const restored = await restore(aliceWeb)
+      assert.equal(restored.status, 200, JSON.stringify(restored.data))
+      assert.equal(restored.data[0].notes, body.notes)
+      assert.equal(restored.data[0].status, 'applied')
+      assert.deepEqual((await api('op_alice', 'GET', archive)).data, [])
+      assert.equal((await api('op_alice', 'GET', '/applications')).data[0].id, app.id)
+      assert.equal((await events(app.id)).length, 2)
+      await api('op_alice', 'DELETE', '/applications/' + app.id)
+      assert.deepEqual((await api('op_alice', 'GET', archive)).data, [])
+    })
+
     let stripe = 0, figma = 0, bobs = 0
 
     await t.step('create, list, search and filter through real PostgREST syntax', async () => {
-      const a = await api('op_alice', 'POST', '/applications', { company_name: 'Stripe', job_title: 'Backend Engineer', date_applied: '2026-10-01' })
-      const b = await api('op_alice', 'POST', '/applications', { company_name: 'Figma', job_title: 'Frontend Engineer', status: 'oa', date_applied: '2026-10-02' })
+      const a = await api('op_alice', 'POST', '/applications', { company_name: 'Stripe', job_title: 'Backend Engineer', date_applied: new Date(Date.now() - 86400000).toISOString() })
+      const b = await api('op_alice', 'POST', '/applications', { company_name: 'Figma', job_title: 'Frontend Engineer', status: 'oa', date_applied: new Date().toISOString() })
       const c = await api('op_bob', 'POST', '/applications', { company_name: 'Stripe', job_title: 'Software Engineer' })
       for (const r of [a, b, c]) assert.equal(r.status, 201, JSON.stringify(r.data))
       ;[stripe, figma, bobs] = [a.data.id, b.data.id, c.data.id]

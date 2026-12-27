@@ -14,7 +14,7 @@ vi.mock('../lib/supabase', () => {
   const user = { id: 'synthetic-owner', email: 'owner@example.test' };
   return {
     supabase: {
-      from: () => ({ select: () => ({ order }), upsert }),
+      from: () => ({ select: () => ({ order, eq: () => ({ order }) }), upsert }),
       auth: {
         getUser: async () => ({ data: { user }, error: null }),
         getSession: async () => ({ data: { session: { user } } }),

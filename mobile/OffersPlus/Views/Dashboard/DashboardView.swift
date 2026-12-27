@@ -7,6 +7,7 @@ import UIKit
 //# The iOS tracker SHALL show acceptance once on a confirmed edit to accepted, keep encouragement inside the rejection undo bar and reserve success haptics for offers.
 struct DashboardView: View {
     @EnvironmentObject private var authState: AuthState
+    @State private var showingArchive = false
     @State private var showingSettings = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var vm = DashboardViewModel()
@@ -125,6 +126,10 @@ struct DashboardView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Menu {
+                        Button { showingArchive = true } label: {
+                            Label("View archive", systemImage: "archivebox")
+                        }.disabled(vm.isLoading || vm.saving)
+                        Divider()
                         Button("All") { vm.stage = .all }
                         Button("Active") { vm.stage = .active }
                         Button("Interview prep") { vm.stage = .preparation }
@@ -153,6 +158,9 @@ struct DashboardView: View {
                         }
                     }
                 }
+            }
+            .sheet(isPresented: $showingArchive, onDismiss: { Task { await vm.load() } }) {
+                ApplicationArchiveView()
             }
             .sheet(isPresented: $showingSettings) { SettingsView().environmentObject(authState) }
             .sheet(isPresented: $showingAddSheet) {
@@ -206,5 +214,44 @@ struct DashboardView: View {
             guard !Task.isCancelled, vm.notice?.id == notice.id else { return }
             vm.dismissNotice()
         }
+    }
+}
+
+private struct ApplicationArchiveView: View {
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var vm = DashboardViewModel(archived: true)
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Text("Applications move here after three months without a response. Restored applications stay on your main list.")
+                    .font(.callout).foregroundStyle(.secondary)
+                if vm.isLoading {
+                    ProgressView("Loading archive…")
+                } else if vm.needsRetry {
+                    Button("Retry loading archive") { Task { await vm.load() } }
+                } else if vm.filtered.isEmpty {
+                    Text(vm.applications.isEmpty ? "No archived applications" : "No matching applications")
+                } else {
+                    ForEach(vm.filtered) { app in
+                        VStack(alignment: .leading, spacing: 8) {
+                            ApplicationRow(application: app)
+                            if let notes = app.notes, !notes.isEmpty { Text(notes).font(.callout) }
+                            Button("Restore") { Task { await vm.restore(app) } }
+                                .buttonStyle(.bordered).disabled(vm.saving)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Archive")
+            .searchable(text: $vm.searchText, prompt: "Search company or title")
+            .refreshable { await vm.load() }
+            .toolbar { Button("Done") { dismiss() }.disabled(vm.saving) }
+            .interactiveDismissDisabled(vm.saving)
+            .alert("Error", isPresented: .constant(vm.error != nil)) {
+                Button("OK") { vm.error = nil }
+            } message: { Text(vm.error ?? "") }
+        }
+        .task { await vm.load() }
     }
 }

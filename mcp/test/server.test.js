@@ -51,6 +51,15 @@ test('discovers tools and enforces owner filters on reads and mutations', async 
   }
 });
 
+test('application lists request the active or archived subset before pagination', async t => {
+  const { client, calls } = await fixture(t);
+  for (const args of [{}, { archived: true }]) {
+    calls.length = 0;
+    await client.callTool({ name: 'list_applications', arguments: args });
+    assert.deepEqual(calls.find(call => call[1] === 'is_archived'), ['eq', 'is_archived', args.archived ?? false]);
+  }
+});
+
 test('creation binds ownership; validation blocks unsafe updates and deletes', async t => {
   const { client, calls } = await fixture(t);
   const response = await client.callTool({ name: 'create_application', arguments: {

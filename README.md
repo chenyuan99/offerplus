@@ -68,6 +68,14 @@ For command-line tools, copy the [root environment example](.env.example) to `.e
 
 Analyze a resume against a job description, rank multiple roles, review matched and missing keywords, save named resume versions, and link results to your application records. Optional AI tailoring and semantic comparison use authenticated server-side functions. See [ResumeGPT guide](docs/ResumeGPT.md).
 
+### Application archive
+
+An application that has stayed in **Applied** without a recorded outcome moves to the archive after three calendar months. A January 15 submission stays on the main list through April 15 UTC. A submission receipt or a note edit leaves that deadline unchanged. Recording a later assessment, interview or outcome brings the application back.
+
+Choose **View archive** on the dashboard or in the iOS filter menu. Search by company or title and choose **Restore** to keep the application on the main list permanently. Its dates, status, notes and history stay intact.
+
+Deploy the [archive migration](supabase/migrations/20261227010000_application_archive.sql) before updating clients. The database checks eligibility when lists load.
+
 ### Employer cooldowns
 
 On the **Reapply** page, record an employer's reapplication restriction with its source, start date, and earliest eligible date. Leave the eligible date blank until verified. Use **Edit** to update the same employer or **Clear** after confirming the restriction has ended. Multiple applications at that employer keep their original statuses, and the dashboard tags them while the restriction is current.

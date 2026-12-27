@@ -86,6 +86,10 @@ for pass in 1 2; do
   psql < "$MIGRATIONS/20261225010000_store_account_deletion.sql"
 done
 psql < account_deletion.sql
+for pass in 1 2; do
+  psql < "$MIGRATIONS/20261227010000_application_archive.sql"
+done
+psql < application_archive.sql
 
 # Exercise the H1B status-option functions in a separate disposable database.
 psql -c "CREATE DATABASE h1b_status_test;"

@@ -161,20 +161,31 @@ private final class PresentationContextProvider: NSObject, ASWebAuthenticationPr
 class ApplicationService {
     static let shared = ApplicationService()
 
-    func fetchAll() async throws -> [Application] {
+    func fetchAll(archived: Bool) async throws -> [Application] {
         try await supabase
             .from("applications")
             .select()
+            .eq("is_archived", value: archived)
             .order("date_applied", ascending: false)
             .execute()
             .value
+    }
+
+    func restoreArchived(id: Int) async throws {
+        try await supabase.from("applications")
+            .update(["archive_exempt": true])
+            .eq("id", value: id)
+            .eq("is_archived", value: true)
+            .select("id")
+            .single()
+            .execute()
     }
 
     func insert(_ payload: ApplicationInsert) async throws -> Application {
         try await supabase
             .from("applications")
             .insert(payload)
-            .select()
+            .select("*,is_archived")
             .single()
             .execute()
             .value

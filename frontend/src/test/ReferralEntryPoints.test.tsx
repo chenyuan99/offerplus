@@ -14,11 +14,13 @@ vi.mock('../lib/supabase', () => ({
     },
     from: () => ({
       select: () => ({
-        eq: async () => ({ data: [] }),
-        order: async () => ({ data: [{
-          id: 42, company_name: 'Example Labs', job_title: 'Engineer',
-          status: 'applied', date_applied: '2026-01-01', notes: 'Private note',
-        }] }),
+        eq: () => ({
+          data: [],
+          order: async () => ({ data: [{
+            id: 42, company_name: 'Example Labs', job_title: 'Engineer',
+            status: 'applied', date_applied: '2026-01-01', notes: 'Private note',
+          }] }),
+        }),
       }),
     }),
   },

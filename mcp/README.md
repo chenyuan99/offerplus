@@ -38,7 +38,7 @@ The process communicates only over stdin/stdout; diagnostics go to stderr. It op
 
 | Tool | Inputs |
 | --- | --- |
-| `list_applications` | Optional status, limit (1–100, default 25), offset |
+| `list_applications` | Optional status, limit (1–100, default 25), offset. Set `archived: true` to search the archive separately. |
 | `get_application` | Positive integer id |
 | `create_application` | job_title, company_name, job_link, company_link, status, date_applied; optional notes |
 | `update_application` | id and nonempty updates object containing application fields |

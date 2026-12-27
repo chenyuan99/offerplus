@@ -115,6 +115,7 @@ async function applicationRoute(req: Request, url: URL, path: string, apps: Retu
     if (req.method === 'POST') return json(await apps.create(await readBody(req)), 201)
     if (req.method !== 'GET') return notFound()
     return json(await apps.list({
+      archived: url.searchParams.get('archived') === 'true',
       status: url.searchParams.get('status'),
       search: url.searchParams.get('search'),
       limit: url.searchParams.get('limit'),
