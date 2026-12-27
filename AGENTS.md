@@ -1,6 +1,6 @@
 # OfferPlus agent guide
 
-These instructions apply to all agents working anywhere in this repository. `CLAUDE.md` is a symlink to this file, so edit `AGENTS.md` only.
+These instructions apply to all agents working anywhere in this repository. `CLAUDE.md` only imports this file (`@AGENTS.md`), so edit `AGENTS.md`.
 
 ## Project Overview
 
