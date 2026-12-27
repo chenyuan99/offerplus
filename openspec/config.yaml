@@ -19,17 +19,19 @@ context: |
 
 rules:
   specs:
-    - Give each requirement a stable heading and one normative sentence that implementation and test citations can quote exactly.
+    - Give each requirement a stable heading and one testable obligation. Use uppercase SHALL or MUST in the mandatory body, including NOT for prohibitions.
+    - Preserve RFC 2119/8174 strength. Keep recommendations, permissions and ordinary prose distinct from mandatory obligations.
   tasks:
-    - Include Duvet registration and citation checks from AGENTS.md and separate behavioral tests for the scenarios.
+    - Verify registration, fresh extraction, exact implementation and test citations, and separate behavioral tests for the scenarios.
 
 operations:
   apply:
     guidance:
       - Cite both roles per AGENTS.md. Active deltas are automatic. Add exceptional source or test patterns to .duvet/features/<feature>.toml.
-      - Run python3 -I scripts/traceability/check.py --generate (Python 3.11+), openspec validate --all --strict and duvet report --ci --require-citations --require-tests. Run the behavioral tests separately.
+      - Run python3 -I scripts/traceability/check.py --generate (Python 3.11+), openspec validate --all --strict, python3 -I scripts/traceability/requirements.py and duvet report --ci --require-citations --require-tests. Run behavioral tests separately.
+      - Review inventory changes per scripts/traceability/README.md before editing .duvet/requirements.jsonl.
   archive:
     guidance:
       - After sync, select openspec/specs/<capability>/spec.md in the feature file's accepted list and retarget both implementation and test citations. Check anchors and quotes against the accepted requirements.
       - Replace any generated Purpose placeholder in a new accepted spec. Use a clean checkout or move stale generated files for the old path out of .duvet/requirements/ before reporting.
-      - After archive, rerun python3 -I scripts/traceability/check.py --generate, openspec validate --all --strict and the strict Duvet report and behavioral tests from AGENTS.md.
+      - After archive, review the retargeted inventory and repeat all checks in scripts/traceability/README.md.

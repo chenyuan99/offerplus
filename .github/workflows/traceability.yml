@@ -20,15 +20,26 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
-      - run: python3 -B -m unittest discover -s scripts/traceability
       - name: Generate Duvet config and verify active delta registration
         run: python3 -I scripts/traceability/check.py --generate
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      - name: Validate OpenSpec changes and accepted specs
+      - name: Install OpenSpec
         run: |
           npm install --prefix "$RUNNER_TEMP/openspec" --ignore-scripts --no-audit --no-fund @fission-ai/openspec@2.4.2
-          "$RUNNER_TEMP/openspec/node_modules/.bin/openspec" validate --all --strict
-      - run: cargo install duvet --version 0.4.2 --locked
-      - run: duvet report --ci --require-citations --require-tests
+          echo "$RUNNER_TEMP/openspec/node_modules/.bin" >> "$GITHUB_PATH"
+      - id: tools
+        run: cargo install duvet --version '=0.4.2' --locked
+      - name: Validate OpenSpec changes and accepted specs
+        run: openspec validate --all --strict
+      # Report independent failures even when another validation failed.
+      - name: Verify fresh Duvet extraction against reviewed requirements
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: python3 -I scripts/traceability/requirements.py
+      - name: Check implementation and test citations
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: duvet report --ci --require-citations --require-tests
+      - name: Test registration and extraction behavior
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: python3 -B -m unittest discover -s scripts/traceability
