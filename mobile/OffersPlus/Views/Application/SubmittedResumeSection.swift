@@ -136,8 +136,8 @@ private struct OriginalFile: FileDocument {
     let data: Data
 
     init(data: Data) { self.data = data }
-    init(configuration: ReadConfiguration) throws { throw CocoaError(.fileReadUnsupportedScheme) }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+    init(configuration _: ReadConfiguration) throws { throw CocoaError(.fileReadUnsupportedScheme) }
+    func fileWrapper(configuration _: WriteConfiguration) throws -> FileWrapper {
         FileWrapper(regularFileWithContents: data)
     }
 }

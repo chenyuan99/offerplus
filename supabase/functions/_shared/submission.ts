@@ -115,7 +115,7 @@ function validBase64(name: string, encoded: string) {
     const raw = atob(encoded)
     if (raw.length > maxOriginalBytes || btoa(raw) !== encoded) return false
     const bytes = new Uint8Array(raw.length)
-    for (let index = 0; index < raw.length; index++) bytes[index] = raw.charCodeAt(index)
+    for (let index = 0; index < raw.length; index++) bytes[index] = raw.codePointAt(index) ?? 0
     return validOriginal(name, bytes)
   } catch {
     return false

@@ -1,5 +1,9 @@
 -- The pointer identifies an event, not just text that may have been sent several times.
 ALTER TABLE public.resume_confirmations ADD COLUMN IF NOT EXISTS event_id uuid;
+-- Timeline corrections can change date, method and requisition. Keep an immutable
+-- fingerprint of the submitted request, excluding the original bytes themselves.
+ALTER TABLE public.resume_events ADD COLUMN IF NOT EXISTS receipt_hash bytea
+  CHECK (octet_length(receipt_hash)=32);
 CREATE UNIQUE INDEX IF NOT EXISTS resume_event_identity
   ON public.resume_events(id,user_id,application_id,version_id);
 ALTER TABLE public.resume_confirmations DROP CONSTRAINT IF EXISTS confirmed_event;
@@ -19,13 +23,14 @@ FROM (
 
 CREATE OR REPLACE FUNCTION public.capture_confirmation() RETURNS trigger LANGUAGE plpgsql
 SECURITY INVOKER SET search_path = '' AS $$
+DECLARE employer_kind CONSTANT text := 'employer';
 BEGIN
   IF TG_OP='UPDATE' AND NEW.resume_version_id<>OLD.resume_version_id
     AND NEW.event_id IS NOT DISTINCT FROM OLD.event_id THEN
     NEW.event_id := NULL;
   END IF;
   IF NEW.event_id IS NOT NULL THEN
-    IF NOT EXISTS (SELECT FROM public.resume_events WHERE id=NEW.event_id AND kind='employer'
+    IF NOT EXISTS (SELECT FROM public.resume_events WHERE id=NEW.event_id AND kind=employer_kind
       AND user_id=NEW.user_id AND application_id=NEW.application_id AND version_id=NEW.resume_version_id) THEN
       RAISE EXCEPTION 'Submission unavailable';
     END IF;
@@ -38,7 +43,7 @@ BEGIN
   -- Version-only web confirmations prefer actual history over legacy bookkeeping.
   SELECT id INTO NEW.event_id FROM public.resume_events
     WHERE user_id=NEW.user_id AND application_id=NEW.application_id
-      AND version_id=NEW.resume_version_id AND kind='employer'
+      AND version_id=NEW.resume_version_id AND kind=employer_kind
     ORDER BY (method IN ('Resume confirmation','Legacy confirmation') AND document IS NULL),
       occurred_on DESC NULLS LAST, created_at DESC, id DESC LIMIT 1;
   IF FOUND THEN RETURN NEW; END IF;
@@ -109,6 +114,7 @@ DECLARE
   artifact bytea;
   receipt uuid;
   digest text;
+  fingerprint bytea;
 BEGIN
   IF p_confirm IS NOT TRUE OR p_key IS NULL OR p_date IS NULL OR NOT isfinite(p_date) OR p_date>current_date
     OR p_method IS NULL OR length(btrim(p_method)) NOT BETWEEN 1 AND 200
@@ -128,10 +134,11 @@ BEGIN
     IF encode(sha256(artifact),'hex')<>p_sha256 THEN RAISE EXCEPTION 'Checksum mismatch'; END IF;
   END IF;
 
+  fingerprint := sha256(convert_to(jsonb_build_array(p_application,p_version,p_date,p_method,
+    p_requisition,p_filename,p_sha256)::text,'UTF8'));
   SELECT id INTO receipt FROM public.resume_events WHERE user_id=p_owner AND action_id=p_key
     AND application_id=p_application AND version_id=p_version AND kind='employer'
-    AND occurred_on=p_date AND method=p_method AND requisition=p_requisition
-    AND file_name IS NOT DISTINCT FROM p_filename AND checksum IS NOT DISTINCT FROM p_sha256;
+    AND receipt_hash=fingerprint;
   IF FOUND THEN
     -- A late retry must never overwrite a newer confirmation, unconfirmation or draft.
     RETURN public.get_resume_submission(p_owner,p_application) || jsonb_build_object('recorded_event_id',receipt);
@@ -141,12 +148,12 @@ BEGIN
   END IF;
 
   INSERT INTO public.resume_events(user_id,application_id,action_id,version_id,version_name,role_profile,
-    resume_text,employer,role,description,occurred_on,method,requisition,file_name,document)
+    resume_text,employer,role,description,occurred_on,method,requisition,file_name,document,receipt_hash)
   SELECT p_owner,a.id,p_key,v.id,v.name,v.role_profile,v.resume_text,coalesce(a.company_name,a.company_link,''),
     coalesce(a.job_title,''),coalesce(o.description,(SELECT x.description FROM public.saved_jobs s
       JOIN public.resume_opportunities x ON x.saved_job_id=s.id AND x.user_id=s.user_id
       WHERE s.user_id=p_owner AND s.application_id=a.id ORDER BY s.created_at DESC LIMIT 1),''),
-    p_date,p_method,p_requisition,p_filename,artifact
+    p_date,p_method,p_requisition,p_filename,artifact,fingerprint
   FROM public.applications a JOIN public.resume_versions v ON v.user_id=a.user_id AND v.id=p_version
   LEFT JOIN public.resume_opportunities o ON o.application_id=a.id AND o.user_id=a.user_id
   WHERE a.id=p_application AND a.user_id=p_owner

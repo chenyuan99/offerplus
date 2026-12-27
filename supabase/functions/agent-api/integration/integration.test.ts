@@ -327,7 +327,13 @@ Deno.test({
       assert.ok(row.resume_events.document.startsWith('\\x25504446'))
       assert.deepEqual((await pg(bobWeb, 'GET', joined)).data, [])
       assert.deepEqual((await pg(bobWeb, 'GET', '/resume_events?id=eq.' + state.submission.event_id)).data, [])
-      assert.equal((await record({ method: 'Email' })).status, 409)
+      const correction = { method: 'Email', occurred_on: '2025-03-31', correction: 'Corrected receipt' }
+      await pg(aliceWeb, 'PATCH', '/resume_events?id=eq.' + state.submission.event_id, correction)
+      const replay = await record()
+      assert.equal(replay.data.recorded_event_id, state.submission.event_id)
+      assert.equal(replay.data.submission.occurred_on, correction.occurred_on)
+      assert.equal(replay.data.submission.method, correction.method)
+      assert.equal((await record({ method: correction.method, occurred_on: correction.occurred_on })).status, 409)
       const rpc = {
         p_owner: ALICE,
         p_application: app.id,
