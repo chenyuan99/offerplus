@@ -17,24 +17,19 @@ context: |
   Some base tables (profiles, resumes, applications) were created outside the
   migration history; never assume a fresh database can be built from migrations.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  specs:
+    - Give each requirement a stable heading and one normative sentence that implementation and test citations can quote exactly.
+  tasks:
+    - Include Duvet registration and citation checks from AGENTS.md and separate behavioral tests for the scenarios.
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - Follow AGENTS.md to register each active delta, implementation and test in .duvet/config.toml and cite the requirement beside both roles.
+      - Run python3 -I scripts/traceability/check.py (Python 3.11+), openspec validate --all --strict and duvet report --ci --require-citations --require-tests. Run the behavioral tests separately.
+  archive:
+    guidance:
+      - After sync, retarget the tracked delta in .duvet/config.toml and both implementation and test citations to openspec/specs/<capability>/spec.md. Check anchors and quotes against the accepted requirements.
+      - Replace any generated Purpose placeholder in a new accepted spec. Use a clean checkout or move stale generated files for the old path out of .duvet/requirements/ before reporting.
+      - After archive, rerun python3 -I scripts/traceability/check.py, openspec validate --all --strict and the strict Duvet report and behavioral tests from AGENTS.md.
