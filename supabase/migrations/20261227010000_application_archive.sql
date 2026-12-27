@@ -21,7 +21,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY INVOKER AS $$
   THEN NOT EXISTS (
     SELECT FROM public.application_events e
     WHERE e.user_id = $1.user_id AND e.application_id = $1.id
-      AND (e.before->>'status' <> 'applied' OR e.after->>'status' <> 'applied')
+      AND (e.before->>'status' <> $1.status::text OR e.after->>'status' <> $1.status::text)
   ) AND NOT EXISTS (
     SELECT FROM public.resume_events r
     WHERE r.user_id = $1.user_id AND r.application_id = $1.id

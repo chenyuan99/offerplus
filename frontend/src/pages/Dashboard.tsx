@@ -218,25 +218,7 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
   return (
     <div className="min-h-screen bg-gray-50 py-8 sm:py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-4xl">{archived ? 'Archived applications' : 'Applications'}</h1>
-          <Link to={archived ? '/dashboard' : '/dashboard?view=archive'}
-            className="ml-auto inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#861F41] hover:underline">
-            <Archive aria-hidden="true" className="size-4" />
-            {archived ? 'Back to applications' : 'View archive'}
-          </Link>
-          {!archived && <button type="button" onClick={() => navigate('/add-application')}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#861F41] px-4 font-medium text-white hover:bg-[#621531]">
-            <Plus aria-hidden="true" className="size-4" /><span>Add<span className="hidden sm:inline"> application</span></span>
-          </button>}
-        </div>
-
-        {archived && (
-          <div className="mb-5 space-y-2 text-sm text-gray-600">
-            <p>Applications move here after three months without a response. Restored applications stay on your main list.</p>
-            <p role="status" className="font-medium text-gray-900">{restoreMessage}</p>
-          </div>
-        )}
+        <ApplicationHeader archived={archived} restoreMessage={restoreMessage} />
         {!archived && applications[0]?.user_id && <Panel title="Confirmed outcomes by resume"><Outcomes key={applications[0].user_id} owner={applications[0].user_id}/></Panel>}
         <ApplicationNotice key={location.key} />
         {/* Error Alert */}
@@ -327,35 +309,9 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
                   edit={() => navigate(`/edit/${app.id}`)} />
               ))}
             </ul>
-          ) : search || statusFilter ? (
-            <div className="p-12 text-center">
-              <p className="text-gray-600 mb-4">
-                {search ? `No matches for “${search}”` : 'No applications match this filter'}
-              </p>
-              <button
-                onClick={() => {
-                  setSearch('');
-                  if (statusFilter) navigate(archived ? '/dashboard?view=archive' : '/dashboard');
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-[#861F41] text-white rounded-md hover:bg-[#621531] transition-colors font-medium"
-              >
-                Clear {search ? 'search' : 'filter'}
-              </button>
-            </div>
-          ) : archived ? (
-            <p className="p-12 text-center text-gray-600">No archived applications</p>
           ) : (
-            <div className="p-12 text-center">
-              <div className="mb-3 flex justify-center"><Owlffer mood="calm" size={96} /></div>
-              <p className="text-gray-600 mb-4">No applications found</p>
-              <button
-                onClick={() => navigate('/add-application')}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-[#861F41] text-white rounded-md hover:bg-[#621531] transition-colors font-medium"
-              >
-                <Plus className="h-5 w-5" />
-                Add your first application
-              </button>
-            </div>
+            <EmptyApplications archived={archived} search={search} statusFilter={statusFilter}
+              clearSearch={() => setSearch('')} />
           )}
         </div>}
 
@@ -386,6 +342,74 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function ApplicationHeader({ archived, restoreMessage }: Readonly<{ archived: boolean; restoreMessage: string }>) {
+  const navigate = useNavigate();
+  return (
+    <>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-4xl">{archived ? 'Archived applications' : 'Applications'}</h1>
+        <Link to={archived ? '/dashboard' : '/dashboard?view=archive'}
+          className="ml-auto inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#861F41] hover:underline">
+          <Archive aria-hidden="true" className="size-4" />
+          {archived ? 'Back to applications' : 'View archive'}
+        </Link>
+        {!archived && <button type="button" onClick={() => navigate('/add-application')}
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#861F41] px-4 font-medium text-white hover:bg-[#621531]">
+          <Plus aria-hidden="true" className="size-4" /><span>Add<span className="hidden sm:inline"> application</span></span>
+        </button>}
+      </div>
+
+      {archived && (
+        <div className="mb-5 space-y-2 text-sm text-gray-600">
+          <p>Applications move here after three months without a response. Restored applications stay on your main list.</p>
+          <output className="block font-medium text-gray-900">{restoreMessage}</output>
+        </div>
+      )}
+    </>
+  );
+}
+
+function EmptyApplications({ archived, search, statusFilter, clearSearch }: Readonly<{
+  archived: boolean;
+  search: string;
+  statusFilter: ApplicationStatus | null;
+  clearSearch: () => void;
+}>) {
+  const navigate = useNavigate();
+  if (search || statusFilter) {
+    return (
+      <div className="p-12 text-center">
+        <p className="text-gray-600 mb-4">
+          {search ? `No matches for “${search}”` : 'No applications match this filter'}
+        </p>
+        <button
+          onClick={() => {
+            clearSearch();
+            if (statusFilter) navigate(archived ? '/dashboard?view=archive' : '/dashboard');
+          }}
+          className="inline-flex items-center gap-2 px-4 py-2 bg-[#861F41] text-white rounded-md hover:bg-[#621531] transition-colors font-medium"
+        >
+          Clear {search ? 'search' : 'filter'}
+        </button>
+      </div>
+    );
+  }
+  if (archived) return <p className="p-12 text-center text-gray-600">No archived applications</p>;
+  return (
+    <div className="p-12 text-center">
+      <div className="mb-3 flex justify-center"><Owlffer mood="calm" size={96} /></div>
+      <p className="text-gray-600 mb-4">No applications found</p>
+      <button
+        onClick={() => navigate('/add-application')}
+        className="inline-flex items-center gap-2 px-4 py-2 bg-[#861F41] text-white rounded-md hover:bg-[#621531] transition-colors font-medium"
+      >
+        <Plus className="h-5 w-5" />
+        Add your first application
+      </button>
     </div>
   );
 }
