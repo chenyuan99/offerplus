@@ -16,7 +16,7 @@ DROP TRIGGER IF EXISTS preserve_confirmation ON public.resume_confirmations;
 UPDATE public.resume_confirmations c SET event_id = x.id
 FROM (
   SELECT user_id,application_id,version_id,(array_agg(id))[1] AS id
-  FROM public.resume_events WHERE kind='employer'
+  FROM public.resume_events WHERE kind <> 'recruiter'
   GROUP BY user_id,application_id,version_id HAVING count(*)=1
 ) x WHERE c.event_id IS NULL AND c.application_id=x.application_id
   AND c.user_id=x.user_id AND c.resume_version_id=x.version_id;
