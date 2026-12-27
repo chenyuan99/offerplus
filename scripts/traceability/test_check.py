@@ -1,3 +1,4 @@
+import tomllib
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -51,3 +52,87 @@ class RegistrationTests(unittest.TestCase):
             self.assertIn(
                 f"Remove stale deferral: {path}", check.registration_errors(self.root)
             )
+
+
+class GeneratorTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.config = self.root / ".duvet/config.toml"
+        self.write(".duvet/base.toml", 'sources = ["src/*.py"]')
+        self.write("src/app.py")
+
+    def write(self, path, content=""):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        return target
+
+    def generate(self):
+        check.generate(self.root)
+        self.assertEqual(check.registration_errors(self.root), [])
+        return tomllib.loads(self.config.read_text(encoding="utf-8"))
+
+    #= openspec/changes/generate-duvet-config/specs/traceability-config/spec.md#requirement-independent-specification-registration
+    ## The generator SHALL register active deltas and explicitly selected accepted specs once in stable path order, excluding archives.
+    def test_parallel_changes_then_sync(self):
+        first = "openspec/changes/first/specs/foo/spec.md"
+        second = "openspec/changes/second/specs/foo/spec.md"
+        accepted = "openspec/specs/foo/spec.md"
+        self.write(second)
+        old = self.write(first)
+        self.write("openspec/changes/archive/specs/foo/spec.md")
+        self.write("openspec/specs/other/spec.md")
+        self.assertEqual(
+            [s["source"] for s in self.generate()["specification"]], [first, second]
+        )
+
+        self.write(accepted)
+        self.write(
+            ".duvet/features/foo.toml", f'accepted = ["{accepted}", "{accepted}"]'
+        )
+        archive = self.root / "openspec/changes/archive/dated-first/specs/foo/spec.md"
+        archive.parent.mkdir(parents=True)
+        old.rename(archive)
+        self.assertEqual(
+            [s["source"] for s in self.generate()["specification"]], [second, accepted]
+        )
+        previous = self.config.read_bytes()
+        self.generate()
+        self.assertEqual(self.config.read_bytes(), previous)
+
+    #= openspec/changes/generate-duvet-config/specs/traceability-config/spec.md#requirement-source-classification
+    ## The generator SHALL emit each matched source once, giving tests precedence and preserving Python and SQL comment syntax.
+    def test_overlapping_sources_and_features(self):
+        self.write("src/test_app.py")
+        self.write("db/query.sql")
+        self.write(".duvet/features/app.toml", 'tests = ["src/test_app.py"]')
+        self.write(
+            ".duvet/features/query.toml", 'sources = ["db/*.sql", "src/test_app.py"]'
+        )
+        sql, app, test = self.generate()["source"]
+        self.assertEqual(sql["pattern"], "db/query.sql")
+        self.assertEqual(sql["comment-style"], {"meta": "--=", "content": "--#"})
+        self.assertEqual(app["pattern"], "src/app.py")
+        self.assertNotIn("type", app)
+        self.assertEqual(test["pattern"], "src/test_app.py")
+        self.assertEqual(test["type"], "test")
+        self.assertEqual(test["comment-style"], {"meta": "#=", "content": "##"})
+
+    def test_invalid_inputs_leave_last_config_intact(self):
+        self.generate()
+        previous = self.config.read_bytes()
+        for invalid in (
+            'accepted = ["openspec/specs/missing/spec.md"]',
+            'tests = ["src/missing.py"]',
+            'sources = ["../outside.py"]',
+            'test = ["src/app.py"]',
+            'sources = "src/*.py"',
+            "invalid TOML",
+        ):
+            with self.subTest(invalid=invalid):
+                self.write(".duvet/features/bad.toml", invalid)
+                with self.assertRaises(ValueError):
+                    check.generate(self.root)
+                self.assertEqual(self.config.read_bytes(), previous)

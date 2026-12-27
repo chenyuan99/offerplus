@@ -1,0 +1,37 @@
+# Patterns are relative to the repository root. Tests take precedence.
+sources = [
+    "extension/entrypoints/**/*.tsx",
+    "extension/public/**/*.js",
+    "extension/src/**/*.ts",
+    "extension/wxt.config.ts",
+    "frontend/index.html",
+    "frontend/src/**/*.css",
+    "frontend/src/**/*.js",
+    "frontend/src/**/*.ts",
+    "frontend/src/**/*.tsx",
+    "frontend/vite.config.ts",
+    "mcp/src/**/*.js",
+    "mobile/Credentials/**/*.swift",
+    "mobile/Listing/**/*.swift",
+    "mobile/OffersPlus/**/*.swift",
+    "mobile/OffersPlusWidget/**/*.swift",
+    "mobile/Shared/**/*.swift",
+    "scripts/*/*.py",
+    "skills/*/SKILL.md",
+    "supabase/functions/**/*.ts",
+    "supabase/migrations/*.sql",
+]
+
+tests = [
+    "extension/tests/**/*.mjs",
+    "frontend/scripts/*.test.mjs",
+    "frontend/src/**/*.test.ts",
+    "frontend/src/**/*.test.tsx",
+    "mcp/test/**/*.js",
+    "mobile/Tests/**/*.swift",
+    "scripts/*/test_*.py",
+    "skills/test_*.py",
+    "supabase/functions/**/*.test.ts",
+    "supabase/functions/*/integration/*.sql",
+    "supabase/tests/**/*.sql",
+]

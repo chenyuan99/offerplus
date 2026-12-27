@@ -26,7 +26,8 @@ python3 -B -m unittest discover -s scripts/privacy -v
 (cd extension && npm test)
 (cd supabase/functions && deno test agent-api/handler.test.ts)
 openspec validate enforce-referral-privacy --strict
-duvet report --ci --require-citations --require-tests
+python3 -I scripts/traceability/check.py --generate &&  # Python 3.11+
+  duvet report --ci --require-citations --require-tests
 ```
 
 Install project dependencies and Playwright Chromium first. The browser test bundles the isolated importer. The SQL harness includes the same migration that creates the production tables. Before rollout, repeat these checks against the wired UI, real authentication events, deployed policies and private diagnostics using synthetic accounts. Do not treat an untested surface as cleared.
