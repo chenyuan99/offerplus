@@ -9,7 +9,7 @@ const db = vi.hoisted(() => ({
   create: vi.fn(), list: vi.fn(), read: vi.fn(), matchStatus: vi.fn(), write: vi.fn(),
 }));
 vi.mock('../services/api', () => ({ applicationsService: { create: db.create } }));
-vi.mock('../components/CooldownTracker', () => ({ CooldownTracker: () => null }));
+vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 vi.mock('../lib/supabase', () => ({
   supabase: { from: () => ({
     select: () => ({ order: db.list, eq: () => ({ single: db.read }) }),

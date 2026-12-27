@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Owlffer } from "./Owlffer";
 import { supabase } from "../lib/supabase";
-
-import { cooldownLabel, today, type Cooldown } from "../utils/cooldowns";
+import { button, primary } from "../career/ui";
+import { loadCooldowns } from "../services/cooldowns";
+import { cooldownLabel, findCooldown, today, type Cooldown } from "../utils/cooldowns";
 
 //= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-cooldown-guidance
 //# The cooldown panel SHALL show at most one pose, prioritizing active or unknown expiry over expired records and withholding feedback on errors.
@@ -20,50 +21,150 @@ function CooldownGuidance({ rows, date }: Readonly<{ rows: Cooldown[]; date: str
   );
 }
 
-async function loadCooldowns() {
-  const { data, error } = await supabase
-    .from("employer_cooldowns")
-    .select("id,company_name,starts_on,eligible_on,reason,notes,cleared_at")
-    .order("starts_on", { ascending: false });
-  if (error || !data) throw new Error("Cooldowns unavailable");
-  return data;
+type Draft = { company: string; start: string; end: string; reason: string; notes: string; editing: boolean };
+
+function newDraft(company = ""): Draft {
+  return { company, start: today(), end: "", reason: "", notes: "", editing: false };
 }
 
-export function CooldownTracker() {
+function editDraft(row: Cooldown): Draft {
+  return {
+    company: row.company_name,
+    start: row.starts_on,
+    end: row.eligible_on || "",
+    reason: row.reason,
+    notes: row.notes || "",
+    editing: true,
+  };
+}
+
+// Saving replaces the employer's record, so an existing one must open for editing.
+function draftFor(employer: string, rows: Cooldown[]) {
+  const existing = findCooldown(rows, employer);
+  return existing ? editDraft(existing) : newDraft(employer);
+}
+
+const field = "block w-full rounded border p-2";
+
+interface FormProps {
+  draft: Draft;
+  busy: boolean;
+  onChange: (draft: Draft) => void;
+  onSubmit: (e: React.FormEvent) => void;
+  onCancel: () => void;
+}
+
+function CooldownForm({ draft, busy, onChange, onSubmit, onCancel }: Readonly<FormProps>) {
+  const form = useRef<HTMLFormElement>(null);
+  // The list can be long. Bring the form into view for the record being edited.
+  useEffect(() => {
+    form.current?.querySelector<HTMLInputElement>("input:not([readonly])")?.focus();
+  }, []);
+  return (
+    <form ref={form} onSubmit={onSubmit} aria-label={draft.editing ? "Edit cooldown" : "New cooldown"}
+      className="mt-4 grid gap-3 border-t border-gray-200 pt-4 sm:grid-cols-2">
+      <label className="text-sm">
+        <span>Employer</span>
+        <input
+          required
+          maxLength={300}
+          value={draft.company}
+          readOnly={draft.editing}
+          onChange={(e) => onChange({ ...draft, company: e.target.value })}
+          className={field}
+        />
+      </label>
+      <label className="text-sm">
+        <span>Start date</span>
+        <input
+          type="date"
+          required
+          value={draft.start}
+          onChange={(e) => onChange({ ...draft, start: e.target.value })}
+          className={field}
+        />
+      </label>
+      <label className="text-sm">
+        <span>Earliest eligible date (blank if unknown)</span>
+        <input
+          type="date"
+          min={draft.start}
+          value={draft.end}
+          onChange={(e) => onChange({ ...draft, end: e.target.value })}
+          className={field}
+        />
+      </label>
+      <label className="text-sm">
+        <span>Reason or source</span>
+        <input
+          required
+          maxLength={2000}
+          value={draft.reason}
+          onChange={(e) => onChange({ ...draft, reason: e.target.value })}
+          className={field}
+        />
+      </label>
+      <label className="sm:col-span-2 text-sm">
+        <span>Notes</span>
+        <textarea
+          maxLength={10000}
+          value={draft.notes}
+          onChange={(e) => onChange({ ...draft, notes: e.target.value })}
+          className={field}
+        />
+      </label>
+      <div className="flex flex-wrap gap-3 sm:col-span-2">
+        <button type="submit" disabled={busy} className={primary}>
+          {draft.editing ? "Save cooldown" : "Add cooldown"}
+        </button>
+        <button type="button" onClick={onCancel} disabled={busy} className={button}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export function CooldownTracker({ employer = "" }: Readonly<{ employer?: string }>) {
   const [rows, setRows] = useState<Cooldown[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [company, setCompany] = useState("");
-  const [start, setStart] = useState(today);
-  const [end, setEnd] = useState("");
-  const [reason, setReason] = useState("");
-  const [notes, setNotes] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState<Draft>();
   const date = today();
   function refresh(isCurrent = () => true) {
     return loadCooldowns().then(
       (records) => {
-        if (!isCurrent()) return;
+        if (!isCurrent()) return undefined;
         setRows(records);
         setError("");
         setLoaded(true);
+        return records;
       },
       () => {
         if (isCurrent()) setError("Cooldowns unavailable. Verify employer eligibility before applying.");
+        return undefined;
       },
     );
   }
+  function open(isCurrent = () => true) {
+    return refresh(isCurrent).then((records) => {
+      if (records && employer) setDraft(draftFor(employer, records));
+    });
+  }
   useEffect(() => {
     let mounted = true;
-    void refresh(() => mounted);
+    void open(() => mounted);
     return () => {
       mounted = false;
     };
+    // Load once. The employer is fixed for the life of the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (end && end < start) {
+    if (!draft) return;
+    if (draft.end && draft.end < draft.start) {
       setError("Eligible date must be on or after the start date.");
       return;
     }
@@ -77,22 +178,17 @@ export function CooldownTracker() {
       const { error } = await supabase.from("employer_cooldowns").upsert(
         {
           user_id: user.id,
-          company_name: company.trim(),
-          starts_on: start,
-          eligible_on: end || null,
-          reason: reason.trim(),
-          notes: notes.trim() || null,
+          company_name: draft.company.trim(),
+          starts_on: draft.start,
+          eligible_on: draft.end || null,
+          reason: draft.reason.trim(),
+          notes: draft.notes.trim() || null,
           cleared_at: null,
         },
         { onConflict: "user_id,company_key" },
       );
       if (error) throw error;
-      setCompany("");
-      setStart(today());
-      setEnd("");
-      setReason("");
-      setNotes("");
-      setEditing(false);
+      setDraft(undefined);
       await refresh();
     } catch {
       setError("Could not save cooldown. No change confirmed.");
@@ -100,8 +196,8 @@ export function CooldownTracker() {
       setBusy(false);
     }
   }
-  //= openspec/changes/add-employer-cooldowns/specs/employer-cooldowns/spec.md#requirement-dashboard-controls
-  //# The dashboard SHALL display cooldown status and allow the user to edit a restriction and confirm before clearing it.
+  //= openspec/changes/add-employer-cooldowns/specs/employer-cooldowns/spec.md#requirement-cooldown-controls
+  //# The Reapply page SHALL display cooldown status and allow the user to edit a restriction and confirm before clearing it.
   async function clear(row: Cooldown) {
     if (
       !window.confirm(
@@ -125,22 +221,21 @@ export function CooldownTracker() {
       setBusy(false);
     }
   }
-  function edit(row: Cooldown) {
-    setCompany(row.company_name);
-    setStart(row.starts_on);
-    setEnd(row.eligible_on || "");
-    setReason(row.reason);
-    setNotes(row.notes || "");
-    setEditing(true);
-  }
   return (
     <section
-      className="mb-8 rounded-lg border border-gray-200 bg-white p-5"
+      className="rounded-lg border border-gray-200 bg-white p-5"
       aria-label="Employer cooldowns"
     >
-      <h2 className="text-xl font-semibold text-gray-900">
-        Employer cooldowns
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold text-gray-900">
+          Employer cooldowns
+        </h2>
+        {loaded && !draft && (
+          <button type="button" className={primary} onClick={() => setDraft(newDraft())}>
+            Add cooldown
+          </button>
+        )}
+      </div>
       <p className="mt-1 text-sm text-gray-600">
         Track reapplication restrictions. Leave the eligible date blank until
         the employer confirms it. A cooldown with unknown expiry stays blocked.
@@ -149,6 +244,15 @@ export function CooldownTracker() {
         <p role="alert" className="mt-3 text-red-700">
           {error}
         </p>
+      )}
+      {!loaded && error && (
+        <button type="button" className={`mt-3 ${button}`} onClick={() => void open()}>
+          Try again
+        </button>
+      )}
+      {draft && (
+        <CooldownForm key={draft.editing ? draft.company : "new"} draft={draft} busy={busy}
+          onChange={setDraft} onSubmit={save} onCancel={() => setDraft(undefined)} />
       )}
       {!loaded && !error && (
         <p className="mt-3 text-sm text-gray-500">Loading cooldowns…</p>
@@ -172,7 +276,7 @@ export function CooldownTracker() {
             <button
               type="button"
               className="text-[#861F41]"
-              onClick={() => edit(row)}
+              onClick={() => setDraft(editDraft(row))}
               disabled={busy}
             >
               Edit
@@ -190,80 +294,6 @@ export function CooldownTracker() {
           </li>
         ))}
       </ul>
-      <form onSubmit={save} className="mt-4 grid gap-3 sm:grid-cols-2">
-        <label className="text-sm">
-          <span>Employer</span>
-          <input
-            required
-            maxLength={300}
-            value={company}
-            readOnly={editing}
-            onChange={(e) => setCompany(e.target.value)}
-            className="block w-full rounded border p-2"
-          />
-        </label>
-        <label className="text-sm">
-          <span>Start date</span>
-          <input
-            type="date"
-            required
-            value={start}
-            onChange={(e) => setStart(e.target.value)}
-            className="block w-full rounded border p-2"
-          />
-        </label>
-        <label className="text-sm">
-          <span>Earliest eligible date (blank if unknown)</span>
-          <input
-            type="date"
-            min={start}
-            value={end}
-            onChange={(e) => setEnd(e.target.value)}
-            className="block w-full rounded border p-2"
-          />
-        </label>
-        <label className="text-sm">
-          <span>Reason or source</span>
-          <input
-            required
-            maxLength={2000}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            className="block w-full rounded border p-2"
-          />
-        </label>
-        <label className="sm:col-span-2 text-sm">
-          <span>Notes</span>
-          <textarea
-            maxLength={10000}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-            className="block w-full rounded border p-2"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={busy}
-          className="rounded bg-[#861F41] px-3 py-2 text-white"
-        >
-          {editing ? "Save cooldown" : "Add cooldown"}
-        </button>
-        {editing && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(false);
-              setCompany("");
-              setStart(today());
-              setEnd("");
-              setReason("");
-              setNotes("");
-            }}
-          >
-            Cancel edit
-          </button>
-        )}
-      </form>
     </section>
   );
 }

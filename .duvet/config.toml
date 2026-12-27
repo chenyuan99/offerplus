@@ -805,3 +805,14 @@ format = "markdown"
 
 [[source]]
 pattern = "frontend/src/components/auth/signInReturn.ts"
+
+[[specification]]
+source = "openspec/changes/add-reapply-page/specs/reapply-page/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "frontend/src/pages/Reapply.tsx"
+
+[[source]]
+pattern = "frontend/src/test/Reapply.test.tsx"
+type = "test"

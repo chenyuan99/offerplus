@@ -70,7 +70,7 @@ Analyze a resume against a job description, rank multiple roles, review matched 
 
 ### Employer cooldowns
 
-On the dashboard, record an employer's reapplication restriction with its source, start date, and earliest eligible date. Leave the eligible date blank until verified. Use **Edit** to update the same employer or **Clear** after confirming the restriction has ended. Multiple applications at that employer keep their original statuses.
+On the **Reapply** page, record an employer's reapplication restriction with its source, start date, and earliest eligible date. Leave the eligible date blank until verified. Use **Edit** to update the same employer or **Clear** after confirming the restriction has ended. Multiple applications at that employer keep their original statuses, and the dashboard tags them while the restriction is current.
 
 Agents should check eligibility immediately before every external submission. A blocked result, an uncertain employer identity, or an unavailable check requires human review. Reaching the eligible date only updates the displayed status. See the [MCP workflow](mcp/README.md#employer-cooldowns) and [Agent API](docs/API_CONTRACT.md#employer-cooldowns-agent-api).
 

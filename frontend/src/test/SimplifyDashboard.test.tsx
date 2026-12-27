@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { Dashboard } from '../pages/Dashboard';
 import type { ApplicationInsert } from '../types/supabase';
 
-vi.mock('../components/CooldownTracker', () => ({ CooldownTracker: () => null }));
+vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 vi.mock('../career/History', () => ({ Outcomes: () => null, Timeline: () => null }));
 
 const { rows, insert } = vi.hoisted(() => {

@@ -3,6 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'r
 import { HelmetProvider } from 'react-helmet-async';
 import { ConnectExtension, SavedJobs } from './pages/Extension';
 import { Dashboard } from './pages/Dashboard';
+import { Reapply } from './pages/Reapply';
 import Login from './pages/auth/Login';
 import RegisterPage from './pages/RegisterPage';
 import CheckEmail from './pages/auth/CheckEmail';
@@ -143,6 +144,7 @@ function AppContent() {
               </ProtectedRoute>
             } />
             <Route path="/saved-jobs" element={<ProtectedRoute><SavedJobs /></ProtectedRoute>} />
+            <Route path="/reapply" element={<ProtectedRoute><Reapply /></ProtectedRoute>} />
             {/* Protected routes */}
             <Route
               path="/dashboard"
