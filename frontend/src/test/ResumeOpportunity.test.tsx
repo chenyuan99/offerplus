@@ -188,6 +188,7 @@ it('shows the confirmed text on demand, then asks before replacing it with a new
   const summary = await screen.findByText(/Submitted resume · Web/);
   expect(screen.queryByText('React')).toBeNull();
   fireEvent.click(summary);
+  expect(screen.getByText(/Text only · No confirmed original/)).toBeInTheDocument();
   await screen.findByText('React');
   expect(screen.getByText(/Use this version in JobGPT/)).toHaveAttribute('href', '/jobgpt?applicationId=42&versionId=' + other.id);
   fireEvent.click(screen.getByRole('link', { name: /ResumeGPT for Backend/ }));
@@ -370,4 +371,22 @@ it('keeps a changed bookmark selection only in this workspace until saved', asyn
   await screen.findByDisplayValue(version.resume_text);
   expect(screen.getByLabelText('Load a saved resume')).toHaveValue(version.id);
   expect(tables.get('resume_opportunities')?.upsert).not.toHaveBeenCalled();
+});
+
+it('retrieves only the confirmed event on demand and fails closed on corrupt bytes', async () => {
+  const receipt = { id: 'receipt', file_name: 'test.pdf', checksum: '0'.repeat(64), occurred_on: '2025-04-01' };
+  const bytes = result({ document: '\\x616263' });
+  api.from.mockReturnValueOnce(result([app]))
+    .mockReturnValueOnce(result([{ application_id: app.id, resume_versions: other, resume_events: receipt }]))
+    .mockReturnValueOnce(result(other)).mockReturnValueOnce(bytes);
+  open('/dashboard');
+  fireEvent.click(await screen.findByText(/Submitted resume · Web/));
+  await screen.findByText('React');
+  expect(bytes.select).not.toHaveBeenCalled();
+  expect(screen.getByText('2025-04-01')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Download original · test.pdf' }));
+  await screen.findByText(/Unable to verify or download/);
+  expect(bytes.eq).toHaveBeenCalledWith('user_id', app.user_id);
+  expect(bytes.eq).toHaveBeenCalledWith('id', receipt.id);
+  expect(api.invoke).not.toHaveBeenCalled();
 });

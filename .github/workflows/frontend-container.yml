@@ -31,7 +31,7 @@ jobs:
           test "$(docker inspect --format '{{.Config.User}}' "$container")" = 101
           test "$(docker exec "$container" id -u)" = 101
           port=$(docker port "$container" 8080/tcp | sed 's/.*://')
-          curl --fail --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 \
+          curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 \
             "http://127.0.0.1:$port/" -o /tmp/offerplus-index.html
           curl --fail --silent --show-error "http://127.0.0.1:$port/jobgpt" -o /tmp/offerplus-route.html
           grep -q '<html' /tmp/offerplus-index.html

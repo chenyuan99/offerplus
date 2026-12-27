@@ -339,3 +339,14 @@ Deno.test('personal keys can only save validated roles through the bookmark endp
   }
   assert.equal((await call('POST', path + '/tailor', { body })).status, 503)
 })
+
+Deno.test('submission endpoints reject unauthenticated, extension, unapproved or oversized requests', async () => {
+  const { call } = await setup()
+  const endpoint = '/applications/1/resume-submission'
+  for (const token of [null, 'ext_fake']) {
+    assert.equal((await call('GET',endpoint,{token})).status,401)
+    assert.equal((await call('POST',endpoint,{token,body:{}})).status,401)
+  }
+  assert.equal((await call('POST','/resume/versions',{body:{name:'Example',resume_text:'Test'}})).status,400)
+  assert.equal((await call('POST',endpoint,{body:{file_base64:'A'.repeat(7010000)}})).status,413)
+})

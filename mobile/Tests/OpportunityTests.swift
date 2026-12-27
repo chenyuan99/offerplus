@@ -81,6 +81,13 @@ struct OpportunityTests {
               case .unconfirmed = ResumeConfirmation.State(rows: []),
               case .unavailable = ResumeConfirmation.State(rows: nil) else { preconditionFailure() }
         precondition(version.name == "Backend V3")
+        precondition(rows[0].event == nil)
+        let receipt = Data(#"{"id":"a8a0c0a2-21cd-49bb-9bcb-c3fab7899899","file_name":"test.pdf","occurred_on":"2025-04-01","checksum":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}"#.utf8)
+        let event = try JSONDecoder().decode(ResumeConfirmation.Event.self, from: receipt)
+        precondition(event.fileName == "test.pdf" && event.occurredOn == "2025-04-01")
+        precondition(event.verifiedOriginal("\\x616263") == Data("abc".utf8))
+        precondition(event.verifiedOriginal("\\x616264") == nil)
+        precondition(event.verifiedOriginal("\\x61626G") == nil)
         let draft = Data(#"[{"draft_version_id":"a8a0c0a2-21cd-49bb-9bcb-c3fab7899899"}]"#.utf8)
         precondition((try? JSONDecoder().decode([ResumeConfirmation].self, from: draft)) == nil)
     }

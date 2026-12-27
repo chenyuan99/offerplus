@@ -14,7 +14,7 @@ RUN npm ci --include=dev --ignore-scripts
 
 # Copy frontend source code
 COPY frontend/ ./
-COPY supabase/functions/_shared/resume-match.ts /app/supabase/functions/_shared/resume-match.ts
+COPY supabase/functions/_shared/ /app/supabase/functions/_shared/
 
 # Build frontend
 RUN npm run build

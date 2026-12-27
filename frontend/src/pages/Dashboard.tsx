@@ -1,5 +1,6 @@
 import { Outcomes, Timeline } from '../career/History';
-import { Panel } from '../career/ui';
+import { Panel, download } from '../career/ui';
+import { original, type HistoryRow } from '../career/events';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CalendarClock, Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
@@ -18,7 +19,8 @@ import { applicationEmployer } from '../utils/companyLogo';
 import { displayDate, stages, website } from '../utils/applicationTracker';
 import { readVersion, opportunityHref } from '../services/resumeOpportunity';
 
-type Confirmation = { application_id: number; resume_versions: { id: string; name: string } | null };
+type Receipt = Pick<HistoryRow, 'id' | 'file_name' | 'checksum' | 'occurred_on'>;
+type Confirmation = { application_id: number; event?: Receipt | null; resume_versions: { id: string; name: string } | null };
 type TrackedApplication = Application & { resume_opportunities?: { description: string } | null; application_resume_versions?: { resume_versions: { id: string; name: string } } | null; resume_confirmations?: Confirmation };
 
 const ITEMS_PER_PAGE = 10;
@@ -39,9 +41,10 @@ async function loadApplications() {
 async function loadConfirmations(userId: string): Promise<Confirmation[] | null> {
   try {
     const { data, error } = await supabase.from('resume_confirmations')
-      .select('application_id,resume_versions(id,name)').eq('user_id', userId);
+      .select('application_id,resume_versions(id,name),resume_events(id,file_name,checksum,occurred_on)').eq('user_id', userId);
     if (error || !data) return null;
-    return data.map(({ application_id, resume_versions }) => ({
+    return data.map(({ application_id, resume_versions, resume_events }) => ({
+      event: Array.isArray(resume_events) ? resume_events[0] : resume_events,
       application_id,
       resume_versions: Array.isArray(resume_versions) ? resume_versions[0] ?? null : resume_versions,
     }));
@@ -357,6 +360,30 @@ function practiceTrack(title: string) {
 
 //= openspec/changes/connect-resume-opportunities/specs/resume-opportunities/spec.md#requirement-confirmed-submission
 //# The dashboard SHALL show the confirmed resume text for an application independently of draft links.
+function SubmissionFile({ owner, receipt }: Readonly<{ owner: string; receipt?: Receipt | null }>) {
+  const [failed, setFailed] = useState(false);
+  const filename = receipt?.file_name;
+  async function retrieve() {
+    if (!receipt || !filename) return;
+    setFailed(false);
+    try {
+      download(await original(owner, receipt), filename);
+    } catch {
+      setFailed(true);
+    }
+  }
+  return (
+    <div className="my-2 text-xs text-gray-600">
+      {receipt?.occurred_on && <p>{receipt.occurred_on}</p>}
+      {filename && receipt?.checksum ? <>
+        <button type="button" className="font-medium underline" onClick={retrieve}>Download original · {filename}</button>
+        <p>SHA-256 · {receipt.checksum}</p>
+        {failed && <p role="alert">Unable to verify or download original. Retry.</p>}
+      </> : 'Text only · No confirmed original file'}
+    </div>
+  );
+}
+
 function SubmittedText({ app }: Readonly<{ app: TrackedApplication }>) {
   const version = app.resume_confirmations?.resume_versions;
   const [text, setText] = useState('');
@@ -369,7 +396,7 @@ function SubmittedText({ app }: Readonly<{ app: TrackedApplication }>) {
       void readVersion(app.user_id, version.id).then(row => setText(row.resume_text)).catch(() => setFailed(true));
     }}>
       <summary className="cursor-pointer font-medium">Submitted resume · {version.name}</summary>
-      <p className="my-2 text-xs text-gray-600">Confirmed text snapshot · Original file formatting is not included.</p>
+      <SubmissionFile owner={app.user_id} receipt={app.resume_confirmations?.event} />
       <Link className="mb-3 inline-block font-medium text-[#861F41] hover:underline"
         to={opportunityHref('jobgpt', { applicationId: app.id }, version.id)}>Use this version in JobGPT →</Link>
       {failed ? <p role="alert">Unable to load this resume. Reopen to retry.</p> :

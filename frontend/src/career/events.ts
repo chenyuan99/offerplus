@@ -1,3 +1,4 @@
+import { validOriginal, maxOriginalBytes } from '../../../supabase/functions/_shared/submission';
 import { supabase } from '../lib/supabase';
 import type { ResumeVersion } from '../services/resumeVersions';
 import type { Opportunity } from '../services/resumeOpportunity';
@@ -51,7 +52,7 @@ export async function verifyOriginal(document: string, checksum: string) {
     throw new Error('File integrity check failed.');
   return new Blob([bytes], { type: 'application/octet-stream' });
 }
-export async function original(owner: string, row: HistoryRow) {
+export async function original(owner: string, row: Pick<HistoryRow, 'id' | 'checksum'>) {
   const { data, error } = await supabase
     .from('resume_events')
     .select('document')
@@ -78,9 +79,11 @@ export async function record(
   fields: RecordFields,
   file?: File,
 ) {
-  if (file && (!file.size || file.size > 5242880 || !/\.(pdf|docx)$/i.test(file.name)))
+  if (file && (!file.size || file.size > maxOriginalBytes || !/\.(pdf|docx)$/i.test(file.name)))
     throw new Error('Choose a non-empty PDF or DOCX up to 5 MB.');
-  const document = file ? String.raw`\x` + hex(await file.arrayBuffer()) : null;
+  const bytes = await file?.arrayBuffer();
+  if (file && bytes && !validOriginal(file.name, new Uint8Array(bytes))) throw new Error('Choose a valid PDF or DOCX.');
+  const document = bytes ? String.raw`\x` + hex(bytes) : null;
   const { error } = await supabase.from('resume_events').insert({
     ...fields,
     user_id: owner,

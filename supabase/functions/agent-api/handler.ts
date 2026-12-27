@@ -1,3 +1,5 @@
+import { saveVersion, submission } from './submission.ts'
+import { maxBase64 } from '../_shared/submission.ts'
 import { extensionRequest, saveBookmark, type ExtensionConfig } from './extension.ts'
 import type { Rest } from '../_shared/agent/rest.ts'
 import { authenticate, type Caller } from '../_shared/agent/auth.ts'
@@ -28,7 +30,7 @@ async function readBody(req: Request): Promise<unknown> {
 // Allow two fully escaped 20,000-character strings and the surrounding JSON fields.
 const MAX_RESUME_BODY_BYTES = MAX_RESUME_MATCH_TEXT_LENGTH * 12 + 1024
 
-async function readResumeBody(req: Request): Promise<unknown> {
+async function readResumeBody(req: Request, limit = MAX_RESUME_BODY_BYTES): Promise<unknown> {
   if (!req.body) throw new ApiError(400, 'Request body must be a JSON object')
   const decoder = new TextDecoder()
   let bytes = 0
@@ -37,8 +39,8 @@ async function readResumeBody(req: Request): Promise<unknown> {
     // Async iteration reads sequentially and cancels/releases the stream on early exit.
     for await (const value of req.body) {
       bytes += value.byteLength
-      if (bytes > MAX_RESUME_BODY_BYTES) {
-        throw new ApiError(413, 'Resume analysis request is too large')
+      if (bytes > limit) {
+        throw new ApiError(413, 'Resume request is too large')
       }
       text += decoder.decode(value, { stream: true })
     }
@@ -136,10 +138,18 @@ async function agentRoute(req: Request, url: URL, path: string, rest: Rest, call
   const cooldowns = cooldownsFor(rest, caller)
   switch (req.method + ' ' + path) {
     case 'POST /saved-jobs': return json(await saveBookmark(req, rest, caller.userId, 'agent'))
+    case 'POST /resume/versions': return json(await saveVersion(rest, caller.userId, await readResumeBody(req)), 201)
     case 'POST /resume/analyze': return json(await resumeAnalysis(req, rest, caller))
     case 'GET /cooldowns': return json(await cooldowns.list())
     case 'POST /cooldowns': return json(await cooldowns.upsert(await readBody(req)), 201)
     case 'GET /cooldowns/eligibility': return json(await cooldowns.eligibility(url.searchParams.get('company')))
+  }
+  const receipt = /^\/applications\/([1-9]\d{0,14})\/resume-submission$/.exec(path)
+  if (receipt && ['GET','POST'].includes(req.method)) {
+    const input = req.method === 'POST' ? await readResumeBody(req, maxBase64 + 16384) : undefined
+    const response = json(await submission(rest, caller.userId, Number(receipt[1]), input))
+    response.headers.set('Cache-Control', 'no-store')
+    return response
   }
   const clear = /^\/cooldowns\/(\d{1,15})\/clear$/.exec(path)
   if (clear && req.method === 'POST') {
@@ -172,7 +182,7 @@ export async function handle(req: Request, rest: Rest, config?: ExtensionConfig)
   } catch (e) {
     if (e instanceof ApiError) return json({ error: e.message }, e.status)
     // Do not include errors or data from resume analysis in logs.
-    if (path === '/resume/analyze') console.error('agent-api resume analysis failed')
+    if (path.startsWith('/resume/') || path.endsWith('/resume-submission')) console.error('agent-api resume request failed')
     else console.error('agent-api unhandled error', e)
     return json({ error: 'Internal error' }, 500)
   }
