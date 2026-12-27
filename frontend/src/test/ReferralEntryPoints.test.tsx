@@ -5,7 +5,7 @@ import { Navbar } from '../components/Navbar';
 import { CompanyDetail } from '../pages/CompanyDetail';
 import { Dashboard } from '../pages/Dashboard';
 
-vi.mock('../components/CooldownTracker', () => ({ CooldownTracker: () => null }));
+vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 vi.mock('../lib/supabase', () => ({
   supabase: {
     auth: {

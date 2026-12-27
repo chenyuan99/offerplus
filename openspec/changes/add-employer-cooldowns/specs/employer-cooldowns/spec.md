@@ -36,9 +36,9 @@ The eligibility check SHALL block automation for a possible employer match until
 - **WHEN** an employer has a punctuation or legal suffix variant of an uncleared restriction
 - **THEN** the agent receives a blocked review result
 
-### Requirement: Dashboard controls
+### Requirement: Cooldown controls
 
-The dashboard SHALL display cooldown status and allow the user to edit a restriction and confirm before clearing it.
+The Reapply page SHALL display cooldown status and allow the user to edit a restriction and confirm before clearing it.
 
 #### Scenario: Cancel clearing
 

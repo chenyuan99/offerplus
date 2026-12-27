@@ -6,7 +6,7 @@ import InterviewRoadmap, { PracticeCompletion } from '../interview/InterviewRoad
 import { problems } from '../interview/catalog';
 import { Dashboard } from '../pages/Dashboard';
 
-vi.mock('../components/CooldownTracker', () => ({ CooldownTracker: () => null }));
+vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 vi.mock('../components/CompanyLogo', () => ({ CompanyLogo: () => null }));
 vi.mock('../lib/supabase', () => ({
   supabase: {

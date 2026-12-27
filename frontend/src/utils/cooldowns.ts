@@ -1,3 +1,5 @@
+import { displayDate } from './applicationTracker';
+
 export type Cooldown = {
   id: number;
   company_name: string;
@@ -22,4 +24,19 @@ export function cooldownLabel(row: Cooldown, date = today()) {
   return date < row.eligible_on
     ? "Blocked until " + row.eligible_on
     : "Expired";
+}
+
+// Matches the database key, so "Acme" and " acme " share one record.
+export function findCooldown(rows: Cooldown[], employer: string) {
+  const key = employer.trim().toLowerCase();
+  return rows.find((row) => row.company_name.trim().toLowerCase() === key);
+}
+
+/** Short status for an application row. Cleared and expired records have none. */
+export function cooldownTag(row: Cooldown, date = today()) {
+  if (row.cleared_at || (row.eligible_on && date >= row.eligible_on)) return undefined;
+  if (date < row.starts_on) return "Cooldown starts " + displayDate(row.starts_on);
+  return row.eligible_on
+    ? "Reapply from " + displayDate(row.eligible_on)
+    : "Reapply date unknown";
 }

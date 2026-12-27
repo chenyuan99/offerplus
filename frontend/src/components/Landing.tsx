@@ -14,7 +14,7 @@ const features = [
   { icon: BookmarkPlus, name: 'Chrome extension', text: 'Capture a posting from your browser. Review the company and role before saving.', url: 'https://github.com/chenyuan99/offerplus/tree/develop/extension' },
   { icon: FileSearch, name: 'ResumeGPT', text: 'Compare job matches and use AI to tailor a resume to a specific role.', url: '/resumegpt' },
   { icon: MessagesSquare, name: 'InterviewGPT', text: 'Practice coding, SQL, system design and behavioral questions without signing in.', url: '/interview' },
-  { icon: CalendarClock, name: 'Employer cooldowns', text: 'Record a waiting period and see when you can reapply.', url: '/dashboard' },
+  { icon: CalendarClock, name: 'Employer cooldowns', text: 'Record a waiting period and see when you can reapply.', url: '/reapply' },
   { icon: Globe2, name: 'H-1B research', text: 'Explore past sponsorship filings by employer, title and salary.', url: '/h1b' },
   { icon: Plug, name: 'MCP integration', text: 'Connect an AI assistant to your application tracker.', url: '/docs/mcp' },
 ];

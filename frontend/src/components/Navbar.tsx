@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, FileText, BarChart2, LogOut, User as UserIcon, ChevronDown, Briefcase, MessagesSquare } from 'lucide-react';
+import { Menu, X, FileText, BarChart2, LogOut, User as UserIcon, ChevronDown, Briefcase, CalendarClock, MessagesSquare } from 'lucide-react';
 import { supabase, type User as SupabaseUser } from '../lib/supabase';
 import { ThemeSelector } from './ThemeSelector';
 import { InstallApp } from './InstallApp';
@@ -199,6 +199,14 @@ export function Navbar({
                           <MessagesSquare aria-hidden="true" className="h-4 w-4 mr-2" />
                           InterviewGPT
                         </NavLink>
+                        <NavLink
+                          to="/reapply"
+                          className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 aria-[current=page]:underline underline-offset-4"
+                          onClick={() => setShowUserMenu(false)}
+                        >
+                          <CalendarClock aria-hidden="true" className="h-4 w-4 mr-2" />
+                          Reapply
+                        </NavLink>
                         <button
                           onClick={handleLogout}
                           className="flex items-center w-full px-4 py-2 text-sm text-left text-gray-700 hover:bg-gray-100"
@@ -353,6 +361,14 @@ export function Navbar({
                 >
                   ResumeGPT
                 </Link>
+                <NavLink
+                  to="/reapply"
+                  className="flex items-center px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-100 aria-[current=page]:underline underline-offset-4"
+                  onClick={() => setIsMenuOpen(false)}
+                >
+                  <CalendarClock aria-hidden="true" className="h-5 w-5 mr-3" />
+                  Reapply
+                </NavLink>
                 <Link
                   to="/profile"
                   className="block px-3 py-2 text-base font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-100"

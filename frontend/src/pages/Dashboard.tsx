@@ -2,13 +2,14 @@ import { Outcomes, Timeline } from '../career/History';
 import { Panel } from '../career/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
+import { CalendarClock, Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
 import type { Application, ApplicationStatus } from '../types/supabase';
 import { supabase } from '../lib/supabase';
 import { OwlfferLoader } from '../components/OwlfferLoader';
 import { Owlffer } from '../components/Owlffer';
 import { ApplicationNotice } from '../components/ApplicationNotice';
-import { CooldownTracker } from '../components/CooldownTracker';
+import { useCooldowns } from '../hooks/useCooldowns';
+import { cooldownTag, findCooldown, type Cooldown } from '../utils/cooldowns';
 import { SimplifyImport } from '../components/SimplifyImport';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { companies } from '../interview/companies';
@@ -62,6 +63,7 @@ export function Dashboard() {
   const [currentPage, setCurrentPage] = useState(1);
   const [showStats, setShowStats] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const { cooldowns, unavailable: cooldownsUnavailable, refresh: refreshCooldowns } = useCooldowns();
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -108,7 +110,7 @@ export function Dashboard() {
   const refreshApplications = async () => {
     setSyncing(true);
     try {
-      await fetchApplications();
+      await Promise.all([fetchApplications(), refreshCooldowns()]);
     } finally {
       setSyncing(false);
     }
@@ -211,11 +213,6 @@ export function Dashboard() {
           void fetchApplications();
         }} />
 
-        <details className="mb-4">
-          <summary className="cursor-pointer py-2 font-medium text-[#861F41]">Employer cooldowns</summary>
-          <CooldownTracker />
-        </details>
-
         {/* Stats Section */}
         {showStats && applications.length > 0 && (
           <div className="mb-8">
@@ -251,6 +248,7 @@ export function Dashboard() {
             <button className="text-sm text-[#861F41] font-semibold" onClick={() => navigate('/saved-jobs')}>
               Saved jobs
             </button>
+            <Link to="/reapply" className="inline-flex items-center text-sm text-[#861F41] font-semibold">Reapply</Link>
             <button
               onClick={() => setShowStats(!showStats)}
               className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
@@ -277,12 +275,15 @@ export function Dashboard() {
         {resumeUnavailable && (
           <p className="mb-3 text-sm text-gray-600">Submitted resumes are temporarily unavailable. ResumeGPT will open without job details.</p>
         )}
+        {cooldownsUnavailable && (
+          <p className="mb-3 text-sm text-gray-600">Employer cooldowns are temporarily unavailable. Check Reapply before applying again.</p>
+        )}
         {/* Application list */}
         {(!error || applications.length > 0) && <div className="bg-white rounded-lg shadow-sm overflow-hidden">
           {paginatedApplications.length > 0 ? (
             <ul className="divide-y divide-gray-200">
               {paginatedApplications.map(app => (
-                <ApplicationRow key={app.id} app={app} tone={getStatusColor(app.status)} resumeUnavailable={resumeUnavailable}
+                <ApplicationRow key={app.id} app={app} tone={getStatusColor(app.status)} resumeUnavailable={resumeUnavailable} cooldowns={cooldowns}
                   edit={() => navigate(`/edit/${app.id}`)} />
               ))}
             </ul>
@@ -377,10 +378,38 @@ function SubmittedText({ app }: Readonly<{ app: TrackedApplication }>) {
   );
 }
 
+interface CooldownProps {
+  app: TrackedApplication;
+  employer: string;
+  cooldowns: Cooldown[];
+}
+
+//= openspec/changes/add-reapply-page/specs/reapply-page/spec.md#requirement-application-tags
+//# The dashboard SHALL tag applications whose employer name matches a current cooldown and report when cooldowns could not be loaded.
+//= openspec/changes/add-reapply-page/specs/reapply-page/spec.md#requirement-set-cooldown
+//# A rejected application without a current cooldown SHALL link to the Reapply page with its employer filled in, opening an existing record for editing.
+function EmployerCooldown({ app, employer, cooldowns }: Readonly<CooldownProps>) {
+  if (!employer) return null;
+  const record = findCooldown(cooldowns, employer);
+  const tag = record && cooldownTag(record);
+  if (tag) return (
+    <Link to="/reapply" state={{ employer }} aria-label={`${tag}: view cooldown for ${employer}`}
+      className="mt-1 inline-flex min-h-8 items-center gap-1.5 rounded-full bg-yellow-100 px-3 py-1 text-xs font-semibold text-yellow-800 hover:underline">
+      <CalendarClock aria-hidden="true" className="size-3.5 shrink-0" />{tag}
+    </Link>
+  );
+  if (app.status !== 'rejected') return null;
+  return (
+    <Link to="/reapply" state={{ employer }} aria-label={`Set cooldown for ${employer} after ${app.job_title}`}
+      className="inline-block py-2 text-sm font-medium text-[#861F41] hover:underline">Set cooldown</Link>
+  );
+}
+
 interface RowProps {
   app: TrackedApplication;
   tone: string;
   resumeUnavailable: boolean;
+  cooldowns: Cooldown[];
   edit: () => void;
 }
 
@@ -390,7 +419,7 @@ interface RowProps {
 //# Company and application actions SHALL open the referral manager with employer context.
 //= openspec/changes/connect-resume-opportunities/specs/resume-opportunities/spec.md#requirement-dashboard-jobgpt
 //# Each dashboard application SHALL open JobGPT by application ID without requiring a saved resume or job description.
-function ApplicationRow({ app, tone, edit, resumeUnavailable }: Readonly<RowProps>) {
+function ApplicationRow({ app, tone, edit, resumeUnavailable, cooldowns }: Readonly<RowProps>) {
   const company = website(app.company_link);
   const job = website(app.job_link);
   const employer = applicationEmployer(app);
@@ -413,6 +442,7 @@ function ApplicationRow({ app, tone, edit, resumeUnavailable }: Readonly<RowProp
               {guide.name} practice guide
             </Link>
           )}
+          <EmployerCooldown app={app} employer={employer} cooldowns={cooldowns} />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 md:contents">

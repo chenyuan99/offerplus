@@ -13,7 +13,7 @@ vi.mock('../lib/supabase', () => ({ supabase: { from: api.from, functions: { inv
 vi.mock('../services/resumeVersions', async importOriginal => ({
   ...await importOriginal<typeof import('../services/resumeVersions')>(), loadSavedResumes: api.saved,
 }));
-vi.mock('../components/CooldownTracker', () => ({ CooldownTracker: () => null }));
+vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 
 const version = { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', name: 'Server', resume_text: 'Java SQL', created_at: '2026-01-01' };
 const other = { ...version, id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', name: 'Web', resume_text: 'React' };

@@ -36,8 +36,8 @@ describe("CooldownTracker", () => {
       cooldownLabel({ ...record, cleared_at: "2026-01-02" }, "2026-01-02"),
     ).toBe("Cleared");
   });
-  //= openspec/changes/add-employer-cooldowns/specs/employer-cooldowns/spec.md#requirement-dashboard-controls
-  //# The dashboard SHALL display cooldown status and allow the user to edit a restriction and confirm before clearing it.
+  //= openspec/changes/add-employer-cooldowns/specs/employer-cooldowns/spec.md#requirement-cooldown-controls
+  //# The Reapply page SHALL display cooldown status and allow the user to edit a restriction and confirm before clearing it.
   it("requires confirmation before clearing a cooldown", async () => {
     const eq = vi.fn().mockResolvedValue({ error: null });
     update.mockReturnValue({ eq });

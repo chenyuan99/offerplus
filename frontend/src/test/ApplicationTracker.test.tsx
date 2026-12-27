@@ -10,7 +10,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 const { create, order } = vi.hoisted(() => ({ create: vi.fn(), order: vi.fn() }));
 vi.mock('../services/api', () => ({ applicationsService: { create } }));
-vi.mock('../components/CooldownTracker', () => ({ CooldownTracker: () => null }));
+vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 vi.mock('../lib/supabase', () => ({
   supabase: { from: () => ({ select: () => ({ order }) }) },
 }));

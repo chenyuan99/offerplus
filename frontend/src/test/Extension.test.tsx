@@ -9,7 +9,7 @@ const { order, revoke } = vi.hoisted(() => ({ order: vi.fn(), revoke: vi.fn() })
 vi.mock('../lib/supabase', () => ({
   supabase: { auth, from: () => ({ select: () => ({ order }) }), rpc: revoke },
 }))
-vi.mock('../components/CooldownTracker', () => ({ CooldownTracker: () => null }))
+vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }))
 
 test('dashboard refreshes on focus after a confirmed submission', async () => {
   order.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({
