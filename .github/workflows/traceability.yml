@@ -1,0 +1,30 @@
+name: OpenSpec and Duvet
+
+# Any source can gain citations. Avoid a second list of paths that can drift
+# from .duvet/config.toml or miss files in large pull requests.
+on:
+  pull_request:
+  push:
+    branches: [develop, master]
+
+permissions:
+  contents: read
+
+jobs:
+  traceability:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - run: python3 -B -m unittest discover -s scripts/traceability
+      - run: python3 -I scripts/traceability/check.py
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - run: npx --yes @fission-ai/openspec@2.4.2 validate --all --strict
+      - run: cargo install duvet --version 0.4.2 --locked
+      - run: duvet report --ci --require-citations --require-tests
