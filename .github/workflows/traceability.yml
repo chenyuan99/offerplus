@@ -25,6 +25,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '26'
-      - run: npx --yes @fission-ai/openspec@2.4.2 validate --all --strict
+      - name: Validate OpenSpec changes and accepted specs
+        run: |
+          npm install --prefix "$RUNNER_TEMP/openspec" --ignore-scripts --no-audit --no-fund @fission-ai/openspec@2.4.2
+          "$RUNNER_TEMP/openspec/node_modules/.bin/openspec" validate --all --strict
       - run: cargo install duvet --version 0.4.2 --locked
       - run: duvet report --ci --require-citations --require-tests
