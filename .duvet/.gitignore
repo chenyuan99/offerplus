@@ -1,3 +1,4 @@
 reports/
 requirements/
 /config.toml
+/checker-*.py
