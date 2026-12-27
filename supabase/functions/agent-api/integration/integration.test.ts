@@ -236,6 +236,124 @@ Deno.test({
       assert.deepEqual((await pg(bobWeb, 'GET', path)).data, [])
     })
 
+    //= openspec/changes/confirm-resume-submissions/specs/resume-submissions/spec.md#requirement-receipt-recording
+    //# The system SHALL atomically link and confirm one owned employer event per authorized receipt key and return its date and verified original checksum when available.
+    await t.step('receipt, web confirmation, retries and private original', async () => {
+      const app = (
+        await api('op_alice', 'POST', '/applications', {
+          job_title: 'Tester',
+          company_name: 'Example',
+          status: 'applied',
+        })
+      ).data
+      const path = '/applications/' + app.id + '/resume-submission'
+      const read = async () => (await api('op_alice', 'GET', path)).data
+      assert.equal((await read()).submission, null)
+      const snapshot = { name: 'Test', resume_text: 'Synthetic', confirm: true }
+      const version = (await api('op_alice', 'POST', '/resume/versions', snapshot)).data
+      const foreign = (await api('op_bob', 'POST', '/resume/versions', snapshot)).data
+      const pdf = '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF'
+      const original = { file_name: 'test.pdf', file_base64: btoa(pdf), sha256: await hashToken(pdf) }
+      const details = { version_id: version.id, occurred_on: '2025-04-01', method: 'Portal', requisition: 'R1' }
+      const input = { ...details, ...original, confirm: true, idempotency_key: crypto.randomUUID() }
+      const record = (fields = {}) => api('op_alice', 'POST', path, { ...input, ...fields })
+      const history = async () =>
+        (await pg(aliceWeb, 'GET', '/resume_events?select=id,kind&application_id=eq.' + app.id)).data
+      assert.equal((await api('op_bob', 'GET', path)).status, 404)
+      assert.equal((await api('op_bob', 'POST', path, input)).status, 404)
+      assert.equal((await record({ version_id: foreign.id })).status, 404)
+      for (const invalid of [
+        { confirm: false },
+        { file_name: '../test.pdf' },
+        { sha256: '0'.repeat(64) },
+        { file_base64: btoa('fake') },
+        { file_name: 'test.docx' },
+        { occurred_on: '2025-02-30' },
+        { user_id: BOB },
+      ]) {
+        const denied = await record(invalid)
+        assert.equal(denied.status, 400)
+        assert.ok(!JSON.stringify(denied.data).includes(original.file_base64))
+      }
+      assert.deepEqual(await history(), [])
+      assert.equal((await read()).linked_version_id, null)
+      const event = {
+        user_id: ALICE,
+        application_id: app.id,
+        employer: 'Example',
+        role: 'Tester',
+        description: '',
+        version_name: version.name,
+        resume_text: snapshot.resume_text,
+        ...details,
+      }
+      const web = await pg(aliceWeb, 'POST', '/resume_events?select=id,checksum', {
+        ...event,
+        file_name: original.file_name,
+        document: '\\x' + Array.from(pdf, (c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join(''),
+      })
+      assert.equal(web.status, 201)
+      await pg(aliceWeb, 'POST', '/resume_events', { ...event, kind: 'recruiter' })
+      const pointer = { user_id: ALICE, application_id: app.id, resume_version_id: version.id }
+      assert.equal((await pg(aliceWeb, 'POST', '/resume_confirmations', pointer)).status, 201)
+      assert.equal((await history()).length, 2)
+      const first = (await read()).submission
+      assert.equal(first.event_id, web.data[0].id)
+      assert.equal(first.occurred_on, details.occurred_on)
+      assert.equal(first.sha256, original.sha256)
+      assert.equal(first.provenance, 'original')
+
+      const [one, two] = await Promise.all([record(), record()])
+      assert.equal(one.status, 200)
+      assert.deepEqual(one, two)
+      assert.notEqual(one.data.recorded_event_id, first.event_id)
+      const state = await read()
+      assert.equal(state.linked_version_id, version.id)
+      assert.deepEqual(state.submission, {
+        ...details,
+        file_name: original.file_name,
+        sha256: original.sha256,
+        provenance: 'original',
+        event_id: one.data.recorded_event_id,
+        idempotency_key: input.idempotency_key,
+      })
+      const joined =
+        '/resume_confirmations?select=resume_versions(id,name),resume_events(id,file_name,checksum,document)&application_id=eq.' +
+        app.id
+      const row = (await pg(aliceWeb, 'GET', joined)).data[0]
+      assert.equal(row.resume_versions.id, version.id)
+      assert.equal(row.resume_events.id, state.submission.event_id)
+      assert.equal(row.resume_events.checksum, original.sha256)
+      assert.ok(row.resume_events.document.startsWith('\\x25504446'))
+      assert.deepEqual((await pg(bobWeb, 'GET', joined)).data, [])
+      assert.deepEqual((await pg(bobWeb, 'GET', '/resume_events?id=eq.' + state.submission.event_id)).data, [])
+      assert.equal((await record({ method: 'Email' })).status, 409)
+      const rpc = {
+        p_owner: ALICE,
+        p_application: app.id,
+        p_version: version.id,
+        p_key: crypto.randomUUID(),
+        p_confirm: true,
+        p_date: '2025-04-02',
+        p_method: 'Email',
+        p_requisition: 'R2',
+      }
+      assert.equal((await pg(bobWeb, 'POST', '/rpc/record_resume_submission', rpc)).data, null)
+      assert.equal(
+        (await pg(bobWeb, 'POST', '/rpc/get_resume_submission', { p_owner: ALICE, p_application: app.id })).data,
+        null,
+      )
+      const later = await pg(aliceWeb, 'POST', '/rpc/record_resume_submission', rpc)
+      assert.equal(later.data.submission.provenance, 'text_only')
+      assert.equal(later.data.submission.sha256, null)
+      assert.equal((await record()).data.recorded_event_id, state.submission.event_id)
+      assert.equal((await read()).submission.event_id, later.data.recorded_event_id)
+      assert.equal((await history()).length, 4)
+      await api('op_alice', 'DELETE', '/applications/' + app.id)
+      assert.equal((await api('op_alice', 'GET', path)).status, 404)
+      assert.equal((await record()).status, 404)
+    })
+
     await t.step('Chrome consent, two-user isolation, concurrent conversion and revocation', async () => {
       const redirect_uri = 'https://' + 'a'.repeat(32) + '.chromiumapp.org/offerplus'
       const verifier = 'b'.repeat(64)

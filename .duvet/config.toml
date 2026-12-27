@@ -816,3 +816,11 @@ pattern = "frontend/src/pages/Reapply.tsx"
 [[source]]
 pattern = "frontend/src/test/Reapply.test.tsx"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/confirm-resume-submissions/specs/resume-submissions/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "supabase/migrations/20261227000000_confirm_resume_submissions.sql"
+comment-style = { meta = "--=", content = "--#" }

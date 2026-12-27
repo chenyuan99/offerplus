@@ -42,9 +42,9 @@ BEGIN
     RAISE EXCEPTION 'Confirmation history lost or duplicated';
   END IF;
   INSERT INTO public.resume_events(user_id,application_id,kind,method,employer,role,description,version_id,version_name,resume_text,file_name,document)
-    VALUES(owner_id,app,'recruiter','Email',example_company,position_title,old_description,v,'Synthetic','Java','sample.pdf',decode('00ff42','hex')) RETURNING id INTO event;
+    VALUES(owner_id,app,'recruiter','Email',example_company,position_title,old_description,v,'Synthetic','Java','sample.pdf','%PDF-1.4 endobj %%EOF'::bytea) RETURNING id INTO event;
   UPDATE public.resume_events SET correction='Corrected date',occurred_on=current_date WHERE id=event;
-  IF NOT EXISTS(SELECT FROM public.resume_events WHERE id=event AND encode(document,'hex')='00ff42' AND checksum=encode(sha256(document),'hex')) THEN RAISE EXCEPTION 'File damaged'; END IF;
+  IF NOT EXISTS(SELECT FROM public.resume_events WHERE id=event AND document='%PDF-1.4 endobj %%EOF'::bytea AND checksum=encode(sha256(document),'hex')) THEN RAISE EXCEPTION 'File damaged'; END IF;
   UPDATE public.resume_versions SET archived_at=now() WHERE id=v;
   IF NOT EXISTS(SELECT FROM public.resume_events WHERE version_id=v AND resume_text='Java') THEN RAISE EXCEPTION 'Archive removed a submission'; END IF;
   PERFORM set_config(claim_key,second_id::text,true);

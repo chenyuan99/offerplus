@@ -1,3 +1,4 @@
+import { maxBase64, submissionArgs } from '../../supabase/functions/_shared/submission.ts';
 import { z } from 'zod';
 import { reviewLibrary, emptyLibrary, assemble, verifyText } from '../../supabase/functions/_shared/career.ts';
 import { compareResumeLines } from '../../supabase/functions/_shared/resume-diff.ts';
@@ -8,6 +9,35 @@ import { analyzeResume } from '../../supabase/functions/_shared/resume-match.ts'
 export function registerCareer(register, client, unwrap) {
   const version_id = z.string().uuid();
   const text = z.string().min(1).max(20000);
+  const application_id = z.number().int().positive().safe();
+  const receipt = async (operation, args) => {
+    const row = await unwrap(client.rpc(operation, args));
+    if (!row) throw new Error('Submission unavailable');
+    return row;
+  };
+  register(
+    'get_resume_submission',
+    'Read the confirmed event, linked version and original SHA-256 without downloading any bytes.',
+    { application_id },
+    true,
+    (args, owner) => receipt('get_resume_submission', { p_owner: owner, p_application: args.application_id }),
+  );
+  register(
+    'record_resume_submission',
+    'Only with explicit approval and verified receipt. Link and confirm a past employer submission privately. Reuse its UUID on retry. Never applies externally.',
+    {
+      application_id, version_id, confirm: z.literal(true), idempotency_key: z.string().uuid(),
+      occurred_on: z.string().date(), method: z.string().min(1).max(200), requisition: z.string().min(1).max(200),
+      file_name: z.string().max(255).optional(), file_base64: z.string().max(maxBase64).optional(),
+      sha256: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
+    },
+    false,
+    ({ application_id: application, ...fields }, owner) => {
+      const args = submissionArgs(fields);
+      if (!args) throw new Error('Invalid receipt');
+      return receipt('record_resume_submission', { p_owner: owner, p_application: application, ...args });
+    },
+  );
   const version = (owner, id) =>
     unwrap(
       client

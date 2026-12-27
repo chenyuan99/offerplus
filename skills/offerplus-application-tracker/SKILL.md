@@ -30,3 +30,10 @@ Use a user-configured authenticated OfferPlus MCP connection or Agent API. Consu
 - If separately authorized to submit, use `check_employer_cooldown` or GET `/cooldowns/eligibility?company=...` immediately before submission. Stop on blocked, failed, uncertain, or review-required results. An untracked result does not prove eligibility; verify the employer and relevant policy. Never submit automatically when a cooldown expires.
 - Record an application only when submission is confirmed. Link the exact resume text version in ResumeGPT and retain the exact sent artifact privately when available (see the resume workflow). If no response confirms a submission, mark the outcome unknown outside the confirmed tracker, and report what needs review.
 - Report verified changes, skipped duplicates, unresolved matches and missing provenance. Use only the minimum application details in the report.
+
+## After a verified receipt
+
+1. Create or update the matching application and read it back. Check `get_resume_submission` or GET `/applications/{id}/resume-submission` for an existing receipt. Resolve duplicates before writing.
+2. Reuse the exact immutable version or save the final extracted text with `save_resume_version` or POST `/resume/versions` after approval. Keep its returned ID. Reconcile an uncertain save before repeating it.
+3. With explicit consent to link and confirm, call `record_resume_submission` or POST `/applications/{id}/resume-submission` once with the owned application, version ID, actual date, method, requisition, `confirm: true` and a stable UUID `idempotency_key` per receipt. Reuse it for identical retries only. With separate file approval, attach the exact original PDF or DOCX and local SHA-256 through a trusted private client. Never expose bytes to AI, logs or chat.
+4. Read the submission again. Match the recorded event, submitted version, receipt fields and checksum to the source. Report text-only provenance if no file was verified. Report partial or unknown state for missing evidence, inaccessible tools, failures or mismatches. Never resubmit to the employer to repair tracking.
