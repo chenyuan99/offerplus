@@ -302,3 +302,15 @@ it('shows the matched legal name for H-1B history without expanding private empl
   expect(await screen.findByText(/NVIDIA Corporation · 5 filings · 2025-01-01 – 2025-05-01/)).toBeVisible();
   expect(tables.get('applications')?.ilike).toHaveBeenCalledWith('company_name', 'NVIDIA');
 });
+
+it('checks Word ZIP structure and byte limits without extracting files', async () => {
+  const { zipSync, strToU8 } = await import('fflate');
+  const { validOriginal, maxOriginalBytes } = await import('../../../supabase/functions/_shared/submission');
+  const word = zipSync({ '[Content_Types].xml': strToU8('<Types/>'), 'word/document.xml': strToU8('<document/>') });
+  expect(validOriginal('test.docx', word)).toBe(true);
+  expect(validOriginal('test.pdf', word)).toBe(false);
+  expect(validOriginal('test.docx', word.slice(0, -1))).toBe(false);
+  expect(validOriginal('test.docx', zipSync({ 'other.xml': strToU8('<other/>') }))).toBe(false);
+  expect(validOriginal('test.docx', new Uint8Array(maxOriginalBytes + 1))).toBe(false);
+  expect(validOriginal('test.docx', new Uint8Array())).toBe(false);
+});

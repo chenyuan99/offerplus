@@ -77,6 +77,9 @@ for pass in 1 2; do
   psql < "$MIGRATIONS/20261224060000_product_usage.sql"
 done
 psql < product_usage.sql
+for pass in 1 2; do
+  psql < "$MIGRATIONS/20261227000000_confirm_resume_submissions.sql"
+done
 psql < career.sql
 psql < legacy_replay.sql
 for pass in 1 2; do

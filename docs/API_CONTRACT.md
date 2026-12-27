@@ -268,3 +268,23 @@ Authenticated bearer requests: `GET /cooldowns`, `GET /cooldowns/eligibility?com
 Response (200): `similarityScore`, `keywordCoverage`, `matchedKeywords`, `missingKeywords`, and `resumeOnlyKeywords` from the shared web/API lexical matcher. Scores are percentages (0–100) describing text similarity and coverage, not hiring probability. The endpoint neither stores the pasted text nor creates or changes applications, and does not send input to an AI provider.
 
 Errors: 400 for invalid JSON/input, 401 for missing or invalid bearer token, 413 for oversized JSON body, 422 when stored resume text is unavailable, 502 for profile database errors. Errors contain actionable messages without raw upstream details or resume text.
+
+### Confirm a prior external resume submission
+
+Use the Agent API base `/functions/v1/agent-api` with the caller's personal bearer key. Extension tokens cannot use these operations. No operation contacts an employer or AI provider.
+
+1. Verify the receipt and application identity, then create or update the application separately. Reuse the exact immutable version if known. Otherwise `POST /resume/versions` with `{"confirm":true,"name":"Test","resume_text":"Synthetic"}` returns 201 with `id,name`. Limits are 120 and 20,000 characters. This creates a snapshot on each call. Reconcile an unknown result in the version list before retrying.
+2. `GET /applications/{id}/resume-submission` returns 200 with `application_id`, nullable `linked_version_id` (current draft), and nullable `submission` (confirmed pointer). Check this before and after writing.
+3. Only after explicit user approval of this receipt, version, draft replacement and any private file storage, `POST /applications/{id}/resume-submission` with JSON like the following.
+
+```json
+{"confirm":true,"version_id":"4e17214d-b078-4eb5-9722-e3216a319d90","idempotency_key":"99ad7465-123f-47a6-9aa9-a214636ff06c","occurred_on":"2025-04-01","method":"Portal","requisition":"R1"}
+```
+
+Use the actual calendar date (YYYY-MM-DD, no future dates UTC), nonblank method and requisition (up to 200 characters each). Use one stable UUID per receipt, including across retries. A different receipt needs a different key even with identical bytes. For an authorized original, add all three fields together using a trusted client directly to OfferPlus.
+
+- `file_name` is a PDF or DOCX basename of at most 255 characters.
+- `file_base64` is canonical standard base64 of the original, 1 byte to 5 MiB decoded. The JSON body limit is 7,006,892 bytes. Encrypted or oversized ZIP archives are unsupported.
+- `sha256` is the local 64-digit hex digest. PostgreSQL verifies the bytes, stores them privately with a generated checksum and commits the event, link and confirmation together. No bytes are returned. Never put files in logs or model prompts.
+
+POST returns the same state as GET plus `recorded_event_id` (200). A non-null `submission` contains `event_id`, `version_id`, `idempotency_key`, `occurred_on`, `method`, `requisition`, `provenance` (`original` or `text_only`), `file_name` and `sha256`. File fields are null for text only. Legacy confirmations can lack event metadata. An exact replay returns the original event ID and current state without moving a newer pointer or overwriting timeline corrections. Use the original request on retry even after a correction. A changed payload for a used key returns 409. Invalid fields or digest return 400, missing authentication 401, inaccessible application/version 404, oversized body 413. Treat server or transport failures as unknown. Verify the event ID, version, receipt details and checksum by reading back. Report partial results if anything is missing or differs. Never retry the employer submission.

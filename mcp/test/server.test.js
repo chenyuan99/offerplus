@@ -22,7 +22,10 @@ async function fixture(t, authenticated = true, profile = { resume_text: 'Java S
   };
   const server = createServer({
     auth: { getUser: async () => ({ data: { user: authenticated ? { id: 'user-a' } : null }, error: null }) },
-    rpc: async () => ({ data: false, error: null }),
+    rpc: async (...args) => {
+      calls.push(['rpc', ...args]);
+      return { data: { submission: null }, error: fail ? new Error('secret upstream details') : null };
+    },
     from: (...args) => { calls.push(['from', ...args]); return queryFor(args[0]); },
   });
   const client = new Client({ name: 'test', version: '1' });
@@ -35,7 +38,7 @@ async function fixture(t, authenticated = true, profile = { resume_text: 'Java S
 
 test('discovers tools and enforces owner filters on reads and mutations', async t => {
   const { client, calls } = await fixture(t);
-  assert.equal((await client.listTools()).tools.length, 17);
+  assert.equal((await client.listTools()).tools.length, 19);
   for (const [name, args] of [
     ['list_applications', {}], ['get_application', { id: 1 }],
     ['list_employer_cooldowns', {}], ['check_employer_cooldown', { company: 'Example' }], ['clear_employer_cooldown', { id: 1, confirm: true }],
@@ -182,4 +185,25 @@ test('career review scopes reads and separates explicit archive and save', async
   const saved=await client.callTool({ name:'save_resume_version',arguments:{ name:'Test',resume_text:'Synthetic',confirm:true } });
   assert.equal(saved.isError,false);
   assert.equal(calls.find(([method])=>method==='insert')[1].user_id,'user-a');
+});
+
+test('receipt tools bind owner, require consent and suppress upstream errors', async t => {
+  const { client, calls, fail } = await fixture(t);
+  const version_id = crypto.randomUUID();
+  const idempotency_key = crypto.randomUUID();
+  const args = { application_id: 2, version_id, idempotency_key, occurred_on: '2025-04-01', method: 'Portal', requisition: 'R1' };
+  const record = options => client.callTool({ name: 'record_resume_submission', arguments: { ...args, ...options } });
+  assert.equal((await record({})).isError, true);
+  assert.equal((await record({ confirm: true, file_base64: 'AA==' })).isError, true);
+  assert.deepEqual(calls, []);
+  assert.equal((await record({ confirm: true })).isError, false);
+  assert.deepEqual(calls.pop(), ['rpc', 'record_resume_submission', { p_owner: 'user-a', p_application: 2,
+    p_version: version_id, p_key: idempotency_key, p_date: args.occurred_on, p_method: 'Portal', p_requisition: 'R1', p_confirm: true }]);
+  const read = await client.callTool({ name: 'get_resume_submission', arguments: { application_id: 2 } });
+  assert.equal(read.isError, false);
+  assert.deepEqual(calls.pop(), ['rpc', 'get_resume_submission', { p_owner: 'user-a', p_application: 2 }]);
+  fail();
+  const result = await record({ confirm: true });
+  assert.equal(result.isError, true);
+  assert.doesNotMatch(JSON.stringify(result), /secret upstream/);
 });

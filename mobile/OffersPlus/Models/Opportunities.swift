@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 //= openspec/changes/upgrade-ios-tracker/specs/ios-opportunities/spec.md#requirement-confirmation
 //# Application details SHALL show only the confirmed submitted resume and distinguish unavailable data from an unconfirmed submission.
@@ -7,9 +8,48 @@ struct ResumeConfirmation: Decodable {
         let id: UUID
         let name: String
     }
-    let version: Version
+    struct Event: Decodable {
+        let id: UUID
+        let fileName: String?
+        let checksum: String?
+        let occurredOn: String?
 
-    enum CodingKeys: String, CodingKey { case version = "resume_versions" }
+        enum CodingKeys: String, CodingKey {
+            case id, checksum
+            case fileName = "file_name"
+            case occurredOn = "occurred_on"
+        }
+
+        func verifiedOriginal(_ document: String) -> Data? {
+            let hex = document.utf8
+            guard document.hasPrefix("\\x"), hex.count > 2, hex.count <= 2 + 2 * 5242880,
+                  hex.count.isMultiple(of: 2), let checksum else { return nil }
+            var bytes = Data(capacity: (hex.count - 2) / 2)
+            var high: UInt8?
+            for digit in hex.dropFirst(2) {
+                let value: UInt8
+                switch digit {
+                case 48...57: value = digit - 48
+                case 97...102: value = digit - 87
+                default: return nil
+                }
+                if let first = high {
+                    bytes.append(first << 4 | value)
+                    high = nil
+                } else { high = value }
+            }
+            let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            return digest == checksum ? bytes : nil
+        }
+    }
+
+    let version: Version
+    let event: Event?
+
+    enum CodingKeys: String, CodingKey {
+        case version = "resume_versions"
+        case event = "resume_events"
+    }
 
     enum State {
         case loading, unavailable, unconfirmed, confirmed(Version)
