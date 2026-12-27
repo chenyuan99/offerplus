@@ -12,7 +12,7 @@ vi.mock('../services/api', () => ({ applicationsService: { create: db.create } }
 vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 vi.mock('../lib/supabase', () => ({
   supabase: { from: () => ({
-    select: () => ({ order: db.list, eq: () => ({ single: db.read }) }),
+    select: () => ({ order: db.list, eq: () => ({ order: db.list, single: db.read }) }),
     update: () => ({ eq: () => ({ eq: db.matchStatus }) }),
   }) },
 }));

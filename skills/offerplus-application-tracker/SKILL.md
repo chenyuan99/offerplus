@@ -14,7 +14,7 @@ Use a user-configured authenticated OfferPlus MCP connection or Agent API. Consu
 
 ## Review before writing
 
-- Use `list_applications` / `get_application` or GET requests to the configured Agent API. Search by employer, title and requisition ID or job URL. Confirm exact identity; similar company names alone are not sufficient.
+- Use `list_applications` / `get_application` or GET requests to the configured Agent API. Search by employer, title and requisition ID or job URL. Check the archive separately with `archived=true` before treating a late reply as a new application. Confirm exact identity; similar company names alone are not sufficient.
 - Read existing notes and status. Use the connector's documented status values; do not manufacture dates, contacts, employer identity or application outcomes.
 - Prepare a concise proposed diff with record ID, evidence, old status and new status. Ask the user to resolve ambiguous or contradictory evidence; don't guess or update the most recent record merely because it shares a company.
 - Write only requested changes with `create_application` or `update_application` (or corresponding POST/PATCH requests). Preserve unrelated fields and notes. Re-read the updated records to verify results. Never silently delete records.

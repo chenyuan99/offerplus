@@ -54,7 +54,7 @@ import type {
  */
 export const applicationsService = {
   /**
-   * Fetch all applications for the current user
+   * Fetch non-archived applications for the current user
    * Ordered by date applied (newest first)
    * @returns Array of Application records
    *
@@ -69,6 +69,7 @@ export const applicationsService = {
       const { data, error } = await supabase
         .from('applications')
         .select('*')
+        .eq('is_archived', false)
         .order('date_applied', { ascending: false });
 
       if (error) throw error;

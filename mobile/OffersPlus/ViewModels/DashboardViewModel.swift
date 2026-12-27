@@ -17,6 +17,12 @@ class DashboardViewModel: ObservableObject {
     #if os(iOS)
     private let widgetOwner = SharedSession.current?.owner
     #endif
+    private let archived: Bool
+
+    init(archived: Bool = false) {
+        self.archived = archived
+    }
+
     @Published var applications: [Application] = []
     @Published var isLoading = false
     @Published var error: String?
@@ -61,6 +67,7 @@ class DashboardViewModel: ObservableObject {
             notice = TrackerNotice(kind: .saved)
         }
         clearFilters()
+        guard application.is_archived != true else { return }
         applications.insert(application, at: 0)
         cacheActiveApplicationsForWidget()
     }
@@ -88,12 +95,12 @@ class DashboardViewModel: ObservableObject {
         isLoading = true
         error = nil
         do {
-            applications = try await ApplicationService.shared.fetchAll()
+            applications = try await ApplicationService.shared.fetchAll(archived: archived)
             loaded = true
             if !applications.contains(where: { $0.id == lastRejection?.id && $0.status == .rejected }) {
                 lastRejection = nil
             }
-            cacheActiveApplicationsForWidget()
+            if !archived { cacheActiveApplicationsForWidget() }
         } catch {
             self.error = error.localizedDescription
         }
@@ -117,6 +124,19 @@ class DashboardViewModel: ObservableObject {
             WidgetCenter.shared.reloadAllTimelines()
         }
         #endif
+    }
+
+    func restore(_ application: Application) async {
+        guard archived && !saving && !isLoading else { return }
+        saving = true
+        error = nil
+        defer { saving = false }
+        do {
+            try await ApplicationService.shared.restoreArchived(id: application.id)
+            applications.removeAll { $0.id == application.id }
+        } catch {
+            self.error = "Could not restore this application. Refresh and try again."
+        }
     }
 
     func deleteConfirmed(_ application: Application) async {

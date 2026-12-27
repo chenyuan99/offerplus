@@ -59,6 +59,7 @@ struct Application: Codable, Identifiable {
     var status: ApplicationStatus
     var date_applied: String
     var notes: String?
+    var is_archived: Bool?
     let created_at: String
     let updated_at: String
 

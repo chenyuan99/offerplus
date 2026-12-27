@@ -248,6 +248,10 @@ This is fast (~50ms) and safe - it only overwrites the generated file.
 
 ## Agent API
 
+### Application archive (Agent API)
+
+`GET /applications` lists non-archived applications. Use `GET /applications?archived=true` for the archive with the same search, status and limit options. Look up both lists before creating a new application for a late reply. Archived applications remain available by ID. Recording progress returns them to the main list. Use **Restore** on the dashboard to keep an unanswered role active. The API's existing restore endpoint handles soft deletion only.
+
 ### Employer cooldowns (Agent API)
 Authenticated bearer requests: `GET /cooldowns`, `GET /cooldowns/eligibility?company=Example%20Employer`, `POST /cooldowns` (upsert by normalized company; fields company_name, starts_on, eligible_on nullable, reason, notes optional), and `POST /cooldowns/:id/clear` with `{"confirm":true}`. Dates use YYYY-MM-DD and UTC boundaries. States: active, unknown_end, scheduled, expired, cleared, review_required, untracked. Active, unknown_end and review_required block applying. A punctuation or legal-suffix variant with a possible restriction yields review_required. On errors or uncertain aliases, stop and verify; untracked does not guarantee eligibility. Historical application recording is unaffected.
 

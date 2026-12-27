@@ -2,7 +2,7 @@ import { Outcomes, Timeline } from '../career/History';
 import { Panel } from '../career/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { CalendarClock, Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
+import { Archive, CalendarClock, Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
 import type { Application, ApplicationStatus } from '../types/supabase';
 import { supabase } from '../lib/supabase';
 import { OwlfferLoader } from '../components/OwlfferLoader';
@@ -23,12 +23,12 @@ type TrackedApplication = Application & { resume_opportunities?: { description: 
 
 const ITEMS_PER_PAGE = 10;
 
-async function loadApplications() {
+async function loadApplications(archived: boolean) {
   try {
     const response=await supabase.from('applications').select('*,resume_opportunities(description),application_resume_versions(resume_versions(id,name))')
-      .order('date_applied', { ascending: false });
+      .eq('is_archived', archived).order('date_applied', { ascending: false });
     if (!response.error) return response;
-    return await supabase.from('applications').select('*').order('date_applied', { ascending: false });
+    return await supabase.from('applications').select('*').eq('is_archived', archived).order('date_applied', { ascending: false });
   } catch (error) {
     return { data: null, error };
   }
@@ -54,7 +54,16 @@ async function loadConfirmations(userId: string): Promise<Confirmation[] | null>
 //# The dashboard SHALL expose Edit for each role on phones and count pending applications separately from offers received.
 //= openspec/changes/integrate-owlffer-web/specs/website-mascot/spec.md#requirement-welcome-and-empty-state
 //# The website SHALL greet visitors and reserve the calm owl for a successfully loaded, empty, unfiltered tracker.
+//= openspec/changes/archive-unanswered-applications/specs/application-archive/spec.md#requirement-archive-access
+//# The dashboard SHALL exclude archived roles from default lists and counts and let owners search and restore them without losing application data.
 export function Dashboard() {
+  const archived = new URLSearchParams(useLocation().search).get('view') === 'archive';
+  return <ApplicationList key={archived ? 'archive' : 'current'} archived={archived} />;
+}
+
+function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
+  const [restoring, setRestoring] = useState<number | null>(null);
+  const [restoreMessage, setRestoreMessage] = useState('');
   const [applications, setApplications] = useState<TrackedApplication[]>([]);
   const [loading, setLoading] = useState(true);
   const [resumeUnavailable, setResumeUnavailable] = useState(false);
@@ -82,7 +91,7 @@ export function Dashboard() {
 
   const fetchApplications = useCallback(() => {
     const load = ++latestLoad.current;
-    return loadApplications().then(({ data, error }) => {
+    return loadApplications(archived).then(({ data, error }) => {
       if (load !== latestLoad.current) return;
       if (error || !data) {
         setError('Failed to fetch applications');
@@ -96,7 +105,7 @@ export function Dashboard() {
       }
       setLoading(false);
     });
-  }, [attachConfirmations]);
+  }, [archived, attachConfirmations]);
 
   useEffect(() => {
     void fetchApplications();
@@ -113,6 +122,25 @@ export function Dashboard() {
       await Promise.all([fetchApplications(), refreshCooldowns()]);
     } finally {
       setSyncing(false);
+    }
+  };
+
+  const restore = async (app: TrackedApplication) => {
+    setRestoring(app.id);
+    setRestoreMessage('');
+    try {
+      const { data, error } = await supabase.from('applications')
+        .update({ archive_exempt: true })
+        .eq('id', app.id).eq('user_id', app.user_id).eq('is_archived', true)
+        .select('id').single();
+      if (error || !data) throw new Error('Restore failed');
+      setApplications(rows => rows.filter(row => row.id !== app.id));
+      setRestoreMessage(`Restored ${app.job_title || 'application'} at ${applicationEmployer(app) || 'Company'} to Applications.`);
+      await fetchApplications();
+    } catch {
+      setRestoreMessage('Could not restore this application. Refresh and try again.');
+    } finally {
+      setRestoring(null);
     }
   };
 
@@ -154,7 +182,7 @@ export function Dashboard() {
   const filteredApplications = applications
     .filter((app) => {
       const matchesSearch =
-        app.job_title.toLowerCase().includes(search.toLowerCase()) ||
+        app.job_title?.toLowerCase().includes(search.toLowerCase()) ||
         app.company_name?.toLowerCase().includes(search.toLowerCase()) ||
         app.company_link?.toLowerCase().includes(search.toLowerCase());
       const matchesStatus = !statusFilter || app.status === statusFilter;
@@ -191,14 +219,25 @@ export function Dashboard() {
     <div className="min-h-screen bg-gray-50 py-8 sm:py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-4xl">Applications</h1>
-          <button type="button" onClick={() => navigate('/add-application')}
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900 sm:text-4xl">{archived ? 'Archived applications' : 'Applications'}</h1>
+          <Link to={archived ? '/dashboard' : '/dashboard?view=archive'}
+            className="ml-auto inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#861F41] hover:underline">
+            <Archive aria-hidden="true" className="size-4" />
+            {archived ? 'Back to applications' : 'View archive'}
+          </Link>
+          {!archived && <button type="button" onClick={() => navigate('/add-application')}
             className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#861F41] px-4 font-medium text-white hover:bg-[#621531]">
             <Plus aria-hidden="true" className="size-4" /><span>Add<span className="hidden sm:inline"> application</span></span>
-          </button>
+          </button>}
         </div>
 
-        {applications[0]?.user_id && <Panel title="Confirmed outcomes by resume"><Outcomes key={applications[0].user_id} owner={applications[0].user_id}/></Panel>}
+        {archived && (
+          <div className="mb-5 space-y-2 text-sm text-gray-600">
+            <p>Applications move here after three months without a response. Restored applications stay on your main list.</p>
+            <p role="status" className="font-medium text-gray-900">{restoreMessage}</p>
+          </div>
+        )}
+        {!archived && applications[0]?.user_id && <Panel title="Confirmed outcomes by resume"><Outcomes key={applications[0].user_id} owner={applications[0].user_id}/></Panel>}
         <ApplicationNotice key={location.key} />
         {/* Error Alert */}
         {error && (
@@ -208,13 +247,13 @@ export function Dashboard() {
           </div>
         )}
 
-        <SimplifyImport onImported={() => {
+        {!archived && <SimplifyImport onImported={() => {
           setCurrentPage(1);
           void fetchApplications();
-        }} />
+        }} />}
 
         {/* Stats Section */}
-        {showStats && applications.length > 0 && (
+        {!archived && showStats && applications.length > 0 && (
           <div className="mb-8">
             <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2">
               <StatCard label="Total" value={stats.total} color="gray" />
@@ -249,14 +288,14 @@ export function Dashboard() {
               Saved jobs
             </button>
             <Link to="/reapply" className="inline-flex items-center text-sm text-[#861F41] font-semibold">Reapply</Link>
-            <button
+            {!archived && <button
               onClick={() => setShowStats(!showStats)}
               className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
               aria-label="Toggle statistics" aria-expanded={showStats}
             >
               <BarChart3 className="h-5 w-5" />
               <span className="hidden sm:inline">Stats</span>
-            </button>
+            </button>}
 
             <button
               onClick={refreshApplications}
@@ -284,6 +323,7 @@ export function Dashboard() {
             <ul className="divide-y divide-gray-200">
               {paginatedApplications.map(app => (
                 <ApplicationRow key={app.id} app={app} tone={getStatusColor(app.status)} resumeUnavailable={resumeUnavailable} cooldowns={cooldowns}
+                  restore={archived ? () => void restore(app) : undefined} restoring={restoring}
                   edit={() => navigate(`/edit/${app.id}`)} />
               ))}
             </ul>
@@ -295,13 +335,15 @@ export function Dashboard() {
               <button
                 onClick={() => {
                   setSearch('');
-                  if (statusFilter) navigate('/dashboard');
+                  if (statusFilter) navigate(archived ? '/dashboard?view=archive' : '/dashboard');
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-[#861F41] text-white rounded-md hover:bg-[#621531] transition-colors font-medium"
               >
                 Clear {search ? 'search' : 'filter'}
               </button>
             </div>
+          ) : archived ? (
+            <p className="p-12 text-center text-gray-600">No archived applications</p>
           ) : (
             <div className="p-12 text-center">
               <div className="mb-3 flex justify-center"><Owlffer mood="calm" size={96} /></div>
@@ -411,6 +453,8 @@ interface RowProps {
   resumeUnavailable: boolean;
   cooldowns: Cooldown[];
   edit: () => void;
+  restore?: () => void;
+  restoring: number | null;
 }
 
 //= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-employer-logos
@@ -419,7 +463,7 @@ interface RowProps {
 //# Company and application actions SHALL open the referral manager with employer context.
 //= openspec/changes/connect-resume-opportunities/specs/resume-opportunities/spec.md#requirement-dashboard-jobgpt
 //# Each dashboard application SHALL open JobGPT by application ID without requiring a saved resume or job description.
-function ApplicationRow({ app, tone, edit, resumeUnavailable, cooldowns }: Readonly<RowProps>) {
+function ApplicationRow({ app, tone, edit, restore, restoring, resumeUnavailable, cooldowns }: Readonly<RowProps>) {
   const company = website(app.company_link);
   const job = website(app.job_link);
   const employer = applicationEmployer(app);
@@ -450,6 +494,13 @@ function ApplicationRow({ app, tone, edit, resumeUnavailable, cooldowns }: Reado
         <p className="text-sm text-gray-600"><span className="sr-only">Applied </span>{displayDate(app.date_applied)}</p>
       </div>
       <div className="col-span-full -mx-2 flex flex-wrap items-center text-sm font-medium text-[#861F41] lg:col-auto lg:mx-0 lg:text-base">
+        {restore && (
+          <button type="button" onClick={restore} disabled={restoring !== null}
+            aria-label={`Restore ${app.job_title} at ${name}`}
+            className="min-h-11 px-2 font-semibold hover:underline disabled:opacity-50">
+            {restoring === app.id ? 'Restoring…' : 'Restore'}
+          </button>
+        )}
         <button type="button" onClick={edit} aria-label={`Edit ${app.job_title} at ${name}`}
           className="min-h-11 px-2 hover:underline">Edit</button>
         <Link to={resumeUnavailable ? '/resumegpt' : opportunityHref('resumegpt', { applicationId: app.id })}

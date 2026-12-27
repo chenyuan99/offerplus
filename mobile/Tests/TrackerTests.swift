@@ -8,10 +8,18 @@ final class ApplicationService {
     var fail = false
     var onFetch: (() -> Void)?
 
-    func fetchAll() async throws -> [Application] {
+    var archive: [Application] = []
+
+    func restoreArchived(id: Int) async throws {
+        guard !fail, let index = archive.firstIndex(where: { $0.id == id })
+        else { throw URLError(.badServerResponse) }
+        rows.append(archive.remove(at: index))
+    }
+
+    func fetchAll(archived: Bool) async throws -> [Application] {
         onFetch?()
         if fail { throw URLError(.notConnectedToInternet) }
-        return rows
+        return archived ? archive : rows
     }
 
     func delete(id: Int) async throws {
@@ -89,6 +97,31 @@ struct TrackerTests {
         precondition(OfferPlusLinks.terms.lastPathComponent == "terms")
     }
 
+    static func archive() async {
+        let service = ApplicationService.shared
+        let role = Application(id: 28, user_id: nil, job_title: "Engineer", status: .applied,
+                               date_applied: "2020-01-05", notes: "Keep", created_at: "", updated_at: "")
+        service.rows = []
+        service.archive = [role]
+        service.fail = false
+        let current = DashboardViewModel()
+        let archive = DashboardViewModel(archived: true)
+        await current.load()
+        await archive.load()
+        var backdated = role
+        backdated.is_archived = true
+        current.didAdd(backdated)
+        precondition(current.stats.active == 0 && archive.filtered.first?.id == role.id)
+        service.fail = true
+        await archive.restore(role)
+        precondition(archive.error != nil && archive.filtered.count == 1)
+        service.fail = false
+        await archive.restore(role)
+        await archive.load()
+        await current.load()
+        precondition(archive.filtered.isEmpty && current.stats.active == 1 && current.filtered.first?.notes == "Keep")
+    }
+
     static func main() async {
         snapshotIsolation()
         accountControls()
@@ -98,6 +131,7 @@ struct TrackerTests {
         await tracker()
         await feedback()
         await transitions()
+        await archive()
         print("Tracker and sign-in tests passed")
     }
 

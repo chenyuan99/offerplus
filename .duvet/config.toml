@@ -816,3 +816,20 @@ pattern = "frontend/src/pages/Reapply.tsx"
 [[source]]
 pattern = "frontend/src/test/Reapply.test.tsx"
 type = "test"
+
+[[specification]]
+source = "openspec/changes/archive-unanswered-applications/specs/application-archive/spec.md"
+format = "markdown"
+
+[[source]]
+pattern = "supabase/migrations/20261227010000_application_archive.sql"
+comment-style = { meta = "--=", content = "--#" }
+
+[[source]]
+pattern = "supabase/functions/agent-api/integration/application_archive.sql"
+type = "test"
+comment-style = { meta = "--=", content = "--#" }
+
+[[source]]
+pattern = "frontend/src/test/ApplicationArchive.test.tsx"
+type = "test"

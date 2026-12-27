@@ -14,9 +14,9 @@ async function setup() {
       { id: 'key-bob', user_id: BOB, key_hash: await hashToken('op_bob') },
     ],
     applications: [
-      { id: 1, user_id: ALICE, company_name: 'Stripe', job_title: 'Backend Engineer', status: 'applied', date_applied: '2026-10-01', deleted_at: null },
-      { id: 2, user_id: ALICE, company_name: 'Figma', job_title: 'Frontend Engineer', status: 'oa', date_applied: '2026-10-02', deleted_at: '2026-10-05T00:00:00Z' },
-      { id: 3, user_id: BOB, company_name: 'Stripe', job_title: 'Software Engineer', status: 'interview', date_applied: '2026-10-03', deleted_at: null },
+      { id: 1, user_id: ALICE, is_archived: false, company_name: 'Stripe', job_title: 'Backend Engineer', status: 'applied', date_applied: '2026-10-01', deleted_at: null },
+      { id: 2, user_id: ALICE, is_archived: false, company_name: 'Figma', job_title: 'Frontend Engineer', status: 'oa', date_applied: '2026-10-02', deleted_at: '2026-10-05T00:00:00Z' },
+      { id: 3, user_id: BOB, is_archived: false, company_name: 'Stripe', job_title: 'Software Engineer', status: 'interview', date_applied: '2026-10-03', deleted_at: null },
     ],
     profiles: [
       { id: ALICE, resume_text: 'Java Scala' },
@@ -59,6 +59,14 @@ Deno.test('isolation: list returns only the caller\'s live rows', async () => {
   const { status, data } = await call('GET', '/applications')
   assert.equal(status, 200)
   assert.deepEqual(data.map((r: { id: number }) => r.id), [1])
+})
+
+Deno.test('list can select the archive without changing direct access', async () => {
+  const { call, tables } = await setup()
+  tables.applications[0].is_archived = true
+  assert.deepEqual((await call('GET', '/applications')).data, [])
+  assert.equal((await call('GET', '/applications?archived=true')).data[0].id, 1)
+  assert.equal((await call('GET', '/applications/1')).status, 200)
 })
 
 Deno.test('isolation: responses never include user_id', async () => {

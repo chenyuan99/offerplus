@@ -12,7 +12,7 @@ const { create, order } = vi.hoisted(() => ({ create: vi.fn(), order: vi.fn() })
 vi.mock('../services/api', () => ({ applicationsService: { create } }));
 vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 vi.mock('../lib/supabase', () => ({
-  supabase: { from: () => ({ select: () => ({ order }) }) },
+  supabase: { from: () => ({ select: () => ({ order, eq: () => ({ order }) }) }) },
 }));
 
 //= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-application-list
