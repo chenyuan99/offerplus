@@ -11,3 +11,5 @@ Provision the gateway and image and apply the additive migration before enabling
 
 ## Verification
 Use CI analysis because automatic SonarCloud analysis cannot import test reports. Collect Vitest V8 LCOV including the shared comparison outside the frontend and coverage.py branch XML for the renderer. Validate paths and executed lines before scanning. Forks run the tests and report checks without access to the analysis credential.
+
+Run tests without OIDC. Pass only the two checked reports to a fresh scanner job, outside the source tree. On trusted default-branch pushes and same-repository pull requests targeting that branch, use a project-scoped ephemeral token for the scan step. The SonarCloud organization must enable GitHub secretless analysis and the project must use CI analysis with its main branch aligned to develop. Organization trust extends to other workflows in bound repositories, so review who has write access before enabling it.
