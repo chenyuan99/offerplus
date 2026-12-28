@@ -33,6 +33,8 @@ struct AddApplicationView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var authState: AuthState
     @EnvironmentObject private var recovery: ApplicationRecovery
+    @FocusState private var editingNotes: Bool
+    @State private var submittedFromNotes = false
     @State private var draft: ApplicationDraft
     @StateObject private var submission: ApplicationSubmission
     let reviewing: Bool
@@ -50,8 +52,9 @@ struct AddApplicationView: View {
         _submission = StateObject(wrappedValue: ApplicationSubmission(restoring: restored))
     }
 
-    var body: some View {
-        NavigationStack {
+    // Keep the editor's scrollable region entirely above the feedback.
+    private var content: some View {
+        VStack(spacing: 0) {
             Form {
                 Section("Company") {
                     TextField("Company name", text: $draft.companyName)
@@ -83,12 +86,25 @@ struct AddApplicationView: View {
                 Section("Notes") {
                     TextEditor(text: $draft.notes)
                         .frame(minHeight: 80)
+                        .focused($editingNotes)
+                        .id("notes")
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                ApplicationSaveFeedback(submission: submission, reviewing: reviewing) {
-                    Task { await returnToLogin() }
-                }
+            ApplicationSaveFeedback(submission: submission, reviewing: reviewing) {
+                Task { await returnToLogin() }
+            }
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                content
+                    .task(id: submission.guidance) {
+                        if submittedFromNotes && submission.guidance != nil {
+                            proxy.scrollTo("notes", anchor: .center)
+                        }
+                    }
             }
             .onDisappear { submission.preserveEdits(draft, owner: owner, recovery: recovery) }
             .alert("Couldn’t open sign-in. Try again.", isPresented: $submission.signInFailed) {
@@ -120,6 +136,8 @@ struct AddApplicationView: View {
     }
 
     private func save() async {
+        // Disabling the form during save clears FocusState even if the keyboard stays up.
+        submittedFromNotes = editingNotes
         if await submission.save(draft, owner: owner, recovery: recovery, using: onAdd) {
             dismiss()
         }

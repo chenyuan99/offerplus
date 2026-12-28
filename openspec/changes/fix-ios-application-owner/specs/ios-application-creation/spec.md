@@ -88,3 +88,18 @@ The tracker SHALL retain unconfirmed drafts for the original account during the 
 #### Scenario: Slow save and accessibility text
 - **WHEN** a save takes time while editing Notes at the largest accessibility text size
 - **THEN** progress is visible during submission and the field and recovery guidance remain usable above the keyboard after failure
+
+#### Scenario: Continue editing after uncertainty
+- **WHEN** the user enters a second line in Notes after an unconfirmed save with the keyboard open
+- **THEN** the active line and insertion point remain visible above the guidance at both default and maximum accessibility sizes, including after scrolling to the bottom
+
+### Requirement: Application date labels
+The tracker SHALL display the UTC calendar day of application timestamps and preserve the literal day of date-only values on save and reload.
+
+#### Scenario: Offset crosses midnight
+- **WHEN** a December 23 application is returned as 2026-12-22T16:00:00-08:00 on insert and refresh
+- **THEN** the list shows December 23 in both Los Angeles and Kiritimati
+
+#### Scenario: Literal calendar date
+- **WHEN** the database returns 2026-12-23 without a time
+- **THEN** the list shows December 23 regardless of the device time zone

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -260,12 +261,21 @@ struct TrackerTests {
         }
     }
 
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-application-date-labels
+    //# The tracker SHALL display the UTC calendar day of application timestamps and preserve the literal day of date-only values on save and reload.
     static func midnightBoundaries() async {
+        let service = ApplicationService.shared
+        let originalRows = service.rows
+        defer { service.rows = originalRows }
+        let selectedDay = DateFormatter()
+        selectedDay.dateStyle = .medium
         let owner = UUID()
         for (day, value, expected) in [
             (31, "2026-12-31T00:60:00+01:00", false),
             (23, "2026-12-23T01:00:00+00:60", false),
             (23, "2026-12-23T00:00:00.000000001Z", false),
+            (23, "2026-12-23", true),
+            (23, "2026-12-23T00:00:00.000000000Z", true),
             (23, "2026-12-22T16:00:00-08:00", true),
             (23, "2026-12-23T01:30:00.000000+01:30", true)
         ] {
@@ -280,6 +290,16 @@ struct TrackerTests {
                             date_applied: value, created_at: "", updated_at: "")
             }
             precondition((result != nil) == expected, "Unexpected confirmation for \(value)")
+            guard let result else { continue }
+            let expectedLabel = selectedDay.string(from: date)
+            let tracker = DashboardViewModel()
+            tracker.didAdd(result)
+            precondition(tracker.filtered.first?.formattedDate == expectedLabel)
+            service.rows = [result]
+            let restored = DashboardViewModel()
+            await restored.load()
+            precondition(restored.filtered.first?.formattedDate == expectedLabel)
+            precondition(restored.filtered.first?.date_applied == value, "Display must preserve the stored value")
         }
     }
 
@@ -458,6 +478,63 @@ struct TrackerTests {
         precondition(recovery.drafts(for: owner).isEmpty)
     }
 
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-draft-recovery
+    //# The tracker SHALL retain unconfirmed drafts for the original account during the app session without allowing a repeat submission, and offer sign-in recovery after session preflight failure.
+    static func notesLayout() async {
+        let owner = UUID()
+        let draft = ApplicationDraft(jobTitle: "Engineer", companyName: "Synthetic", notes: "First")
+
+        func editor(in view: NSView) -> NSTextView? {
+            if let text = view as? NSTextView { return text }
+            for child in view.subviews {
+                if let text = editor(in: child) { return text }
+            }
+            return nil
+        }
+
+        // Compare the same restored form with and without review guidance in a constrained viewport.
+        func editorBottom(size: DynamicTypeSize, pending: ApplicationInsert?) async -> CGFloat {
+            let entry = ApplicationRecovery.Entry(id: UUID(), owner: owner, draft: draft, pending: pending)
+            let view = AddApplicationView(owner: owner, restoring: entry) { _ in
+                preconditionFailure("Editing Notes must not submit the draft")
+            }
+            .environmentObject(AuthState())
+            .environmentObject(ApplicationRecovery())
+            .environment(\.dynamicTypeSize, size)
+            let host = NSHostingView(rootView: view)
+            host.frame = NSRect(x: 0, y: 0, width: 402, height: 480)
+            host.layoutSubtreeIfNeeded()
+            await Task.yield()
+            host.layoutSubtreeIfNeeded()
+
+            guard let notes = editor(in: host), let scroll = notes.enclosingScrollView,
+                  let layout = notes.textLayoutManager else { preconditionFailure("Missing Notes editor") }
+            precondition(notes.isEditable && notes.string == draft.notes)
+            notes.insertText("\nViolet", replacementRange: NSRange(location: notes.string.utf16.count, length: 0))
+            host.layoutSubtreeIfNeeded()
+            precondition(notes.string == "First\nViolet")
+            precondition(notes.selectedRange() == NSRange(location: notes.string.utf16.count, length: 0))
+            layout.ensureLayout(for: layout.documentRange)
+            let origin = notes.textContainerOrigin
+            var lines = Set<CGFloat>()
+            layout.enumerateTextSegments(in: layout.documentRange, type: .standard, options: .rangeNotRequired) {
+                _, rect, _, _ in
+                lines.insert(rect.minY)
+                precondition(notes.visibleRect.contains(rect.offsetBy(dx: origin.x, dy: origin.y)))
+                return true
+            }
+            precondition(lines.count == 2, "Both Notes lines must be laid out")
+            return scroll.convert(scroll.bounds, to: host).maxY
+        }
+
+        let request = ApplicationInsert(owner: owner, draft: draft)
+        for size in [DynamicTypeSize.large, .accessibility5] {
+            let normal = await editorBottom(size: size, pending: nil)
+            let review = await editorBottom(size: size, pending: request)
+            precondition(review < normal, "Guidance must reserve space below Notes")
+        }
+    }
+
     static func feedbackLayout() async {
         let owner = UUID()
         let draft = ApplicationDraft(jobTitle: "Engineer", companyName: "Synthetic")
@@ -493,8 +570,36 @@ struct TrackerTests {
         render(reviewing: review.reviewing)
     }
 
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-application-date-labels
+    //# The tracker SHALL display the UTC calendar day of application timestamps and preserve the literal day of date-only values on save and reload.
+    static func applicationDateLabels() {
+        let expected = DateFormatter()
+        expected.timeZone = TimeZone(secondsFromGMT: 0)
+        expected.dateStyle = .medium
+        let formatter = ISO8601DateFormatter()
+        func label(_ value: String) -> String {
+            Application(id: 1, user_id: nil, job_title: "Westward", status: .applied,
+                        date_applied: value, created_at: "", updated_at: "").formattedDate
+        }
+        for (raw, utcDay) in [
+            ("2026-12-23", "2026-12-23"),
+            ("2026-12-23T00:00:00Z", "2026-12-23"),
+            ("2026-12-22T16:00:00-08:00", "2026-12-23"),
+            ("2026-12-22T20:30:00.000-03:30", "2026-12-23"),
+            ("2026-12-23T05:45:00.000000000+05:45", "2026-12-23"),
+            ("2027-01-01T01:00:00.500+02:00", "2026-12-31"),
+            ("2024-02-29T23:59:59.999999-01:00", "2024-03-01")
+        ] {
+            guard let midnight = formatter.date(from: utcDay + "T00:00:00Z") else { preconditionFailure() }
+            precondition(label(raw) == expected.string(from: midnight), "Incorrect application day for \(raw)")
+        }
+        precondition(label("unknown") == "unknown")
+    }
+
     static func main() async throws {
+        applicationDateLabels()
         await feedbackLayout()
+        await notesLayout()
         await draftRecovery()
         await formSubmission()
         try await responseIntegrity()

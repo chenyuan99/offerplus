@@ -25,3 +25,10 @@
 - [x] 4.2 Reject invalid components and nonzero fractions while accepting equivalent offsets.
 - [x] 4.3 Retain owner-scoped drafts, block ambiguous repeats and recover from expired sessions.
 - [x] 4.4 Verify progress and Notes at accessibility sizes, local database effects, builds and traceability.
+
+## 5. Visible notes and application day
+
+- [x] 5.1 Reproduce the hidden second line and the offset date label on the reviewed revision.
+- [x] 5.2 Keep the active Notes line visible above feedback and the keyboard at default and maximum accessibility sizes.
+- [x] 5.3 Verify date labels on save and reload in two time zones without changing storage or accepted timestamps.
+- [x] 5.4 Run local ownership and retry checks, Swift suites, unsigned device build and traceability checks.
