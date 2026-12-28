@@ -518,3 +518,7 @@ dd {
   width: auto;
   margin: 0;
 }
+
+#section-keys {
+  padding: 8px 16px 0;
+}

@@ -1,5 +1,33 @@
+//= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-coherent-posting
+//# The extension SHALL reject partial listing transitions and verify the current account bookmark against the reviewed posting before reporting a history match or recording an application.
+// Bind a schema requisition to the sanitized destination, never a substring,
+// fragment, tracking parameter or an ID supplied only by the previous page.
+function offerPlusDestination(listing, id) {
+  if (!id) return true
+  const url = new URL(listing.link)
+  if (listing.platform !== 'JobPosting') return id === listing.externalId
+  const selected = [...url.searchParams].filter(([key]) => /^(?:id|job|jid|gh_jid|currentJobId|(?:job|posting|requisition|req|vacancy|position)[_-]?(?:id|code|number|ref))$/i.test(key))
+  if (selected.length) return selected.every(([, value]) => value === id)
+  return url.pathname.split('/').findLast(Boolean) === id ||
+    [...url.searchParams.values()].includes(id)
+}
+
+function offerPlusRendered(previous, next, id) {
+  if (!offerPlusDestination(next, id)) return false
+  if (!previous) return true
+  const sameRole = previous.title.toLowerCase() === next.title.toLowerCase()
+  const sameEmployer = previous.company.toLowerCase() === next.company.toLowerCase()
+  if (previous.link === next.link)
+    return previous.structuredId === id && previous.externalId === next.externalId && sameRole && sameEmployer
+  // A provider ID derived from the URL can change before either field renders.
+  // Similar jobs need a fresh document when the transition cannot be proved.
+  return Boolean(next.title && next.company && next.externalId) &&
+    next.externalId !== previous.externalId && (!previous.structuredId || Boolean(id)) &&
+    !sameRole && !sameEmployer
+}
+
 // Runs in Chrome's isolated world only on request. Never read form values.
-function offerPlusCapture(review) {
+globalThis.offerPlusCapture = function offerPlusCapture(review) {
   const controls = 'form, input, textarea, select, [contenteditable], [role="textbox"]'
   const text = (selector) => {
     const node = document.querySelector(selector)
@@ -142,7 +170,9 @@ function offerPlusCapture(review) {
         description: text('[data-automation-id="jobPostingDescription"]'),
       }
     }
-    return posting ? { platform: 'JobPosting', title: text('h1') } : { platform: 'Other' }
+    return posting
+      ? { platform: 'JobPosting', title: text('h1'), company: text('[itemprop="hiringOrganization"], .company-name') }
+      : { platform: 'Other' }
   }
 
   function canonicalLink(url, structuredId) {
@@ -203,7 +233,8 @@ function offerPlusCapture(review) {
       text('#job-details, .description__text, .job__description, .posting-page .content, .posting-description, [data-automation-id="jobPostingDescription"], main #content')
     return description.slice(0, 20000)
   }
-  const structuredId = clean(String(posting?.identifier?.value ?? ''))
+  const identifier = posting?.identifier
+  const structuredId = clean(String(identifier?.value ?? identifier ?? ''))
   const fallback = listing.platform === 'LinkedIn'
     ? linkedInFallback(listing.externalId, {
         title: listing.title || posting?.title,
@@ -211,7 +242,7 @@ function offerPlusCapture(review) {
       })
     : {}
   const company = choose(listing.company || fallback.company, posting?.hiringOrganization?.name)
-  return {
+  const result = {
     title: choose(listing.title || fallback.title, posting?.title),
     company: listing.platform === 'Workday' ? workdayEmployer(company) : company,
     platform: listing.platform,
@@ -219,4 +250,20 @@ function offerPlusCapture(review) {
     externalId: clean(listing.externalId || structuredId),
     sponsorship: sponsorship(listing.description || String(posting?.description || '')),
   }
+
+  // Keep the last rendered identity in this document's isolated world. A new
+  // URL (including a provider ID derived from it) is not evidence of a render.
+  const key = Symbol.for('offerplus.rendered')
+  const prior = document[key]
+  // A byline that matched the original employer is another rendering signal.
+  // Compare locally only. Never include the contents of an arbitrary paragraph.
+  const byline = listing.platform === 'JobPosting' && clean(text('h1 + p')) === company
+  const conflict = (listing.title && posting?.title && !result.title) ||
+    (listing.company && posting?.hiringOrganization?.name && !company)
+  const incomplete = (identifier != null && !structuredId) || (prior?.byline && !byline)
+  if (conflict || incomplete || !offerPlusRendered(prior, result, structuredId)) {
+    return { waiting: true, link: result.link, title: '', company: '', externalId: '', platform: '', sponsorship: '' }
+  }
+  if (result.title && result.company) document[key] = { ...result, structuredId, byline }
+  return result
 }

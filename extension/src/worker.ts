@@ -1,5 +1,5 @@
 import { applicationForm } from './applicationForm.ts'
-import { apiOrigin, fields, validMessage, web, type Job, type Message, type Snapshot } from './contracts.ts'
+import { apiOrigin, fields, validMessage, web, type Checks, type Job, type Message, type Snapshot } from './contracts.ts'
 type Session = { identity?: string; access: string; expires_at: string }
 const random = () => crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '')
 const store = () => chrome.storage.session
@@ -126,40 +126,53 @@ async function capture(expectedKey?: string): Promise<Snapshot> {
     expires: connected ? expires : undefined,
   }
 }
-async function verify(key: string, link: string) {
+async function verify(key: string, link: string, access: string) {
   const snapshot = await capture(key)
-  if (key !== snapshot.key || link !== snapshot.listing.link)
+  if (snapshot.listing.waiting || key !== snapshot.key || link !== snapshot.listing.link)
     throw new Error('Listing changed. Review the active tab again.')
   if (!snapshot.connected) throw new Error('Session expired. Reconnect OfferPlus.')
+  if (access !== (await current())?.access) throw new Error('Account changed. Review again.')
   return snapshot
 }
 
-// Resolve only the explicitly retried Save. History matches by canonical posting
-// within this authenticated account. Keep the private list inside the worker.
-async function recoverSave(key: string, job: Job, access: string) {
-  const uncertain = new Error('Save unconfirmed. Check Saved jobs before retrying.')
-  const { history } = await request('/jobs/check', job, access)
-  await verify(key, job.link)
-  if (!history || history.state) throw uncertain
-  if (history.saved_id === null) return
-  if (typeof history.saved_id !== 'string' || !history.saved_id) throw uncertain
+//= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-coherent-posting
+//# The extension SHALL reject partial listing transitions and verify the current account bookmark against the reviewed posting before reporting a history match or recording an application.
+// The API indexes by URL. Resolve the actual account row in this worker only.
+// Capture binds any requisition to that destination before producing the key.
+async function bookmark(snapshot: Snapshot, job: Job, access: string, id: unknown, correcting = false) {
+  const conflict = new Error('Bookmark mismatch. Check Saved jobs and reload the original listing.')
+  if (typeof id !== 'string' || !id.trim()) throw conflict
+  await verify(snapshot.key, job.link, access)
   const rows = await request('/saved-jobs', undefined, access)
-  if (!Array.isArray(rows)) throw uncertain
-  const matches = rows.filter((row) => row?.id === history.saved_id)
+  await verify(snapshot.key, job.link, access)
+  if (!Array.isArray(rows)) throw conflict
+  const matches = rows.filter((row) => row?.id === id || row?.job_url === job.link)
   const row = matches[0]
-  const valid = (text: unknown) => typeof text === 'string' && text.trim().length > 0
-  if (matches.length !== 1 || row.job_url !== job.link || !valid(row.job_title) || !valid(row.company_name))
-    throw uncertain
-  if (row.job_title === job.title && row.company_name === job.company) return { id: history.saved_id }
+  if (matches.length !== 1 || row.id !== id || row.job_url !== job.link) throw conflict
+  if (row.job_title === job.title && row.company_name === job.company) return { id }
+  // An explicit edit can update the exact original, never an unrelated row.
+  const original = snapshot.listing
+  if (correcting && original.title && original.company &&
+      row.job_title === original.title && row.company_name === original.company) return undefined
+  throw conflict
 }
 
-async function save(key: string, job: Job, access: string, retry?: boolean) {
-  if (retry) {
-    const saved = await recoverSave(key, job, access)
-    await verify(key, job.link)
-    if ((await current())?.access !== access) throw new Error('Account changed. Review again.')
-    if (saved) return saved
+async function checkPosting(snapshot: Snapshot, job: Job, access: string, saving: boolean) {
+  const result: Checks = await request('/jobs/check', job, access)
+  await verify(snapshot.key, job.link, access)
+  const history = result?.history
+  if (!history || (history.state && history.saved_id != null))
+    throw new Error('Bookmark mismatch. Reload the original listing.')
+  if (history.saved_id != null) {
+    const match = await bookmark(snapshot, job, access, history.saved_id, saving)
+    if (!saving) return result
+    if (match) return match
+  } else {
+    if (!saving) return result
+    if (history.state || history.saved_id !== null)
+      throw new Error('Save unconfirmed. Check Saved jobs before retrying.')
   }
+  await verify(snapshot.key, job.link, access)
   return request('/saved-jobs', job, access)
 }
 
@@ -180,45 +193,39 @@ async function run(msg: Message) {
     return
   }
   if (!('job' in msg)) throw new Error('Unknown action')
-  const snapshot = await verify(msg.key, msg.job.link)
-  if (session.access !== (await current())?.access) throw new Error('Account changed. Review again.')
+  const snapshot = await verify(msg.key, msg.job.link, session.access)
   const job = fields(msg.job)
   if (msg.type === 'review') {
     const [capture] = await chrome.scripting.executeScript({
       target: { tabId: snapshot.tabId, documentIds: [snapshot.documentId] },
       files: ['capture.js', 'review.js'],
     })
-    await verify(msg.key, job.link)
+    await verify(msg.key, job.link, session.access)
     return capture.result ?? ''
   }
   if (msg.type === 'tailor') {
+    if (msg.expected?.saved_id) await bookmark(snapshot, job, session.access, msg.expected.saved_id)
     const endpoint = '/saved-jobs/tailor-reviewed'
     const target = await request(
       endpoint,
       { ...job, reviewed: msg.reviewed, confirmed: true, expected: msg.expected },
       session.access,
     )
-    await verify(msg.key, job.link)
+    await verify(msg.key, job.link, session.access)
     return target
   }
   if (msg.type === 'record') {
-    // Confirmation covers the current reviewed fields, even for a previously saved job.
-    const bookmark = await request('/saved-jobs', job, session.access)
-    if (bookmark.id !== msg.id) throw new Error('Saved listing changed. Check the job again.')
-    await verify(msg.key, job.link)
+    await bookmark(snapshot, job, session.access, msg.id)
     const result = await request(
       '/saved-jobs/' + msg.id + '/apply',
       { confirmed: msg.confirmed, submitted: msg.submitted },
       session.access,
     )
-    await verify(msg.key, job.link)
+    await verify(msg.key, job.link, session.access)
     return result
   }
-  const result =
-    msg.type === 'check'
-      ? await request('/jobs/check', job, session.access)
-      : await save(msg.key, job, session.access, msg.retry)
-  await verify(msg.key, job.link)
+  const result = await checkPosting(snapshot, job, session.access, msg.type === 'save')
+  await verify(msg.key, job.link, session.access)
   return result
 }
 

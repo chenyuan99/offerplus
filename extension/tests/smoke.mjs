@@ -121,6 +121,8 @@ try {
   await job.setContent(`<div data-testid="lazy-column"><a href="/jobs/view/456/">Designer</a>
     <div><h2>About the job</h2></div><div><span>No visa sponsorship.</span></div>
     <p>Personalized suggestions</p></div>`)
+  assert.equal((await job.evaluate(capture)).waiting, true)
+  await job.evaluate(() => { document.title = 'Designer | Another employer | LinkedIn' })
   assert.equal((await job.evaluate(capture)).sponsorship, 'Denied')
   assert.equal(await job.evaluate(review), 'No visa sponsorship.')
   if (!offline) await verifySaveFeedback(panel)

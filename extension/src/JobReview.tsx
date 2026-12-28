@@ -448,7 +448,11 @@ export function JobReview() {
     return () => document.removeEventListener('keydown', escape)
   }, [confirming, busy])
   const revision = useRef(0)
-  const retrySave = useRef(false)
+  // Keep uncertain writes across tab refreshes, never their credentials or responses.
+  const pendingSaves = useRef(new Set<string>())
+  const saveKey = (listing: Listing) =>
+    JSON.stringify([snapshot?.connection, listing.externalId, fields(listing)])
+  const retrySave = Boolean(job && pendingSaves.current.has(saveKey(job)))
   const notice = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (loading || intent.current) return
@@ -471,7 +475,6 @@ export function JobReview() {
   )
   const summary = workspace.summary
   function reset() {
-    retrySave.current = false
     workspace.invalidate()
     setReview(undefined)
     setSimilarReviewed(false)
@@ -486,6 +489,11 @@ export function JobReview() {
     const reply = await chrome.runtime.sendMessage(message)
     if (revision.current !== rev) throw new Error('Context changed.')
     if (reply?.error) {
+      if (message.type === 'record') reset()
+      if (reply.error.startsWith('Bookmark mismatch')) {
+        pause(reply.error)
+        throw new Error(reply.error)
+      }
       if (message.type !== 'connect' && reply.disconnected) void refresh('account')
       else if (/Listing changed|Active tab changed|access/i.test(reply.error)) void refresh('page')
       throw new Error(reply.error)
@@ -512,6 +520,7 @@ export function JobReview() {
   function pause(message: string, forget = false) {
     revision.current++
     if (forget) {
+      pendingSaves.current.clear()
       previous.current = undefined
       workspace.clear()
     }
@@ -536,6 +545,14 @@ export function JobReview() {
     reset()
     setBusy(false)
     setError('')
+    if (next.listing.waiting) {
+      previous.current = { snapshot: next, job: next.listing }
+      setNeedsConfirmation(true)
+      setJob(undefined)
+      setSnapshot(next)
+      setLoading(true)
+      return
+    }
     if (previous.current?.snapshot.connection !== next.connection) previous.current = undefined
     const prior = previous.current
     const same = prior && samePosting(prior.snapshot, next)
@@ -594,9 +611,6 @@ export function JobReview() {
     const rev = revision.current
     if (!accountChange) setSection('Job')
     try {
-      // Chrome emits both URL and complete before some single-page apps replace the old heading.
-      if (reason === 'navigation') await new Promise((resolve) => setTimeout(resolve, 400))
-      if (rev !== revision.current) return
       const [reply, local, stored, win] = await Promise.all([
         chrome.runtime.sendMessage({ type: 'capture' }),
         chrome.storage.local.get('reconnect'),
@@ -650,7 +664,7 @@ export function JobReview() {
     intent.current =
       result.history.possible_id && !result.history.application_id ? 'similar-job' : 'job-checks'
     setChecks(result)
-    if (!retrySave.current) setSaved(result.history.saved_id ?? '')
+    if (!retrySave) setSaved(result.history.saved_id ?? '')
   }
   async function execute(type: 'check' | 'save' | 'record') {
     if (!job || !valid || needsConfirmation) return
@@ -658,17 +672,18 @@ export function JobReview() {
     const rev = revision.current
     workspace.invalidate()
     if (type === 'check') {
+      setSaved('')
       setChecks(undefined)
       setSimilarReviewed(false)
       const result = await send<Checks>({ type, ...payload })
       if (rev === revision.current) presentChecks(result)
     } else if (type === 'save') {
-      const retry = retrySave.current
-      retrySave.current = true
-      const result = await send<{ id: string }>({ type, ...payload, retry })
+      const attempt = saveKey(job)
+      pendingSaves.current.add(attempt)
+      const result = await send<{ id: string }>({ type, ...payload })
       if (!result.id) throw new Error('Save unconfirmed. Retry.')
       if (rev !== revision.current) return
-      retrySave.current = false
+      pendingSaves.current.delete(attempt)
       setSaved(result.id)
       setChecks((prev) => prev && { ...prev, history: { ...prev.history, saved_id: result.id } })
       intent.current = 'saved-state'
@@ -722,9 +737,10 @@ export function JobReview() {
             </button>
           </div>
         )}
-        <span hidden id="section-keys">
-          Switch with arrow keys or J, R and A.
-        </span>
+        <small id="section-keys">
+          Click the section you want. For keyboard use, press F6 as needed, then Tab until a section has
+          a visible outline. Then use J, R or A. If no outline appears, do not type.
+        </small>
         <span hidden id="connection-details">
           Go to the connection details and consent button.
         </span>
@@ -763,7 +779,10 @@ export function JobReview() {
             </section>
           ) : (
             <>
-              {loading && <p>Reading this page…</p>}
+              {loading && <p>{snapshot?.listing.waiting
+                ? 'Waiting for updated job details. Reload the listing if it stays here.'
+                : 'Reading this page…'}</p>}
+              {retrySave && !busy && !error && <p>Save unconfirmed. Retry Save job to check first.</p>}
               {!apiOrigin() && (
                 <p>Review job details locally. Install the connected build to sign in and save jobs.</p>
               )}

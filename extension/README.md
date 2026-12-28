@@ -1,18 +1,18 @@
 # OfferPlus for Chrome
 
-This Manifest V3 pilot reads the active HTTPS listing when you open the side panel. Review the title, employer, source URL and sponsorship wording before selecting **Check job** or **Save job**. Check history before recording an application. **Mark as applied** records a submission you already made. It never submits the employer form.
+OfferPlus 0.2.0 for Chrome (Manifest V3) reads the active HTTPS listing when you open the side panel. Review the title, employer, source URL and sponsorship wording before selecting **Check job** or **Save job**. Check history before recording an application. **Mark as applied** records a submission you already made. It never submits the employer form.
 
 The Chrome toolbar and extension manager use the same Owl’ffer portrait as the OfferPlus browser tab. WXT generates PNGs from `../frontend/public/icons/owlffer.svg` at build time. Run the build from the repository checkout. The ZIP includes the icons and works without a separate frontend installation.
 
 ## Keep a job open
 
-Select the OfferPlus icon on an HTTPS listing. Chrome grants temporary access to the active tab and opens one panel. **Job** keeps Check and Save at the bottom. Use **Résumé** for matching and tailoring or **Autofill** to review answers. Supported forms open on Autofill. Arrow keys move between sections. Use **Account** to open Saved jobs or disconnect.
+Select the OfferPlus icon on an HTTPS listing. Chrome grants temporary access to the active tab and opens one panel. **Job** keeps Check and Save at the bottom. Use **Résumé** for matching and tailoring or **Autofill** to review answers. Supported forms open on Autofill. Use the outlined section tabs to change sections. Use **Account** to open Saved jobs or disconnect.
 
-If Tab stays on the listing, press F6 until the OfferPlus heading has an outline, then press Tab. When the section tabs have focus, J, R and A select Job, Résumé and Autofill. Older Chromium builds may reserve arrow keys during browser focus cycling.
+Click the section you want. For keyboard use, press F6 as needed, then Tab until a section has a visible outline. Then use J, R or A for Job, Résumé or Autofill. If no outline appears, do not type. Letters can reach an employer field. Check focus again each time you reopen the panel.
 
-The open panel follows the active tab. It clears previous results and reads the new listing locally if Chrome still grants access. Click the toolbar icon again on another site or tab. For Chrome pages, the Web Store or a PDF, open the original HTTPS job listing. Confirm the employer, role and requisition after a change. A similar application needs a separate decision. On an unrecognized application step, return to the public listing for checks or saving.
+The open panel follows the active tab. It clears previous results and reads the new listing locally if Chrome still grants access. Click the toolbar icon again on another site or tab. For Chrome pages, the Web Store or a PDF, open the original HTTPS job listing. Confirm the employer, role and requisition after a change. The old listing can remain visible while a site changes its URL or requisition. Check and Save stay unavailable while OfferPlus waits for new details. If two jobs look identical or the page stays incomplete, reload the destination and confirm the details. A similar application needs a separate decision. On an unrecognized application step, return to the public listing for checks or saving.
 
-If the connection drops while saving, retry **Save job** with the same details. The worker first checks your job history and compares the existing saved record. It confirms a match without another write. Incomplete results stay unconfirmed. Check **Account → Saved jobs** before continuing.
+If the connection drops while saving, keep the panel open and retry **Save job** with the same details. The panel remembers the unconfirmed attempt across tab changes in this session. After closing the panel or reconnecting, check Saved jobs first. Before saving or reporting a history match, the worker checks job history and compares the saved record in your account. It reads the bookmark list privately, without sending it to the panel. It confirms a match without another write. Incomplete results stay unconfirmed. Check **Account → Saved jobs** before continuing.
 
 **Check job** verifies the destination before **Tailor in ResumeGPT**. Review or paste the description locally. Escape cancels. Approval can save the posting and replace its description. Leaving the review blank keeps existing text. The panel opens the owned workspace by ID and keeps private documents there. The dated **Mark as applied** action records a past application only. It does not confirm a résumé file.
 
@@ -58,7 +58,7 @@ PILOT_DIRECTORY=.output/pilot xvfb-run -a -s '-screen 0 1400x3200x24' node tests
 PILOT_DIRECTORY=.output/pilot xvfb-run -a -s '-screen 0 1400x3200x24' node tests/chromium/panel.test.mjs --autofill
 ```
 
-To compare keyboard routing on the same extracted ZIP with Chromium 147, set `CHROMIUM_147` to the absolute path of a disposable Playwright 1.59.1 Chromium executable and rerun the first Xvfb command. The comparison logs native focus at open and reopen, then checks the F6 and letter-key fallback. The default run requires native focus, Tab and arrow keys without that fallback.
+To compare keyboard routing on the same extracted ZIP with Chromium 147, set `CHROMIUM_147` to the absolute path of a disposable Playwright 1.59.1 Chromium executable and rerun the first Xvfb command. The comparison logs native focus at open and reopen, then checks the F6 and letter-key fallback. The newer test browser also exercises arrow keys. Browser focus cycling can intercept them.
 
 Load `.output/chrome-mv3` as an unpacked extension. The side panel identifies offline builds and omits sign-in and account links. The default preview uses the reserved `preview.invalid` host for the intercepted Chrome test fixture. Capture and editing work offline. Account operations require a configured pilot build. CI tests the contents of the generated ZIP and saves its checksum alongside it. The autofill test blocks external DNS and maps exact fixture URLs to loopback. The test pins the packaged icon in a fresh profile, locates the Owl artwork in the virtual toolbar and clicks it with xdotool. No job site is added to the manifest. Panel tests target Chromium’s native side panel and save screenshots under `.output/gallery`. Use a clean output directory for these synthetic tests to avoid mixing pilot keys.
 
@@ -79,9 +79,9 @@ Load `.output/chrome-mv3` as an unpacked extension. The side panel identifies of
 
 The side panel requests temporary tab access and scripting for extraction, identity for web consent, session storage for the token and one API origin for checks and tracking. A side panel refresh or change of selected job discards the previous results. The page description is classified locally. Ordinary checks and bookmarks send listing metadata only. **Tailor in ResumeGPT** opens a local review. Approving transfers only the reviewed text and listing metadata and may replace the saved description. Reconnect older grants for this permission. Recording additionally sends a bookmark identifier, confirmation and date. The backend retains saved jobs and application records in the user's account. Disconnecting revokes access and preserves records. No resume, form answers or full page text are collected. A historical filing is not a sponsorship promise.
 
-Before distributing, verify each live site and the generic fallback, check the ZIP digest against the tested build, review retention and store disclosures, and record the commit, Chrome version, date and results. Pause rollout on data exposure or duplicate writes. Clear `CHROME_REDIRECTS` to disable extension access and invalidate outstanding grants before re-enabling. Roll back the client and API first and retain user records. The default build is for testing only.
+Before distributing, verify each live site and the generic fallback, check the ZIP digest against the tested build, review retention and store disclosures, and record the commit, Chrome version, date and results. Pause rollout on data exposure or duplicate writes. Clear `CHROME_REDIRECTS` to disable extension access and invalidate outstanding grants before re-enabling. Retain user records and follow the [rollback steps](../docs/chrome-panel/README.md#rollback). The default build is for testing only.
 
-See the [v0.2.0 store draft and panel captures](../docs/chrome-panel/README.md).
+See the [v0.2.0 release notes, store draft and panel captures](../docs/chrome-panel/README.md).
 
 ## Chrome Web Store release
 

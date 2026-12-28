@@ -49,7 +49,7 @@ try {
   // No new host grants or external network requests are needed.
   const url = new URL('sidepanel.html', worker.url()).href
   const [host] = JSON.parse(readFileSync(dir + '/manifest.json', 'utf8')).host_permissions
-  const fixture = new URL('/offerplus-fixture', host).href
+  const fixture = new URL('/offerplus-fixture/123', host).href
   await job.route(fixture, route => route.fulfill({ contentType: 'text/html', body: fixtures.at(-1)[2] }))
   await job.goto(fixture)
   await panel.goto(url)

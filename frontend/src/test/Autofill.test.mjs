@@ -439,8 +439,12 @@ it('rejects mismatched frames, documents, invalid JSON and missing forms', async
   await screen.findByText(/Invalid JSON/)
   pick({})
   await screen.findByText(/No matching answers/)
-  fireEvent.keyDown(document, { key: 'Escape' })
-  fireEvent.click(screen.getByText('Review autofill'))
+  // The open review heading has the same text as the launch button.
+  await userEvent.keyboard('{Escape}')
+  const reopen = await screen.findByRole('button', { name: 'Review autofill' })
+  expect(reopen).toHaveFocus()
+  await userEvent.click(reopen)
+  expect(await screen.findByLabelText('Profile JSON')).toBeEnabled()
   pick('not a profile')
   await screen.findByText(/Use one JSON object/)
   for (const change of [

@@ -43,7 +43,7 @@ async function runPanel(fixture) {
             title: 'Product designer',
             hiringOrganization: { name: 'Juniper Studio' },
             identifier: { value: url.pathname.slice(1) },
-          }) + '<form><textarea>private sentinel</textarea></form>',
+          }) + '<form><input value="unchanged"><textarea>private sentinel</textarea></form>',
       })
     })
     const connected = host === 'https://pilot.test/'
@@ -77,7 +77,7 @@ async function runPanel(fixture) {
               access: 'ext_' + 'a'.repeat(64),
               expires_at: new Date(Date.now() + 60000).toISOString(),
             })
-          if (globalThis.drop) {
+          if (globalThis.drop && path.endsWith('/saved-jobs')) {
             globalThis.drop = false
             globalThis.row = {
               id: '11111111-1111-4111-8111-111111111111',
@@ -122,6 +122,11 @@ async function runPanel(fixture) {
       ),
       undefined,
     )
+    async function focusEmployer() {
+      await job.locator('input').click()
+      assert.equal(await job.evaluate(() => document.activeElement.tagName), 'INPUT')
+    }
+    if (!connected) await focusEmployer()
     await delay(450)
     await toolbar()
     // A native SIDE_PANEL is a separate Chromium target, absent from Playwright's tab list.
@@ -227,8 +232,9 @@ async function runPanel(fixture) {
         )
       console.log('Heading before native Tab', await focus())
       if (!process.env.CHROMIUM_147) assert.deepEqual(await focus(), [true, 'panel-heading', true])
-      await press('Tab')
-      console.log('Native Tab destination', await focus())
+      await visible('Click the section you want')
+      await visible('press F6')
+      await visible('If no outline appears, do not type.')
       if (process.env.CHROMIUM_147 && !(await focus())[0]) {
         for (let i = 1; i <= 8; i++) {
           await press('F6')
@@ -236,8 +242,8 @@ async function runPanel(fixture) {
           if ((await focus())[0]) break
         }
         assert.deepEqual(await focus(), [true, 'panel-heading', true])
-        await press('Tab')
       }
+      await press('Tab')
       assert.deepEqual(await focus(), [true, 'section-0', true])
       if (process.env.CHROMIUM_147) {
         for (const [key, index] of [
@@ -254,7 +260,14 @@ async function runPanel(fixture) {
         assert.deepEqual(await focus(), [true, 'section-1', true])
         await press('Left')
         assert.deepEqual(await focus(), [true, 'section-0', true])
+        await press('r')
+        assert.deepEqual(await focus(), [true, 'section-1', true])
+        await press('j')
+        assert.deepEqual(await focus(), [true, 'section-0', true])
       }
+      assert.equal(await job.locator('input').inputValue(), 'unchanged')
+      assert.equal(await job.locator('textarea').inputValue(), 'private sentinel')
+      console.log('Section shortcuts left both employer inputs unchanged')
     }
     async function reopen(navigate) {
       await worker.evaluate(async () =>
@@ -299,9 +312,12 @@ async function runPanel(fixture) {
     //# The panel SHALL expose keyboard tabs for Job, Résumé and Autofill with visible Job actions disabled until safe.
     await focused('panel-heading')
     if (!connected) await nativeTab()
-    if (process.env.CHROMIUM_147) {
+    if (!connected && process.env.CHROMIUM_147) {
       assert.match(await worker.evaluate(() => navigator.userAgent), /Chrome\/147\./)
-      await reopen(() => job.goto(base + 'R126'))
+      await reopen(async () => {
+        await job.goto(base + 'R126')
+        await focusEmployer()
+      })
       await visible('R126')
       await nativeTab()
       return
@@ -362,6 +378,10 @@ async function runPanel(fixture) {
       })
       await click('Save job')
       await visible('Connection lost. Result unconfirmed. Retry safely.')
+      await other.bringToFront()
+      await delay(650)
+      await job.bringToFront()
+      await visible('Save unconfirmed. Retry Save job to check first.')
       await click('Save job')
       await visible('Saved ✓')
       const saves = await worker.evaluate(() => calls.filter((c) => c.path.endsWith('/saved-jobs')))
@@ -396,7 +416,7 @@ async function runPanel(fixture) {
       await click('Mark as applied')
       await click('Cancel')
       await focused('mark-applied')
-      assert.equal(await worker.evaluate(() => calls.length), 2)
+      assert.equal(await worker.evaluate(() => calls.length), 3)
       await click('Résumé')
       await click('Tailor in ResumeGPT')
       await visible('Review description')
@@ -405,7 +425,7 @@ async function runPanel(fixture) {
       await command('Input.insertText', { text: 'Local text only' })
       await key('Escape', 27)
       await waitFor(() => evaluate('document.activeElement.textContent.trim()==="Tailor in ResumeGPT"'))
-      assert.equal(await worker.evaluate(() => calls.length), 2)
+      assert.equal(await worker.evaluate(() => calls.length), 3)
       await click('Tailor in ResumeGPT')
       await visible('Review description')
       await command('Input.insertText', { text: 'Local text only' })
@@ -449,14 +469,27 @@ async function runPanel(fixture) {
       await visible('Refresh checks')
     }
     await evaluate("document.querySelector('summary').focus()")
-    await second.evaluate(() => {
-      const schema = document.querySelector('script[type="application/ld+json"]')
-      schema.textContent = schema.textContent
-        .replace('R124', 'R777')
-        .replace('Product designer', 'Visual designer')
-    })
-    await delay(900)
-    assert.doesNotMatch(await text(), /Refresh checks|Product designer|Req. R124/)
+    const paused = async () => {
+      await visible('Waiting for updated job details')
+      await delay(1500)
+      assert.doesNotMatch(await text(), /Refresh checks|Saved ✓|Confirm this job|Mark as applied/)
+      assert.ok(await evaluate('[...document.querySelectorAll("footer button")].every(b => b.disabled)'))
+    }
+    const change = (id, title, name) => second.evaluate(({ id, title, name }) => {
+      const tag = document.querySelector('script[type="application/ld+json"]')
+      const data = JSON.parse(tag.textContent)
+      if (id) data.identifier.value = id
+      if (title) data.title = title
+      if (name) data.hiringOrganization.name = name
+      tag.textContent = JSON.stringify(data)
+    }, { id, title, name })
+    const navigate = (id) => second.evaluate((id) => history.pushState(null, '', '/' + id), id)
+    // Shared URL with identical details, then new details before the URL.
+    await change('R777')
+    await paused()
+    await change('R777', 'Visual designer', 'Elm Group')
+    await paused()
+    await navigate('R777')
     await visible('Req. R777')
     await focused('job-title')
     await screenshot(connected?'panel-mutated':'offline-mutated')
@@ -466,18 +499,18 @@ async function runPanel(fixture) {
       h.textContent = 'Different heading'
       document.body.prepend(h)
     })
-    await visible('Review this job')
-    assert.doesNotMatch(await text(), /Visual designer|Refresh checks/)
+    await paused()
     await second.evaluate(() => document.querySelector('h1').remove())
     await visible('Visual designer')
-    // A same-document SPA transition also revokes all approval state.
-    await second.evaluate(async () => {
-      history.pushState(null, '', '/R125')
-      await new Promise((resolve) => setTimeout(resolve, 300))
-      const schema = document.querySelector('script[type="application/ld+json"]')
-      schema.textContent = schema.textContent.replace('R777', 'R125')
-    })
-    assert.doesNotMatch(await text(), /Req. R777/)
+    await click('Confirm this job')
+    // Destination and ID arrive while the old employer and role remain.
+    await navigate('R125')
+    await paused()
+    await change('R125')
+    await paused()
+    await change('R125', 'Analyst')
+    await paused()
+    await change('R125', 'Analyst', 'Oak Labs')
     await visible('Req. R125')
     await screenshot(connected?'panel-delayed':'offline-delayed')
     assert.doesNotMatch(await text(), /R124/)
@@ -577,6 +610,7 @@ async function runPanel(fixture) {
       await reopen(async () => {
         await job.bringToFront()
         await job.goto(base + 'R126')
+        if (!connected) await focusEmployer()
       })
       await visible('R126')
       if (!connected) await nativeTab()
