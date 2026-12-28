@@ -1,11 +1,13 @@
 # OfferPlus agent guide
 
-These instructions apply to all agents working anywhere in this repository.
+These instructions apply to all agents working anywhere in this repository. `CLAUDE.md` only imports this file (`@AGENTS.md`), so edit `AGENTS.md`.
 
 ## Project Overview
 
 OfferPlus is an AI-powered job offer seeker built with:
-- **Frontend**: React application
+- **Web frontend**: Vite, React 19, TypeScript, React Router 7 and Tailwind CSS 4 (not Next.js)
+- **iOS app**: SwiftUI in `mobile/`
+- **Browser extension**: `extension/`
 - **Backend**: Python services
 - **Database**: Supabase (PostgreSQL + Storage)
 - **Auth**: Supabase Auth
@@ -14,7 +16,9 @@ OfferPlus is an AI-powered job offer seeker built with:
 
 Key directories for development:
 
-- **frontend/**: React TypeScript application
+- **frontend/**: Web app (React, TypeScript, Tailwind)
+- **mobile/**: iOS app, share extension and widget (SwiftUI)
+- **extension/**: Chrome extension
 - **backend/**: Python backend services
 - **supabase/**: Database configuration, migrations, and utility scripts
 - **h1b/**: H1B visa data processing
@@ -81,7 +85,22 @@ cd frontend
 npm install      # Install dependencies
 npm run dev      # Start dev server
 npm run build    # Build for production
+npm run lint     # ESLint, fails on any warning
+npx vitest run   # Run tests once (npm test starts watch mode)
+npm run storybook  # Component stories on port 6006
 ```
+
+### UI and design
+
+Read the design doc for the surface before you change UI: `frontend/DESIGN.md` for web, `mobile/design.md` for iOS, and `docs/Owlffer.md` for the mascot. Follow those docs for colors, type, components, layout, forms, tables and icons. Update the doc when you change a pattern.
+
+- **Brand color**: the web primary is `#861F41` (hover `#621531`). Tailwind has no custom tokens yet (`frontend/tailwind.config.js` is empty), so write it as `bg-[#861F41]`, `text-[#861F41]` and so on, in uppercase.
+- **Dark mode**: `ThemeSelector` sets `data-theme` on `<html>`. `frontend/src/styles/theme.css` maps exact utility class strings to dark colors. Do not use Tailwind `dark:` variants, which follow the OS setting rather than the selector. Use the gray, semantic and brand classes that `theme.css` already covers. If you need a new color, add its dark rule there. Check every new screen in light and dark mode.
+- **Status colors**: use the existing badge colors in the "Status badges" table of `frontend/DESIGN.md`. Do not add a new mapping. Always show the status as text, not only as color.
+- **States**: give every list, form and data view a loading state (`LoadingSpinner`, or `OwlfferLoader` on the dashboard), an empty state with a next step, and a visible error state. Forms show inline field errors and disable the submit button while saving.
+- **Responsive and accessible**: build mobile first and check narrow widths. Meet WCAG 2.1 AA contrast in both themes, keep focus visible with the brand ring, label every input, and give icon-only buttons an `aria-label`. Icons come from `lucide-react`.
+- **Copy**: use plain, short, encouraging sentences in sentence case. Job hunting is stressful, so word rejections and errors neutrally and say what the user can do next.
+- **Stories**: add or update Storybook stories for new components, covering their focus, loading, empty and error states.
 
 ### Working with Backend
 
@@ -120,7 +139,7 @@ Required environment variables (see `.env.example`):
 ## Running Tests
 
 Tests are configured in the project. Check individual directories for test scripts:
-- Frontend: `npm test`
+- Frontend: `cd frontend && npx vitest run` (plain `npm test` starts watch mode)
 - Backend: Follow backend-specific test instructions
 
 ## Committing Changes
@@ -157,4 +176,4 @@ If you encounter connection errors when running Supabase scripts:
 - Check existing documentation in `docs/` directory
 - Review commit history for similar changes
 - Refer to Supabase documentation: https://supabase.com/docs
-- Check frontend framework docs (React/Next.js)
+- Check frontend framework docs: React, React Router, Vite and Tailwind CSS 4
