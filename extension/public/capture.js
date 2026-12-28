@@ -1,3 +1,10 @@
+// URL-derived IDs can change before the employer has replaced the markup.
+function offerPlusRendered(previous, next, id) {
+  if (!next.title || !next.company) return false
+  if (previous.structuredId) return Boolean(id) && id !== previous.structuredId
+  return next.title !== previous.title || next.company !== previous.company
+}
+
 // Runs in Chrome's isolated world only on request. Never read form values.
 globalThis.offerPlusCapture = function offerPlusCapture(review) {
   const controls = 'form, input, textarea, select, [contenteditable], [role="textbox"]'
@@ -224,15 +231,9 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
   // URL (including a provider ID derived from it) is not evidence of a render.
   const key = Symbol.for('offerplus.rendered')
   const prior = document[key]
-  if (prior && prior.link !== result.link && !rendered(prior, result, structuredId)) {
+  if (prior && prior.link !== result.link && !offerPlusRendered(prior, result, structuredId)) {
     return { waiting: true, link: result.link, title: '', company: '', externalId: '', platform: '', sponsorship: '' }
   }
   if (result.title && result.company) document[key] = { ...result, structuredId }
   return result
-
-  function rendered(previous, next, id) {
-    if (!next.title || !next.company) return false
-    if (previous.structuredId) return Boolean(id) && id !== previous.structuredId
-    return next.title !== previous.title || next.company !== previous.company
-  }
 }
