@@ -7,7 +7,8 @@ import { amend, history, original, record, summarize, type HistoryRow } from './
 import { button, input, primary, card, download, useRead } from './ui';
 import { Export } from './Export';
 
-type Run = (fn: () => Promise<void>) => void;
+type Task = () => Promise<void | 'conflict' | 'download'>;
+type Run = (fn: Task) => void;
 interface Props {
   owner: string;
   job: Opportunity;
@@ -15,6 +16,7 @@ interface Props {
   draft: string;
 }
 function Recorder({ job, version, owner, run }: Readonly<Props & { version: ResumeVersion; run: Run }>) {
+  const [conflict, setConflict] = useState(false);
   const [file, setFile] = useState<File>();
   const [fields, setFields] = useState(() => ({
     action_id: crypto.randomUUID(),
@@ -23,6 +25,20 @@ function Recorder({ job, version, owner, run }: Readonly<Props & { version: Resu
     method: '',
     requisition: '',
   }));
+  const incomplete = !fields.occurred_on || !fields.method.trim();
+  function save(request: typeof fields) {
+    run(async () => {
+      // Keep the new action for retries even if the separate event's response is lost.
+      setFields(request);
+      setConflict(false);
+      if ((await record(owner, job, version, request, file)) === 'conflict') {
+        setConflict(true);
+        return 'conflict';
+      }
+      setFields({ ...request, action_id: crypto.randomUUID(), method: '' });
+      setFile(undefined);
+    });
+  }
   return (
     <div className={card}>
       <ExportChoice owner={owner} version={version} attach={setFile} />
@@ -86,19 +102,25 @@ function Recorder({ job, version, owner, run }: Readonly<Props & { version: Resu
       ) : (
         <p>Text only</p>
       )}
-      <button
-        className={primary}
-        disabled={!fields.occurred_on || !fields.method.trim()}
-        onClick={() =>
-          run(async () => {
-            await record(owner, job, version, fields, file);
-            setFields({ ...fields, action_id: crypto.randomUUID(), method: '' });
-            setFile(undefined);
-          })
-        }
-      >
+      <button className={primary} disabled={incomplete} onClick={() => save(fields)}>
         Record past event · {version.name}
       </button>
+      {conflict && (
+        <div role="alert" className="space-y-2">
+          <p>
+            This event was already saved with different details or a different file. Your changes are still here.
+            Review the original below. To retry, restore the original selections. Only record a separate event
+            if you shared the material again.
+          </p>
+          <button
+            className={button}
+            disabled={incomplete}
+            onClick={() => save({ ...fields, action_id: crypto.randomUUID() })}
+          >
+            Record as a separate event
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -216,7 +238,12 @@ function EventCard({ row, owner, run, draft }: Readonly<{ row: HistoryRow; owner
         <>
           <button
             className={button}
-            onClick={() => run(async () => download(await original(owner, row), row.file_name!))}
+            onClick={() =>
+              run(async () => {
+                download(await original(owner, row), row.file_name!);
+                return 'download';
+              })
+            }
           >
             Download original · {row.file_name}
           </button>
@@ -257,11 +284,14 @@ export function Timeline({
   const { value, setValue, error } = useRead(read);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  async function perform(task: () => Promise<void>) {
+  async function perform(task: Task) {
+    if (busy) return;
+    setMessage('');
     setBusy(true);
     try {
-      await task();
-      setMessage('History updated.');
+      const result = await task();
+      if (result === 'download') return;
+      if (result !== 'conflict') setMessage('History updated.');
       setValue(await read());
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : 'Refresh to verify this change.');

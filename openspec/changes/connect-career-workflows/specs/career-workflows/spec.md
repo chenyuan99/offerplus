@@ -28,6 +28,18 @@ Owners SHALL record separate dated recruiter and employer events with frozen con
 - **WHEN** a later submission or correction occurs
 - **THEN** earlier snapshots remain independently accessible for comparison and intentional removal
 
+#### Scenario: Lost history response
+- **WHEN** the web form submits twice or retries unchanged after a committed write loses its response
+- **THEN** it confirms one event only after verifying the owner, application, action, details, frozen snapshot and downloadable original against the selection
+
+#### Scenario: Changed history retry
+- **WHEN** the owner retries with changed details or a different attachment, including new bytes under the same name
+- **THEN** the form explains the conflict, preserves the input and original, and creates another event only on explicit request
+
+#### Scenario: Unverified history
+- **WHEN** the web form cannot verify the saved event or its file
+- **THEN** it keeps the selections available for retry without reporting success
+
 ### Requirement: Discovery
 Listings and the extension SHALL open an owned opportunity by ID with explicit review before description transfer.
 
