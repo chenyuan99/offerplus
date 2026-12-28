@@ -128,9 +128,15 @@ struct TrackerTests {
         let owner = UUID()
         guard let day = DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .current,
                                  year: 2026, month: 12, day: 23).date else { preconditionFailure("Invalid test date") }
-        let payload = ApplicationInsert(owner: owner, jobTitle: "Engineer", companyName: "Synthetic",
-                                        jobLink: "", companyLink: "", status: .applied,
-                                        dateApplied: day, notes: "Synthetic notes")
+        var draft = ApplicationDraft()
+        precondition(!draft.canSubmit && draft.status == .applied)
+        draft.companyName = "Synthetic"
+        precondition(!draft.canSubmit)
+        draft.jobTitle = "Engineer"
+        draft.notes = "Synthetic notes"
+        draft.dateApplied = day
+        precondition(draft.canSubmit)
+        let payload = ApplicationInsert(owner: owner, draft: draft)
         let data = try JSONEncoder().encode(payload)
         let fields = try JSONDecoder().decode([String: String].self, from: data)
         precondition(fields["user_id"] == owner.uuidString, "Missing or incorrect application owner")
@@ -139,11 +145,12 @@ struct TrackerTests {
         precondition(fields["job_title"] == "Engineer" && fields["company_name"] == "Synthetic")
         precondition(fields["job_link"] == nil && fields["company_link"] == nil)
 
-        let linked = ApplicationInsert(owner: owner, jobTitle: "Engineer", companyName: "Synthetic",
-                                       jobLink: "https://example.org/jobs", companyLink: "https://example.org",
-                                       status: .applied, dateApplied: day, notes: "")
+        draft.jobLink = "https://example.org/jobs"
+        draft.companyLink = "https://example.org"
+        draft.notes = ""
+        let linked = ApplicationInsert(owner: owner, draft: draft)
         let links = try JSONDecoder().decode([String: String].self, from: JSONEncoder().encode(linked))
-        precondition(links["job_link"] == linked.jobLink && links["company_link"] == linked.companyLink)
+        precondition(links["job_link"] == draft.jobLink && links["company_link"] == draft.companyLink)
         precondition(links["notes"] == nil)
     }
 
@@ -152,13 +159,12 @@ struct TrackerTests {
     static func applicationSession() async throws {
         let owner = UUID()
         let other = UUID()
-        let draft = ApplicationInsert(owner: owner, jobTitle: "Engineer", companyName: "Synthetic",
-                                      jobLink: "", companyLink: "", status: .applied,
-                                      dateApplied: Date(), notes: "Keep on retry")
+        let draft = ApplicationDraft(jobTitle: "Engineer", companyName: "Synthetic", notes: "Keep on retry")
+        let payload = ApplicationInsert(owner: owner, draft: draft)
         var session: UUID?
         var attempts = 0
         func save(returning rowOwner: UUID?, switchTo next: UUID? = nil, fail: Bool = false) async throws -> Application {
-            try await draft.submit(sessionOwner: {
+            try await payload.submit(sessionOwner: {
                 guard let session else { throw URLError(.userAuthenticationRequired) }
                 return session
             }) { request in

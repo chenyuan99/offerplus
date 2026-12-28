@@ -80,6 +80,20 @@ struct Application: Codable, Identifiable {
     }
 }
 
+struct ApplicationDraft {
+    var jobTitle = ""
+    var companyName = ""
+    var jobLink = ""
+    var companyLink = ""
+    var status: ApplicationStatus = .applied
+    var dateApplied = Date()
+    var notes = ""
+
+    var canSubmit: Bool {
+        !jobTitle.isEmpty && !companyName.isEmpty
+    }
+}
+
 //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-owned-submission
 //# The iOS tracker SHALL submit an application with the authenticated owner's UUID, status, selected date and notes.
 struct ApplicationInsert: Encodable {
@@ -102,20 +116,19 @@ struct ApplicationInsert: Encodable {
         case status, notes
     }
 
-    init(owner: UUID, jobTitle: String, companyName: String, jobLink: String, companyLink: String,
-         status: ApplicationStatus, dateApplied: Date, notes: String) {
+    init(owner: UUID, draft: ApplicationDraft) {
         self.owner = owner
-        self.jobTitle = jobTitle
-        self.companyName = companyName
-        self.jobLink = jobLink.isEmpty ? nil : jobLink
-        self.companyLink = companyLink.isEmpty ? nil : companyLink
-        self.status = status
-        self.notes = notes.isEmpty ? nil : notes
+        jobTitle = draft.jobTitle
+        companyName = draft.companyName
+        jobLink = draft.jobLink.isEmpty ? nil : draft.jobLink
+        companyLink = draft.companyLink.isEmpty ? nil : draft.companyLink
+        status = draft.status
+        notes = draft.notes.isEmpty ? nil : draft.notes
 
         let formatter = ISO8601DateFormatter()
         formatter.timeZone = .current
         formatter.formatOptions = [.withFullDate]
-        self.dateApplied = formatter.string(from: dateApplied)
+        dateApplied = formatter.string(from: draft.dateApplied)
     }
 
     //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-account-continuity

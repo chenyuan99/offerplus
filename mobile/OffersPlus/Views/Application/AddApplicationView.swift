@@ -2,13 +2,7 @@ import SwiftUI
 
 struct AddApplicationView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var jobTitle = ""
-    @State private var companyName = ""
-    @State private var jobLink = ""
-    @State private var companyLink = ""
-    @State private var status: ApplicationStatus = .applied
-    @State private var dateApplied = Date()
-    @State private var notes = ""
+    @State private var draft = ApplicationDraft()
     @State private var isSaving = false
     @State private var error: String?
 
@@ -19,30 +13,30 @@ struct AddApplicationView: View {
         NavigationStack {
             Form {
                 Section("Company") {
-                    TextField("Company name", text: $companyName)
-                    TextField("Company URL (optional)", text: $companyLink)
+                    TextField("Company name", text: $draft.companyName)
+                    TextField("Company URL (optional)", text: $draft.companyLink)
                         .keyboardType(.URL)
                         .autocapitalization(.none)
                 }
 
                 Section("Role") {
-                    TextField("Job title", text: $jobTitle)
-                    TextField("Job posting URL (optional)", text: $jobLink)
+                    TextField("Job title", text: $draft.jobTitle)
+                    TextField("Job posting URL (optional)", text: $draft.jobLink)
                         .keyboardType(.URL)
                         .autocapitalization(.none)
                 }
 
                 Section("Details") {
-                    Picker("Status", selection: $status) {
+                    Picker("Status", selection: $draft.status) {
                         ForEach(ApplicationStatus.allCases.filter { $0 != .unknown }) { s in
                             Text(s.displayName).tag(s)
                         }
                     }
-                    DatePicker("Applied on", selection: $dateApplied, displayedComponents: .date)
+                    DatePicker("Applied on", selection: $draft.dateApplied, displayedComponents: .date)
                 }
 
                 Section("Notes") {
-                    TextEditor(text: $notes)
+                    TextEditor(text: $draft.notes)
                         .frame(minHeight: 80)
                 }
 
@@ -62,7 +56,7 @@ struct AddApplicationView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { Task { await save() } }
-                        .disabled(isSaving || jobTitle.isEmpty || companyName.isEmpty)
+                        .disabled(isSaving || !draft.canSubmit)
                 }
             }
         }
@@ -72,16 +66,7 @@ struct AddApplicationView: View {
         guard !isSaving else { return }
         isSaving = true
         error = nil
-        let payload = ApplicationInsert(
-            owner: owner,
-            jobTitle: jobTitle,
-            companyName: companyName,
-            jobLink: jobLink,
-            companyLink: companyLink,
-            status: status,
-            dateApplied: dateApplied,
-            notes: notes
-        )
+        let payload = ApplicationInsert(owner: owner, draft: draft)
         do {
             let created = try await ApplicationService.shared.insert(payload)
             onAdd(created)
