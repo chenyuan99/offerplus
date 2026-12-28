@@ -26,8 +26,8 @@ async function start(t) {
           const url = new URL(req.url, 'http://localhost');
           if (!url.pathname.startsWith('/swelist')) return next();
           const rule = match(url.pathname);
-          if (rule.status) return res.writeHead(rule.status).end();
           for (const [name, value] of Object.entries(rule.headers)) res.setHeader(name, value);
+          if (rule.status) return res.writeHead(rule.status).end();
           req.url = url.pathname.replace(new RegExp(rule.src), rule.dest) + url.search;
           next();
         });
@@ -82,7 +82,13 @@ test('only the reviewed assets and metadata ship at both public URLs', async t =
     assert.doesNotMatch(result.headers.get('content-type'), /html/);
   }
   for (const path of ['index.html', 'private', 'other.js', 'forward.js', 'demo/other.mp4', 'demo/which-resume.mp4', '.env']) {
-    assert.equal((await fetch(origin + '/swelist/' + path)).status, 404, path);
+    const rejected = await fetch(origin + '/swelist/' + path);
+    assert.equal(rejected.status, 404, path);
+    // Vercel may include the underlying file on a status-only route. Never render it.
+    if (!process.env.SWELIST_PORT) {
+      assert.match(rejected.headers.get('content-type'), /text\/plain/);
+      assert.match(rejected.headers.get('content-security-policy'), /default-src 'none'/);
+    }
   }
   for (const path of ['/swelist-other', '/saved-jobs', '/dashboard', '/profile', '/resumegpt']) {
     assert.equal(match(path).dest, '/index.html');

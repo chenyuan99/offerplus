@@ -36,6 +36,12 @@
     },
     {
       "src": "/swelist/.*$",
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "content-security-policy": "default-src 'none'; base-uri 'none'; form-action 'none'",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer"
+      },
       "status": 404
     },
     {
