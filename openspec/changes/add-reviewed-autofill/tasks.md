@@ -2,6 +2,7 @@
 
 - [x] 1.1 Verify isolated platform fixtures and limited writes, replacements, invalidation and retries.
 - [x] 1.2 Verify connected panel consent and results in Chromium with synthetic data.
+- [x] 1.3 Verify displaced employer and education records, protected ancestors and isolated Storybook states.
 
 ## 2. Verification
 

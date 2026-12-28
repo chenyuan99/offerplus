@@ -46,7 +46,7 @@ const greenhouse = {
   email: 'email',
   phone: 'phone',
   link: 'linkedin',
-  education: input('School', 'name="job_application[educations_attributes][0][school_name]"'),
+  education: input('School', 'name="job_application[educations_attributes][0][school_name]" id="school--0"'),
   work: (n) =>
     input('Company', 'name="job_application[employments_attributes][' + n + '][company_name]"') +
     input('Job title', 'name="job_application[employments_attributes][' + n + '][title]"'),
@@ -69,8 +69,9 @@ function extras(platform) {
     return (
       input('Degree', 'id="degree--0"') +
       input('Degree', 'id="degree--1"') +
+      input('School', 'id="school--1"') +
       '<div class="select__control"><span>Prior selection</span>' +
-      input('School', 'id="school--1" role="combobox"') +
+      input('School', 'id="school--2" role="combobox"') +
       '</div>'
     )
   if (platform === 'Lever')
@@ -81,7 +82,9 @@ function extras(platform) {
     )
   return (
     '<fieldset><legend>Signature</legend>' +
+    '<section><h4>Details</h4>' +
     input('Last name', 'data-automation-id="legalNameSection_lastName"') +
+    '</section>' +
     '</fieldset>'
   )
 }

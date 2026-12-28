@@ -748,14 +748,13 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
                     />
                   )}
                   {panel &&
-                    !busy &&
                     !confirming &&
                     review === undefined &&
                     valid &&
                     snapshot.connection &&
                     job.externalId &&
                     ['Lever', 'Greenhouse', 'Workday'].includes(job.platform) && (
-                      <Autofill key={snapshot.key} snapshot={snapshot} job={job} />
+                      <Autofill key={snapshot.key} snapshot={snapshot} job={job} paused={busy} />
                     )}
                   <ApplicationControls
                     saved={saved}

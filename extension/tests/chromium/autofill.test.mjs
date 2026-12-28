@@ -92,6 +92,7 @@ async function exercise(
   await visible('Review autofill')
   assert.equal(await evaluate("document.querySelector('.autofill')===null"), true)
   await click('Review autofill')
+  await visible('Profile JSON format')
   await pick()
   await visible('Profile · contactData.email')
   await visible('Replace existing Email')
@@ -131,6 +132,22 @@ async function exercise(
   await visible('Form or session changed')
   assert.equal(await person.inputValue(), '')
   await grant('original')
+  if (name !== 'Lever') {
+    const anchor = name === 'Workday' ? job.getByLabel('Company').first() : job.getByLabel('School').first()
+    const blank = name === 'Workday' ? job.getByLabel('Job title').first() : job.getByLabel('Degree').first()
+    const displaced = name === 'Workday' ? 'East Studio' : 'Sample Institute'
+    await anchor.fill(displaced)
+    await pick()
+    await visible('Check row order · complete manually')
+    await screenshot(name + '-conflict')
+    await fill()
+    await visible('Autofill results')
+    assert.equal(await blank.inputValue(), '')
+    assert.equal(await anchor.inputValue(), displaced)
+    // Reset only the synthetic fixture before exercising a normal fill.
+    await job.evaluate(() => document.querySelector('form').reset())
+    await email.fill('updated@example.test')
+  }
   await pick()
   await toggle(3)
   await evaluate(`(()=>{

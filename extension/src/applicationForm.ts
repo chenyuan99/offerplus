@@ -1,22 +1,23 @@
 import type { Listing } from './contracts'
 
-export type Field = { source?: string; label: string; existing?: boolean; reason?: string }
+export type Field = { source?: string; label: string; existing?: boolean; reason?: string; currentValue?: string }
 export type Answer = { index: number; value: string; replace: boolean }
-type Request = { token: string; listing: Listing; expires: number; answers?: Answer[] }
+type Request = { token: string; listing: Listing; expires: number; answers?: Answer[]; show?:number }
 declare function offerPlusCapture(review: boolean): Listing
 
 // Chrome serializes this function. Keep all runtime dependencies inside it except
 // capture.js, already loaded in this document's isolated world by the listing check.
-export function applicationForm(request?: Request): Field[] | Promise<string[] | null> | null {
+export function applicationForm(request?: Request): Field[] | Promise<string[] | null> | boolean | null {
   if (!request) return null
   const { token, listing, answers, expires } = request
   const { platform } = listing
   const slot = Symbol.for('offerplus.application')
-  type Review = { token: string; apply: (items: Answer[]) => Promise<string[] | null>; clear: () => void }
+  type Review = { token: string; show?: (index:number)=>boolean; apply?: (items: Answer[]) => Promise<string[] | null>; clear: () => void }
   const page = document as Document & { [slot]: Review | undefined }
   const previous = page[slot]
+  if(request.show!==undefined)return previous?.token===token && previous.show?.(request.show)===true
   previous?.clear()
-  if (answers) return previous?.token === token ? previous.apply(answers) : null
+  if (answers) return previous?.token === token ? previous.apply?.(answers)??null : null
 
   const selectors: Record<string, string> = {
     Workday:
@@ -99,9 +100,9 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
   }
   function workday(node: HTMLInputElement): Mapping | undefined {
     const id = node.dataset.automationId ?? ''
-    const group = node.closest('[data-automation-id^="workExperience-"],[data-automation-id^="education-"]')
+    const group = node.closest<HTMLElement>('[data-automation-id^="workExperience-"],[data-automation-id^="education-"]')
     if (group) {
-      const row = /^(workExperience|education)-(\d+)$/.exec(group.getAttribute('data-automation-id') ?? '')
+      const row = /^(workExperience|education)-(\d+)$/.exec(group.dataset.automationId ?? '')
       if (row) return repeated(row[1] === 'education' ? 'educationData' : 'jobData', Number(row[2]) - 1, id)
       return
     }
@@ -136,53 +137,72 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     return Object.hasOwn(map, key) ? map[key] : undefined
   }
   function labels(node: HTMLInputElement) {
+    if(node.form!==form)return []
     return [node.getAttribute('aria-label'), ...Array.from(node.labels ?? [], (label) => label.textContent)]
       .filter(Boolean)
       .map((label) => label!.replace(/[*✱:]/g, '').trim().toLowerCase())
   }
   function compatible(type: string, source: string) {
-    if (type === 'email') return source === 'contactData.email'
-    if (type === 'tel') return source === 'contactData.phoneNumber'
+    if (type === 'email') return source === common.email[0]
+    if (type === 'tel') return source === common.phone[0]
     return ['linkedin', 'github', 'website'].includes(source)
   }
-  function protectedSection(node: Element) {
-    const container = node.closest('section, fieldset, [role=group]')
-    const heading = container?.querySelector('legend,h1,h2,h3,h4,[role=heading]')
-    const preceding = Array.from(form.querySelectorAll('h1,h2,h3,h4,[role=heading]'))
-      .filter((item) => item.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)
-      .at(-1)
+  const protectedWords=new Set([
+    'signature','signatures','attestation','attest','certify','consent','demographic','demographics',
+    'disability','disabilities','veteran','veterans','eeo','sponsor','sponsorship','ethnicity','reference','references',
+    'gender','race','citizen','citizenship','disclosure','disclosures','privacy','acknowledge','acknowledgement','acknowledgment',
+    'voluntary','agreement','register','password','salary','compensation','criminal','background','age','pronoun','pronouns','dob',
+    'authorization','authorisation','visa','nationality','religion','ssn','immigration','attestations','certification','attesting'
+  ])
+  const phrases=['self identification','self identify','equal opportunity','equal employment','emergency contact',
+    'sexual orientation','sign here','legal statement','terms of','create account','sign in','sign up','log in',
+    'security code','one time code','date of birth','birth date','social security','right to work']
+  function protectedText(text:string){
+    const words=text.replaceAll(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().split(/[^a-z]+/)
+    const phrase=' '+words.join(' ')+' '
+    return words.some(word=>protectedWords.has(word))||phrases.some(key=>phrase.includes(' '+key+' '))
+  }
+  function marked(element: Element) {
     const context = [
-      container?.getAttribute('aria-label'),
-      heading?.textContent,
-      preceding?.textContent,
-      node.getAttribute('placeholder'),
-    ].join(' ')
-    const manual = [
-      'signature',
-      'attest',
-      'certify',
-      'consent',
-      'self-identif',
-      'self identif',
-      'demographic',
-      'disabilit',
-      'veteran',
-      'equal opportunity',
-      'eeo',
-      'work authori',
-      'sponsor',
-      'ethnicity',
-      'reference',
-      'emergency contact',
-      'gender',
-      'race',
-      'sexual orientation',
-      'citizen',
-      'legal disclosure',
-      'privacy',
-      'acknowledg',
-    ]
-    return manual.some((word) => context.toLowerCase().includes(word))
+      'class',
+      'id',
+      'name',
+      'aria-label',
+      'title',
+      'placeholder',
+      'data-automation-id',
+      'data-testid',
+      'data-section',
+    ].map((key) => element.getAttribute(key))
+    for (const attribute of ['aria-labelledby', 'aria-describedby']) {
+      const references = element.getAttribute(attribute)?.split(/\s+/) ?? []
+      for (const id of references) context.push(document.getElementById(id)?.textContent ?? '')
+    }
+    return context.some(item=>item && protectedText(item))
+  }
+  const groups = 'section,fieldset,form,[role=group],[role=region],[role=radiogroup]'
+  function protectedHeadings(group: Element, node: Element) {
+    const headings = group.querySelectorAll('legend,h1,h2,h3,h4,h5,h6,[role=heading]')
+    const levels: string[] = []
+    for (const heading of headings) {
+      if (heading.closest(groups) !== group) continue
+      if (!(heading.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) continue
+      const level = Number(heading.getAttribute('aria-level') ?? heading.localName[1]) || 2
+      const depth = Math.min(6, Math.max(1, Math.floor(level)))
+      if (heading.localName === 'legend' && protectedText(heading.textContent ?? '')) return true
+      levels.length = depth
+      levels[depth] = heading.textContent ?? ''
+    }
+    return levels.some(protectedText)
+  }
+  //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-protected-ancestors
+  //# The adapter SHALL exclude ordinary inputs inside protected sections at every nesting level and recheck that context before writing.
+  function protectedSection(node: Element) {
+    for (let group: Element | null = node; group; group = group.parentElement) {
+      if (marked(group)) return true
+      if (group.matches(groups) && protectedHeadings(group, node)) return true
+    }
+    return false
   }
   function manualLabel(node: Element, index: number) {
     const ordinal = 'Field ' + (index + 1)
@@ -204,17 +224,24 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
       'I certify',
       'Résumé',
       'Veteran status',
-      'Signature',
+      'Signature','Salary','Compensation','Date of birth','Pronouns','Background check','Sponsorship','Age','Work authorization','I agree','Location','City','Country','Website','GitHub','LinkedIn','Current company','Portfolio','School or university','Full name',
     ]
     const caption = labels(node)[0]
     const safe = known.find((name) => name.toLowerCase() === caption)
     return ordinal + ' · ' + (safe ?? node.type)
+  }
+  function guarded(node:Element){
+    if(protectedSection(node) || node.matches('input[type=file]'))return true
+    if(node instanceof HTMLInputElement)return labels(node).some(protectedText)
+    if(node instanceof HTMLSelectElement||node instanceof HTMLTextAreaElement)return Array.from(node.labels??[]).some(label=>protectedText(label.textContent??''))
+    return false
   }
   function describe(node: Element, index: number): Field {
     const manual = {
       label: manualLabel(node, index),
       reason: 'Unsupported · complete manually',
     }
+    if(guarded(node))return {...manual,reason:'Protected · always manual'}
     if (
       !(node instanceof HTMLInputElement) ||
       node.form !== form ||
@@ -226,8 +253,7 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
       !mapping ||
       node.readOnly ||
       node.matches(':disabled, [aria-labelledby], [role], [list], [aria-autocomplete], [aria-expanded]') ||
-      node.closest('.select__control, [role=combobox], .eeo-section, .custom-question') ||
-      protectedSection(node)
+      node.closest('.select__control, [role=combobox], .custom-question')
     )
       return manual
     const [source, label, alias] = mapping
@@ -243,7 +269,7 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
   }
   function visible(node: Element) {
     return (
-      !node.closest('[hidden], [inert], [aria-hidden=true]') &&
+      form.contains(node) && !node.closest('[hidden], [inert], [aria-hidden=true]') &&
       node.getClientRects().length > 0 &&
       getComputedStyle(node).visibility === 'visible'
     )
@@ -256,7 +282,7 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     ).filter(visible)
   const nodes = controls()
   if (!nodes.length || nodes.length > 150) return null
-  const fields = nodes.map(describe)
+  const fields = nodes.map((node,index)=>describe(node,index))
   for (const field of fields) {
     if (field.source && fields.filter((other) => other.source === field.source).length > 1)
       field.reason = 'Ambiguous · complete manually'
@@ -270,7 +296,7 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
       form.action,
       form.method,
       form.id,
-      form.getAttribute('data-step'),
+      form.dataset.step,
       nodes.map((node, i) => [
         [
           'type',
@@ -305,7 +331,8 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
       results[index] = 'Review · form changed'
       return
     }
-    if ((node.value && !replace) || node.value === value) return
+    if (node.value && !replace) return
+    if(node.value===value){results[index]='Skipped · already matched'; return}
     if (node.maxLength >= 0 && value.length > node.maxLength) {
       results[index] = 'Review · too long'
       return
@@ -332,7 +359,19 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
       else if (!node.validity.valid || node.getAttribute('aria-invalid') === 'true')
         results[i] += ' · check validation'
     })
+    if(!page[slot] && current() && original===stamp()){
+      targets.forEach((node,i)=>{ values[i]=node?.value })
+      watch({token,show,clear})
+    }
     return results
+  }
+  //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-safe-field-location
+  //# The panel SHALL scroll only to the original unchanged control in the verified job and document without writing or triggering an action.
+  function show(index:number){
+    const node=nodes[index]
+    if(!node || !unchanged())return false
+    node.scrollIntoView({block:'center',inline:'nearest'})
+    return true
   }
   function clear() {
     if (page[slot]?.token !== token) return
@@ -344,12 +383,18 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     delete page[slot]
   }
   const observer = new MutationObserver(clear)
+  let timer:number
+  function watch(entry:Review){
   observer.observe(form, {
     childList: true,
     subtree: true,
     characterData: true,
     attributes: true,
     attributeFilter: [
+      'aria-label',
+      'aria-labelledby',
+      'aria-describedby',
+      'data-section',
       'action',
       'name',
       'type',
@@ -362,10 +407,12 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
       'value',
     ],
   })
-  const timer = setTimeout(clear, expires - Date.now())
+  timer = globalThis.window.setTimeout(clear, expires - Date.now())
   form.addEventListener('input', clear, true)
   form.addEventListener('change', clear, true)
   document.addEventListener('visibilitychange', clear)
-  page[slot] = { token, apply, clear }
-  return fields
+  page[slot] = entry
+  }
+  watch({token,apply,clear})
+  return fields.map((field,i)=>({...field,currentValue:values[i]||undefined}))
 }

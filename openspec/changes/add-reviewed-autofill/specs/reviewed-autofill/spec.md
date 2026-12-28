@@ -31,6 +31,22 @@ The extension SHALL write only explicitly approved, unambiguous application fiel
 - **WHEN** a form mixes basic contact, links, education and employment with sensitive questions, credentials, uploads and attestations
 - **THEN** only selected supported fields change and signing in, creating an account, navigation, submission and tracking stay manual
 
+### Requirement: Repeated record identity
+
+The panel SHALL withhold ambiguous employment and education rows when existing answers do not identify a unique matching profile record.
+
+#### Scenario: Employer and school order differs
+- **WHEN** the first row names the second employer or school or contains only a degree from a different row
+- **THEN** the panel leaves ambiguous blanks and displaced entries for manual review and preserves safe retries for matching records
+
+### Requirement: Protected ancestors
+
+The adapter SHALL exclude ordinary inputs inside protected sections at every nesting level and recheck that context before writing.
+
+#### Scenario: Nested signature
+- **WHEN** a first name field sits inside a neutral section under an attestation legend or disclosure heading
+- **THEN** it receives no proposal, unrelated contact fields remain available and later changes to the protected context invalidate review
+
 ### Requirement: Field results
 
 The panel SHALL identify changed, skipped and unresolved fields after each attempt without adding entries or clearing prior answers.

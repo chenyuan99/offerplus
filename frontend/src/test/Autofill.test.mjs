@@ -163,6 +163,88 @@ it('reports a delayed controlled rejection with no automatic retry', async () =>
   expect((await apply())[0]).toBe('Review · value not retained')
   expect(edits).toBe(1)
 })
+//= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-repeated-record-identity
+//# The panel SHALL withhold ambiguous employment and education rows when existing answers do not identify a unique matching profile record.
+it('never pairs an existing employer with the wrong job or duplicates it in a blank row', async () => {
+  const { request } = prepare()
+  const companies = document.querySelectorAll('[data-automation-id=company]')
+  const titles = document.querySelectorAll('[data-automation-id=jobTitle]')
+  companies[0].value = 'East Studio'
+  const attempt = async () => {
+    const rows = proposals(applicationForm(request), profile)
+    const outcomes = await applicationForm({ ...request, answers: approved(rows) })
+    expect(rows[6].reason).toContain('manual')
+    expect(outcomes[6]).toBe('Skipped')
+  }
+  await attempt()
+  expect([...titles].map((n) => n.value)).toEqual(['', ''])
+  expect(companies[1].value).toBe('')
+  companies[1].value = 'North Studio'
+  await attempt()
+  expect([...titles].map((n) => n.value)).toEqual(['', ''])
+})
+it('blocks mismatched school, reversed degree-only rows and nonunique anchors, but retries a matching row', async () => {
+  const { request } = prepare('Greenhouse')
+  const school = document.querySelector('[name*=school_name]')
+  const degree = document.getElementById('degree--0')
+  const second = document.getElementById('degree--1')
+  const attempt = async (data = profile) => {
+    const rows = proposals(applicationForm(request), data)
+    return applicationForm({ ...request, answers: approved(rows) })
+  }
+  school.value = 'Sample Institute'
+  await attempt()
+  expect(degree.value).toBe('')
+  expect(second.value).toBe('')
+  school.value = ''
+  degree.value = 'MS'
+  await attempt()
+  expect(school.value).toBe('')
+  school.value = 'Example University'
+  degree.value = ''
+  await attempt({
+    ...profile,
+    educationData: [profile.educationData[0], { school: school.value, degree: 'MA' }],
+  })
+  expect(degree.value).toBe('')
+  degree.oninput = () => {
+    degree.value = ''
+    degree.oninput = null
+  }
+  await attempt()
+  expect(degree.value).toBe('')
+  await attempt()
+  expect(degree.value).toBe('BS')
+  expect(school.value).toBe('Example University')
+})
+//= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-protected-ancestors
+//# The adapter SHALL exclude ordinary inputs inside protected sections at every nesting level and recheck that context before writing.
+it('keeps all nested protected groups manual and checks changed outer names again', async () => {
+  const { request } = prepare('Greenhouse')
+  const form = document.querySelector('form')
+  const control = '<section><h4>Contact</h4><label>First name<input name="first_name"></label></section>'
+  const sensitive = [
+    '<fieldset><legend>Signature</legend>' + control + '</fieldset>',
+    '<section><header><h2>Attestation</h2></header>' + control + '</section>',
+    '<div aria-label="Voluntary disclosure">' + control + '</div>',
+    '<span id="heading">Demographics</span><section aria-labelledby="heading">' + control + '</section>',
+    '<div data-automation-id="selfIdentification">' + control + '</div>',
+    '<div class="consent-block">' + control + '</div>',
+  ]
+  for (const group of sensitive) {
+    form.innerHTML =
+      group + '<section><h2>Personal details</h2><label>Email<input name=email></label></section>'
+    const rows = proposals(applicationForm(request), profile)
+    expect(rows[0].source).toBeUndefined()
+    expect(approved(rows).map((item) => item.index)).toEqual([1])
+  }
+  form.innerHTML = '<section aria-label="Applicant">' + control + '</section>'
+  const rows = proposals(applicationForm(request), profile)
+  expect(rows[0].include).toBe(true)
+  form.firstChild.setAttribute('aria-label', 'Certifications and consent')
+  expect(await applicationForm({ ...request, answers: approved(rows) })).toBeNull()
+  expect(form.querySelector('input').value).toBe('')
+})
 function panel() {
   const job = {
     platform: 'Lever',

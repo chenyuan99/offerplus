@@ -26,6 +26,7 @@ body {
 .autofill .answer label { display: flex; gap: 8px; align-items: center; font-size: 14px; }
 .autofill input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 5px 0; accent-color: #861F41; }
 .autofill input[type="file"] { font-size: 12px; }
+.autofill code { display: block; white-space: pre-wrap; font-size: 12px; margin-bottom: 12px; }
 .autofill ul { padding-inline-start: 18px; }
 .autofill li { margin-block: 6px; }
 .panel .details label {

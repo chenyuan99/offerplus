@@ -3,8 +3,14 @@ import type { Listing, Snapshot } from './contracts'
 import { applicationForm, type Field, type Answer } from './applicationForm'
 import { approved, proposals, type Row } from './proposals'
 
-type Review = { token: string; expires: number; grant: string; rows: Row[] }
-type Context = { snapshot: Snapshot; job: Listing }
+type Scope = { token: string; expires:number;grant:string }
+type Review=Scope & {rows:Row[];filename:string}
+type Result={id:string; text:string;index:number;group:string}
+const permission='Page access is unavailable. Reopen the toolbar popup on this tab and try again.'
+const expired='Review expired after two minutes. Choose the file again.'
+const sessionError='Could not verify your account. Reconnect OfferPlus and review again.'
+
+type Context = { snapshot: Snapshot; job: Listing;paused?:boolean }
 const stale = 'Form or session changed. Check the page and review again.'
 const unavailable = 'No single supported application form here. Complete this step manually.'
 
@@ -14,21 +20,42 @@ async function verify(snapshot: Snapshot, live: () => boolean) {
   if (!live()) throw new Error(stale)
   const reply = await chrome.runtime.sendMessage({ type: 'panelGrant', connection: snapshot.connection })
   const grant = reply?.value?.grantId
-  if (!live() || typeof grant !== 'string' || !grant) throw new Error(stale)
+  if (!live() || typeof grant !== 'string' || !grant) throw new Error(sessionError)
   const current = await chrome.runtime.sendMessage({ type: 'capture' })
+  if(current?.error)throw new Error(permission)
   if (!live() || current?.value?.key !== snapshot.key) throw new Error(stale)
   return grant
 }
 
-async function execute(snapshot: Snapshot, review: Review, answers?: Answer[]) {
+async function execute(snapshot: Snapshot, review: Scope, operation:{answers?:Answer[];show?:number}={}) {
   const { token, expires } = review
   const [injection] = await chrome.scripting.executeScript({
     target: { tabId: snapshot.tabId, documentIds: [snapshot.documentId] },
     func: applicationForm,
-    args: [{ token, expires, listing: snapshot.listing, ...(answers ? { answers } : {}) }],
+    args: [{ token, expires, listing: snapshot.listing, ...operation }],
   })
   if (injection?.frameId !== 0 || injection.documentId !== snapshot.documentId) return null
   return injection.result
+}
+
+async function readProfile(file:File){
+  if(file.size>10_000_000)return {error:'This file is larger than 10 MB. Choose a smaller profile.'}
+  let raw:string
+  try{raw=await file.text()}catch{return {error:'Could not read that file. Choose another copy.'}}
+  try{
+    const profile=JSON.parse(raw)
+    if(!profile || typeof profile!=='object'||Array.isArray(profile))return {error:'Use one JSON object. See Profile JSON format below.'}
+    return {profile}
+  }catch{return {error:'Invalid JSON. Check the file against the example below.'}}
+}
+
+function resultFor(row:Row,index:number,outcome:string):Result{
+  const status=row.reason??outcome
+  let group='Do it yourself'
+  if(status.includes('check validation') || status.startsWith('Review'))group='Needs attention'
+  else if(status.startsWith('Skipped'))group='Skipped'
+  else if(status==='Changed')group='Changed'
+  return {id:row.id,index,text:row.label+' · '+status,group}
 }
 
 function Proposal({ row, update }: Readonly<{ row: Row; update: (row: Row) => void }>) {
@@ -48,6 +75,7 @@ function Proposal({ row, update }: Readonly<{ row: Row; update: (row: Row) => vo
         />
         {row.existing ? 'Replace existing' : 'Fill'} {row.label}
       </label>
+      {row.currentValue && <p>On the page · <bdi>{row.currentValue}</bdi></p>}
       <input
         aria-label={row.label}
         autoComplete="off"
@@ -56,7 +84,7 @@ function Proposal({ row, update }: Readonly<{ row: Row; update: (row: Row) => vo
         value={row.value}
         onChange={(e) => update({ ...row, value: e.target.value })}
       />
-      <small>Profile · {row.origin}</small>
+      <small>From {row.origin}</small>
       {row.include && !row.value.trim() && <p role="alert">Enter a value or uncheck this field.</p>}
     </div>
   )
@@ -64,30 +92,35 @@ function Proposal({ row, update }: Readonly<{ row: Row; update: (row: Row) => vo
 
 //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-local-review
 //# The side panel SHALL present editable, individually excludable proposals with their profile sources and job destination only on request.
-export function Autofill({ snapshot, job }: Readonly<Context>) {
+export function Autofill({ snapshot, job,paused=false }: Readonly<Context>) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [review, setReview] = useState<Review>()
-  const [results, setResults] = useState<{ id: string; text: string }[]>([])
+  const [results, setResults] = useState<Result[]>([])
+  const locationScope=useRef<Scope|undefined>(undefined)
+  const launch=useRef<HTMLButtonElement>(null)
+  const restore=useRef(false)
+  useLayoutEffect(()=>{
+    if(!open && restore.current && !paused){
+      restore.current=false
+      launch.current?.focus()
+    }
+  },[open,paused])
   const live = useRef(false)
-  const title = useRef<HTMLHeadingElement>(null)
   useLayoutEffect(() => {
     live.current = true
     return () => {
       live.current = false
     }
   }, [snapshot])
-  useEffect(() => {
-    if (open) title.current?.focus()
-  }, [open, review?.token, error])
   const deadline = review?.expires
   useEffect(() => {
     if (!deadline) return
     const timer = setTimeout(
       () => {
         setReview(undefined)
-        setError(stale)
+        setError(expired)
       },
       Math.max(0, deadline - Date.now()),
     )
@@ -98,26 +131,24 @@ export function Autofill({ snapshot, job }: Readonly<Context>) {
     setBusy(true)
     setError('')
     setResults([])
-    try {
-      if (file.size > 10_000_000) throw new Error()
-      const profile = JSON.parse(await file.text())
-      if (!profile || typeof profile !== 'object' || Array.isArray(profile)) throw new Error()
+    locationScope.current=undefined
+    try{
+      const parsed=await readProfile(file)
+      if(parsed.error){setError(parsed.error);return}
+      const {profile}=parsed
       const grant = await verify(snapshot, () => live.current)
       const draft: Review = {
         grant,
         token: crypto.randomUUID(),
         expires: Math.min(Date.now() + 120000, snapshot.expires ?? 0),
-        rows: [],
+        rows: [],filename:file.name,
       }
       const fields = await execute(snapshot, draft)
       if (!fields) setError(unavailable)
       else if (live.current) setReview({ ...draft, rows: proposals(fields as Field[], profile) })
     } catch (e) {
-      setError(
-        e instanceof Error && e.message === stale
-          ? stale
-          : 'Check your profile JSON and page access. Choose a file up to 10 MB.',
-      )
+      const message=e instanceof Error ? e.message : ''
+      setError([sessionError,stale].includes(message)?message:permission)
     } finally {
       setBusy(false)
     }
@@ -128,15 +159,29 @@ export function Autofill({ snapshot, job }: Readonly<Context>) {
     try {
       const grant = await verify(snapshot, () => live.current)
       if (grant !== draft.grant || Date.now() >= draft.expires) throw new Error(stale)
-      const outcomes = await execute(snapshot, draft, approved(draft.rows))
+      const outcomes = await execute(snapshot, draft, {answers:approved(draft.rows)})
       if (!outcomes) throw new Error(stale)
-      setResults(draft.rows.map((row, index) => ({ id: row.id, text: row.label + ' · ' + outcomes[index] })))
+      locationScope.current={grant,token:draft.token,expires:draft.expires}
+      setResults(draft.rows.map((row,index)=>resultFor(row,index,outcomes[index])))
     } catch {
       setError(stale)
     } finally {
       setReview(undefined)
       setBusy(false)
     }
+  }
+  async function show(index:number){
+    const scope=locationScope.current
+    if(!scope)return
+    setBusy(true)
+    setError('')
+    try{
+      const grant=await verify(snapshot,()=>live.current)
+      if(grant!==scope.grant || scope.expires<=Date.now())throw new Error(stale)
+      if(await execute(snapshot,scope,{show:index})!==true)throw new Error(stale)
+    }catch{
+      setError('This form or connection changed. Review the page again to locate fields.')
+    }finally{setBusy(false)}
   }
   function changeAnswer(next: Row) {
     setReview(
@@ -145,12 +190,71 @@ export function Autofill({ snapshot, job }: Readonly<Context>) {
     )
   }
   function close() {
+    restore.current=true
+    locationScope.current=undefined
     setReview(undefined)
     setOpen(false)
     setResults([])
     setError('')
   }
-  if (!open) return <button onClick={() => setOpen(true)}>Review autofill</button>
+  if (!open) return <button ref={launch} disabled={paused} onClick={() => setOpen(true)}>Review autofill</button>
+  return <AutofillView {...{ job, busy:busy||paused, error, results, review, changeAnswer, close, fill, start,show }} />
+}
+
+type View = {
+  job: Listing
+  busy: boolean
+  error: string
+  results:Result[]
+  show:(index:number)=>void
+  review?: Review
+  changeAnswer: (row: Row) => void
+  close: () => void
+  fill: (draft: Review) => void
+  start: (file: File) => void
+}
+
+//= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-actionable-review
+//# The panel SHALL announce grouped outcomes with errors first and support keyboard dismissal back to the review button.
+function Results({results,busy,show}:Readonly<Pick<View,'results'|'busy'|'show'>>){
+  const groups=['Needs attention','Do it yourself','Changed','Skipped'].map(group=>({
+    group,items:results.filter(item=>item.group===group)
+  })).filter(section=>section.items.length)
+  return <>
+    <output className="summary">{groups.map(section=>section.group+' '+section.items.length).join(' · ')}</output>
+    {groups.map(({group,items})=><section key={group}>
+      <h3>{group} ({items.length})</h3>
+      <ul>{items.map(item=><li key={item.id}>
+        <span>{item.text}</span>
+        <button className="locate" aria-label={'Show on page · '+item.text} disabled={busy} onClick={()=>show(item.index)}>Show on page</button>
+      </li>)}</ul>
+    </section>)}
+    <p>Check the page for later errors. Continue or submit yourself.</p>
+  </>
+}
+export function AutofillView({
+  job,
+  busy,
+  error,
+  results,
+  review,
+  changeAnswer,
+  close,
+  fill,
+  start,show,
+}: Readonly<View>) {
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    title.current?.focus()
+  }, [review?.token, error])
+  useEffect(()=>{
+    if(busy)return
+    function dismiss(event:KeyboardEvent){
+      if(event.key==='Escape')close()
+    }
+    document.addEventListener('keydown',dismiss)
+    return ()=>document.removeEventListener('keydown',dismiss)
+  },[busy,close])
   const count = review ? approved(review.rows).length : 0
   return (
     <section className="autofill" aria-label="Autofill">
@@ -163,24 +267,31 @@ export function Autofill({ snapshot, job }: Readonly<Context>) {
       <small>{new URL(job.link).hostname}</small>
       {error && <p role="alert">{error}</p>}
       {busy && <output>Checking this job and form…</output>}
-      {results.length > 0 && (
-        <>
-          <ul>
-            {results.map(({ id, text }) => (
-              <li key={id}>{text}</li>
-            ))}
-          </ul>
-          <p>Check the page for later errors. Continue or submit yourself.</p>
-        </>
-      )}
+      {results.length>0 && <Results results={results} show={show} busy={busy}/>}
       {!review && !busy && (
         <>
-          <p>
-            Choose a local profile JSON for this step. It stays on this device. Only values you approve go to
-            this site.
-          </p>
+          {results.length ? <h3>Fill again with a profile file</h3> : <>
+            <p>Choose a local profile exported from a job board, or create a JSON file using the example. It stays on this device. Only approved answers go to the site.</p>
+            <p>Always handle accounts, EEO, disability, veteran status, work authorization, sponsorship, salary, attestations and files yourself.</p>
+          </>}
+          <details>
+            <summary>Profile JSON format</summary>
+            <p>Copy this example into a text editor. Replace the example values and save as profile.json. Omit any sections you don’t need.</p>
+            <code>
+              {JSON.stringify(
+                {
+                  nameData: { firstName: 'Mira', lastName: 'Park' },
+                  contactData: { email: 'mira@example.test' },
+                  jobData: [{ company: 'Studio', jobTitle: 'Designer' }],
+                  educationData: [{ school: 'College', degree: 'BS' }],
+                },
+                null,
+                2,
+              )}
+            </code>
+          </details>
           <label>
-            Profile JSON
+            <span>Profile JSON</span>
             <input
               type="file"
               accept=".json,application/json"
@@ -199,12 +310,20 @@ export function Autofill({ snapshot, job }: Readonly<Context>) {
             Uncheck answers to skip them. Existing answers stay unless you select Replace. The site may save
             changes immediately.
           </p>
+          <output className="summary">{count} selected from <bdi>{review.filename}</bdi>. Review expires after two minutes.</output>
+          {!review.rows.some(row=>!row.reason)&&<p role="alert">No matching answers. Check the file and page, then cancel and choose another profile.</p>}
           <fieldset disabled={busy}>
             <legend>Proposed answers</legend>
-            {review.rows.map((row) => (
+            {review.rows.filter(row=>!row.reason).map((row) => (
               <Proposal key={row.id} row={row} update={changeAnswer} />
             ))}
           </fieldset>
+          {['Protected','Other manual fields'].map(heading=>{
+            const rows=review.rows.filter(row=>row.reason && row.reason.startsWith('Protected')===(heading==='Protected'))
+            return rows.length>0 && <section key={heading}><h3>{heading} ({rows.length})</h3>
+              {rows.map(row=><Proposal key={row.id} row={row} update={changeAnswer}/>)}
+            </section>
+          })}
           <p>Handle accounts, sensitive questions, attestations, files and remaining steps yourself.</p>
           <button
             disabled={busy || !count || review.rows.some((row) => row.include && !row.value.trim())}
