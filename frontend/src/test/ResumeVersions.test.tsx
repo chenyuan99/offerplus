@@ -208,3 +208,28 @@ it('aligns repeated and reordered bullets without treating insertions as moves',
   const long = 'x\n'.repeat(10000);
   expect(compareResumeLines(long, long).every(row => row.change === 'Unchanged')).toBe(true);
 });
+
+//= openspec/changes/support-rendercv-yaml/specs/rendercv-workspace/spec.md#requirement-version-fidelity
+//# ResumeGPT SHALL save owner-scoped YAML snapshots with readable matching text and restore and download the selected source without altering plain versions or submitted files.
+it('writes source and projection together and restores the older design even with identical text', async () => {
+  const source = 'cv: {name: Example}\ndesign: {theme: classic}';
+  const saved = { ...version, resume_text: 'Example', rendercv_yaml: source };
+  const write = query(saved);
+  from.mockReturnValueOnce(write);
+  await saveResumeVersion(user, saved.name, 'Example', undefined, source);
+  expect(write.insert).toHaveBeenCalledWith({
+    user_id: user, name: saved.name, resume_text: 'Example', rendercv_yaml: source,
+  });
+  const onSelect = vi.fn();
+  from.mockReturnValueOnce(query([saved])).mockReturnValueOnce(query([])).mockReturnValueOnce(query([]));
+  render(<ResumeVersions userId={user} resumeText="Example" yaml={source.replace('classic', 'moderncv')}
+    selectedVersionId={null} onSelect={onSelect} dirty />);
+  fireEvent.click(await screen.findByText('Compare versions'));
+  expect(screen.getByText('Compare YAML source')).toBeInTheDocument();
+  vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true));
+  fireEvent.click(screen.getByText('Restore Backend as draft'));
+  expect(onSelect).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Restore Backend as draft'));
+  expect(onSelect).toHaveBeenCalledWith('Example', null, source);
+  vi.unstubAllGlobals();
+});

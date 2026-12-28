@@ -347,7 +347,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
     setRevision(value => value + 1);
     setResumeText(text);
     setSelectedVersionId(versionId);
-    if (versionId) setRoleProfile(undefined);
+    if (versionId || source !== undefined) setRoleProfile(undefined);
     setProfileMessage('');
     if (text !== resumeText) setAnalysis(null);
     setError('');

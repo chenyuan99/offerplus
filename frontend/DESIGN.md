@@ -337,3 +337,7 @@ When adding a new form or employer search control, include stories for keyboard 
 - **React Router**: https://reactrouter.com
 - **Supabase**: https://supabase.com/docs
 - **Web Accessibility**: https://www.w3.org/WAI/
+
+### Structured résumé editing
+
+Use a labeled file picker and a review step before replacing a draft. Group short fields in a scrollable panel and keep full source in a labeled, expandable monospace editor. Show which actions send data to the renderer. Keep native exports and plain text layout controls separate.

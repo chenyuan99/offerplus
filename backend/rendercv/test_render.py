@@ -78,3 +78,24 @@ def test_timeout_cleans_up():
         command = run.call_args_list[0].args[0]
         assert "--network=none" in command and "--read-only" in command
         assert run.call_args.args[0] == ["docker", "rm", "-f", command[command.index("--name") + 1]]
+
+
+def test_gateway_pdf_response():
+    body = (FIXTURES / "rich.yml").read_bytes()
+    env = dict(REQUEST_METHOD="POST", PATH_INFO="/api/rendercv",
+               CONTENT_LENGTH=str(len(body)), HTTP_AUTHORIZATION="Bearer example")
+    env["wsgi.input"] = BytesIO(body)
+    responses = []
+    with patch.object(gateway.httpx, "get") as get, patch.dict("os.environ", {
+        "SUPABASE_URL": "https://example.com", "SUPABASE_ANON_KEY": "example",
+    }):
+        get.return_value.status_code = 200
+        get.return_value.json.return_value = {"id": "owner"}
+        result = gateway.application(env, lambda status, headers: responses.append((status, dict(headers))))
+        get.assert_called_once_with("https://example.com/auth/v1/user",
+                                    headers={"Authorization": "Bearer example", "apikey": "example"},
+                                    timeout=5, trust_env=False)
+    assert responses[0][0] == "200 OK"
+    assert responses[0][1]["Cache-Control"] == "no-store"
+    assert responses[0][1]["Content-Type"] == "application/pdf"
+    assert result[0].startswith(b"%PDF-")

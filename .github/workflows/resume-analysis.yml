@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'frontend/**'
+      - 'backend/rendercv/**'
       - 'resume-core/**'
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
@@ -15,6 +16,7 @@ on:
     branches: [develop, master]
     paths:
       - 'frontend/**'
+      - 'backend/rendercv/**'
       - 'resume-core/**'
       - 'supabase/functions/**'
       - 'supabase/migrations/**'
@@ -50,3 +52,25 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo test --locked --manifest-path resume-core/Cargo.toml
       - run: cargo build --locked --release --target wasm32-unknown-unknown --manifest-path resume-core/Cargo.toml
+
+  rendercv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - working-directory: backend/rendercv
+        run: |
+          docker build -t offerplus-rendercv:2.8 .
+          python -m pip install -r requirements-gateway.txt ruamel.yaml==0.19.1 pytest pymupdf
+          python -m pytest -q
+      - working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npx playwright install --with-deps chromium
+          node scripts/rendercv.mjs

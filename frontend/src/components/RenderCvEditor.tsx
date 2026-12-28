@@ -28,6 +28,7 @@ function inspect(source?: string) {
 export function RenderCvEditor({ owner, source, text, change }: Readonly<Props>) {
   const [pending, setPending] = useState<string>();
   const [error, setError] = useState('');
+  const [editingSource, setEditingSource] = useState(false);
   const [busy, setBusy] = useState(false);
   const yaml = pending ?? source;
   const { preview, issue } = useMemo(() => inspect(yaml), [yaml]);
@@ -101,9 +102,11 @@ export function RenderCvEditor({ owner, source, text, change }: Readonly<Props>)
               <div className="max-h-72 space-y-2 overflow-auto p-1">
                 {preview.fields.map((field, index) => (
                   <label key={field.label + index} className="block wrap-anywhere">
-                    {field.label}
+                    {field.label.charAt(0).toUpperCase() + field.label.slice(1).replace(/_/g, ' ')}
                     <input
                       className={fieldClass}
+                      spellCheck={false}
+                      autoComplete="off"
                       value={field.value}
                       onChange={(e) => edit(editField(yaml, field, e.target.value))}
                     />
@@ -112,7 +115,7 @@ export function RenderCvEditor({ owner, source, text, change }: Readonly<Props>)
               </div>
             </details>
           )}
-          <details open={!!issue}>
+          <details open={editingSource || !!issue} onToggle={(e) => setEditingSource(e.currentTarget.open)}>
             <summary className="cursor-pointer font-medium">YAML source · all fields and styling</summary>
             <textarea
               className={fieldClass + ' font-mono'}

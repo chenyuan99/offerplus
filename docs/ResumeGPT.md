@@ -66,3 +66,19 @@ Confirm outcomes on individual employer events, including email updates you revi
 - Referrals lets you choose a role and version per request. Saving an association, recording prior sharing and preparing a message are independent. JobGPT receives only the reviewed prompt in the interview and referral flows.
 
 Apply migration `20261224050000_career_workflows.sql` before deploying the web and agent-api changes. Reconnect the extension for the additional description permission. Test with synthetic data only.
+
+## Work with RenderCV YAML
+
+1. Choose **Import RenderCV YAML** and open a UTF-8 `.yaml` or `.yml` file. Try the [short example](../backend/rendercv/fixtures/simple.yaml) or [styled example](../backend/rendercv/fixtures/rich.yml). Review the matching text locally. **Validate and replace draft** sends the file to the OfferPlus renderer and replaces the draft only on success.
+2. Edit a name, position or bullet in **Résumé fields**. Use **YAML source** for all fields, including custom sections, numeric years, multiline text, design, locale and settings. Select **Validate changes**. Text matching uses section headings and résumé content. The profile stays unchanged.
+3. Under **Saved versions**, enter a new name and choose **Save RenderCV version**. Save before making edits if you want both copies. **Compare versions** shows text differences and offers YAML comparison between native versions. Restore an older version as a draft to make a copy.
+4. Load the desired version and open **Preview and export** (under submission history for applications). **Download YAML** returns that snapshot's bytes for reuse in Swelist. **Generate RenderCV PDF** uses the saved source. Choose **Use RenderCV PDF for history** only if it is the actual file shared. Download the recorded original to retrieve exact submitted bytes. Regeneration can change the date or metadata. Existing PDF and DOCX tools are available under **Plain text layout**.
+
+For reproducible dates, include the following at the top level.
+
+```yaml
+settings:
+  current_date: '2026-01-15'
+```
+
+The editor supports one document up to 64 KiB and 20,000 matching characters. It shows the first 80 simple text fields. Structured changes replace just the edited scalar. Direct source edits may normalize line endings. Use RenderCV 2.8 built-in themes and bundled fonts. Omit photos, embedded images, raw Typst, custom tags, anchors, aliases and render commands. Keep ordinary web links. Large or deeply nested documents can exceed renderer limits. See [gateway setup and verification](../backend/rendercv/README.md).

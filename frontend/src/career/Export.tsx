@@ -12,11 +12,16 @@ export function Export(props: Readonly<Props>) {
   if (!source) return <TextExport {...props} />;
   return <div className="space-y-4">
     <RenderCvExport key={props.version.id} source={source} owner={props.owner} attach={props.attach} />
-    <details>
-      <summary>Plain text layout · PDF and DOCX</summary>
-      <TextExport {...props} />
-    </details>
+    <LegacyLayout {...props} />
   </div>;
+}
+
+function LegacyLayout(props: Readonly<Props>) {
+  const [open, setOpen] = useState(false);
+  return <details onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary>Plain text layout · PDF and DOCX</summary>
+    {open && <TextExport {...props} />}
+  </details>;
 }
 
 function TextExport({ version, attach }: Readonly<Props>) {

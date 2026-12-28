@@ -1,5 +1,5 @@
 -- Run only in a disposable test database after auth shim, base_schema.sql,
--- and 20261207190000_resume_versions.sql. Fixtures are rolled back.
+-- resume versions and RenderCV migrations. Fixtures are rolled back.
 --= openspec/changes/integrate-resumegpt/specs/resume-analysis/spec.md#requirement-user-owned-resume-versions
 --# The system SHALL let authenticated users create and select named resume text versions and associate a version and similarity result with their own application without exposing another user's data.
 BEGIN;
@@ -13,8 +13,25 @@ BEGIN
   INSERT INTO public.applications (id,user_id,job_title) VALUES
     (701,auth.uid(),'Alice role'),
     (703,auth.uid(),'Alice unlinked role');
-  INSERT INTO public.resume_versions (id,user_id,name,resume_text) VALUES
-    (alice_version,auth.uid(),'Alice resume','Alice private text');
+  --= openspec/changes/support-rendercv-yaml/specs/rendercv-workspace/spec.md#requirement-version-fidelity
+  --# ResumeGPT SHALL save owner-scoped YAML snapshots with readable matching text and restore and download the selected source without altering plain versions or submitted files.
+  INSERT INTO public.resume_versions (id,user_id,name,resume_text,rendercv_yaml) VALUES
+    (alice_version,auth.uid(),'Alice resume','Alice',E'cv:\r\n  name: Alice\r\n');
+  IF NOT EXISTS (SELECT FROM public.resume_versions WHERE id=alice_version AND
+      rendercv_yaml=E'cv:\r\n  name: Alice\r\n') THEN
+    RAISE EXCEPTION 'Source changed';
+  END IF;
+  BEGIN
+    UPDATE public.resume_versions SET rendercv_yaml=NULL WHERE id=alice_version;
+    RAISE EXCEPTION 'Unexpected YAML mutation';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO public.resume_versions(user_id,name,resume_text,rendercv_yaml)
+      VALUES(auth.uid(),'Oversized','Example',repeat('é',32769));
+    RAISE EXCEPTION 'Oversized YAML accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
   INSERT INTO public.application_resume_versions
     (application_id,user_id,resume_version_id,similarity_score,keyword_coverage)
   VALUES (701,auth.uid(),alice_version,80,50);
