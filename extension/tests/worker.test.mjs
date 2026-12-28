@@ -96,15 +96,17 @@ test('recording uses reviewed corrections and requires the matching bookmark', a
   const msg = { type: 'record', key, job: corrected, id, submitted: '2026-01-01T00:00:00Z', confirmed: true }
   const calls = []
   globalThis.fetch = async (url, opts) => {
-    calls.push([url, JSON.parse(opts.body)])
-    return Response.json({ id: url.endsWith('/apply') ? 9 : id })
+    calls.push([url, opts.body && JSON.parse(opts.body)])
+    if (url.endsWith('/apply')) return Response.json({ id: 9 })
+    assert.equal(opts.method, 'GET')
+    return Response.json([{ id, job_url: corrected.link, job_title: corrected.title, company_name: corrected.company }])
   }
   assert.equal(worker.reject({ ...msg, confirmed: false }, panel), false)
   assert.equal(calls.length, 0)
   assert.equal((await worker.send(msg)).value.id, 9)
-  assert.deepEqual(calls[0][1], corrected)
+  assert.equal(calls[0][1], undefined)
   assert.equal(calls[1][1].submitted, msg.submitted)
-  assert.match((await worker.send({ ...msg, id: id.replace('1', '2') })).error, /changed/)
+  assert.match((await worker.send({ ...msg, id: id.replace('1', '2') })).error, /Bookmark mismatch/)
   assert.equal(calls.length, 3)
 })
 

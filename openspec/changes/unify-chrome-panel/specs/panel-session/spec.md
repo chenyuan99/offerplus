@@ -17,13 +17,27 @@ The toolbar action SHALL open or refresh the side panel for the clicked tab with
 - **THEN** Check and Save remain unavailable until the new posting renders, even after a toolbar refresh
 - **AND** a subsequent posting switch at the same URL requires fresh review
 
+### Requirement: Coherent posting
+
+The extension SHALL reject partial listing transitions and verify the current account bookmark against the reviewed posting before reporting a history match or recording an application.
+
+#### Scenario: Staged navigation
+- **WHEN** a destination, requisition, employer or title changes independently
+- **THEN** the last coherent listing remains the reference, stale confirmation clears and conflicting actions pause with reload guidance
+- **AND** each request and late result is checked against the current listing and session
+
+#### Scenario: Reused URL
+- **WHEN** the requisition conflicts with the destination or a history match lacks a unique matching bookmark with the reviewed URL, employer and role
+- **THEN** the panel cannot claim a save or record a submission, and private bookmark rows stay in the worker
+- **AND** an exact match is acknowledged without another save
+
 ### Requirement: Section navigation
 
 The panel SHALL expose keyboard tabs for Job, Résumé and Autofill with visible Job actions disabled until safe.
 
 #### Scenario: Section navigation
 - **WHEN** the panel opens on a supported form
-- **THEN** Autofill is selected, arrow keys change sections and the Job footer stays visible at narrow widths
+- **THEN** Autofill is selected, letter shortcuts work from an outlined section and the Job footer stays visible at narrow widths
 
 #### Scenario: Keyboard and announcements
 - **WHEN** the panel opens or reopens
@@ -32,7 +46,7 @@ The panel SHALL expose keyboard tabs for Job, Résumé and Autofill with visible
 
 #### Scenario: Employer field has focus
 - **WHEN** the panel opens or reopens with focus still on an employer field
-- **THEN** visible guidance directs the user to cycle focus with F6 and reach an outlined section before using letter keys
+- **THEN** guidance first offers clicking a section, then F6 as needed and Tab to an outlined section, warning against typing without an outline
 
 ### Requirement: Pending review
 
@@ -57,7 +71,7 @@ The panel SHALL prompt previous installations to reconnect and retain the verifi
 #### Scenario: Lost acknowledgement
 - **WHEN** the user explicitly retries the same unconfirmed save
 - **THEN** the worker verifies the current posting and account, matches the exact bookmark ID, URL, title and employer, and confirms matching state without writing again
-- **AND** a missing bookmark or an older correction can be saved while incomplete evidence or a changed context cannot confirm success
+- **AND** a missing bookmark or a correction to the exact original posting can be saved while incomplete evidence or a changed context cannot confirm success
 
 #### Scenario: Return after a lost save
 - **WHEN** the user leaves the tab after a lost reply and returns to the same job in the same session

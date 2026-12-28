@@ -77,7 +77,7 @@ async function runPanel(fixture) {
               access: 'ext_' + 'a'.repeat(64),
               expires_at: new Date(Date.now() + 60000).toISOString(),
             })
-          if (globalThis.drop) {
+          if (globalThis.drop && path.endsWith('/saved-jobs')) {
             globalThis.drop = false
             globalThis.row = {
               id: '11111111-1111-4111-8111-111111111111',
@@ -232,7 +232,9 @@ async function runPanel(fixture) {
         )
       console.log('Heading before native Tab', await focus())
       if (!process.env.CHROMIUM_147) assert.deepEqual(await focus(), [true, 'panel-heading', true])
-      await visible('Press F6')
+      await visible('Click the section you want')
+      await visible('press F6')
+      await visible('If no outline appears, do not type.')
       if (process.env.CHROMIUM_147 && !(await focus())[0]) {
         for (let i = 1; i <= 8; i++) {
           await press('F6')
@@ -414,7 +416,7 @@ async function runPanel(fixture) {
       await click('Mark as applied')
       await click('Cancel')
       await focused('mark-applied')
-      assert.equal(await worker.evaluate(() => calls.length), 2)
+      assert.equal(await worker.evaluate(() => calls.length), 3)
       await click('Résumé')
       await click('Tailor in ResumeGPT')
       await visible('Review description')
@@ -423,7 +425,7 @@ async function runPanel(fixture) {
       await command('Input.insertText', { text: 'Local text only' })
       await key('Escape', 27)
       await waitFor(() => evaluate('document.activeElement.textContent.trim()==="Tailor in ResumeGPT"'))
-      assert.equal(await worker.evaluate(() => calls.length), 2)
+      assert.equal(await worker.evaluate(() => calls.length), 3)
       await click('Tailor in ResumeGPT')
       await visible('Review description')
       await command('Input.insertText', { text: 'Local text only' })
@@ -467,14 +469,27 @@ async function runPanel(fixture) {
       await visible('Refresh checks')
     }
     await evaluate("document.querySelector('summary').focus()")
-    await second.evaluate(() => {
-      const schema = document.querySelector('script[type="application/ld+json"]')
-      schema.textContent = schema.textContent
-        .replace('R124', 'R777')
-        .replace('Product designer', 'Visual designer')
-    })
-    await delay(900)
-    assert.doesNotMatch(await text(), /Refresh checks|Product designer|Req. R124/)
+    const paused = async () => {
+      await visible('Waiting for updated job details')
+      await delay(1500)
+      assert.doesNotMatch(await text(), /Refresh checks|Saved ✓|Confirm this job|Mark as applied/)
+      assert.ok(await evaluate('[...document.querySelectorAll("footer button")].every(b => b.disabled)'))
+    }
+    const change = (id, title, name) => second.evaluate(({ id, title, name }) => {
+      const tag = document.querySelector('script[type="application/ld+json"]')
+      const data = JSON.parse(tag.textContent)
+      if (id) data.identifier.value = id
+      if (title) data.title = title
+      if (name) data.hiringOrganization.name = name
+      tag.textContent = JSON.stringify(data)
+    }, { id, title, name })
+    const navigate = (id) => second.evaluate((id) => history.pushState(null, '', '/' + id), id)
+    // Shared URL with identical details, then new details before the URL.
+    await change('R777')
+    await paused()
+    await change('R777', 'Visual designer', 'Elm Group')
+    await paused()
+    await navigate('R777')
     await visible('Req. R777')
     await focused('job-title')
     await screenshot(connected?'panel-mutated':'offline-mutated')
@@ -484,21 +499,18 @@ async function runPanel(fixture) {
       h.textContent = 'Different heading'
       document.body.prepend(h)
     })
-    await visible('Review this job')
-    assert.doesNotMatch(await text(), /Visual designer|Refresh checks/)
+    await paused()
     await second.evaluate(() => document.querySelector('h1').remove())
     await visible('Visual designer')
-    // A same-document SPA transition also revokes all approval state.
-    await second.evaluate(() => history.pushState(null, '', '/R125'))
-    await visible('Waiting for updated job details')
-    await delay(1500)
-    assert.doesNotMatch(await text(), /R777|Visual designer|Confirm this job/)
-    assert.ok(await evaluate('[...document.querySelectorAll("footer button")].every(b => b.disabled)'))
-    await second.evaluate(() => {
-      const schema = document.querySelector('script[type="application/ld+json"]')
-      schema.textContent = schema.textContent.replace('R777', 'R125')
-    })
-    assert.doesNotMatch(await text(), /Req. R777/)
+    await click('Confirm this job')
+    // Destination and ID arrive while the old employer and role remain.
+    await navigate('R125')
+    await paused()
+    await change('R125')
+    await paused()
+    await change('R125', 'Analyst')
+    await paused()
+    await change('R125', 'Analyst', 'Oak Labs')
     await visible('Req. R125')
     await screenshot(connected?'panel-delayed':'offline-delayed')
     assert.doesNotMatch(await text(), /R124/)

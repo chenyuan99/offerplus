@@ -18,22 +18,22 @@ Sign in to use connected features. Upgrading from 0.1.0? Choose Reconnect in the
 
 One click opens your job in a side panel. Switch among Job, Résumé and Autofill while the listing stays open. Review a description before sending it to ResumeGPT. Share a limited summary back or return without sharing. Check which résumé is linked and which file you confirmed sending.
 
-The panel waits for job details after a listing change. A lost Save response stays unconfirmed across tab switches. Retry the same job in the open panel to check for a matching save first. Upgrading from 0.1.0 requires Reconnect for the new résumé permissions.
+The panel pauses if the job details and destination disagree. Check and Save compare existing bookmarks with the reviewed job before showing Saved. A lost Save response stays unconfirmed across tab switches. Retry the same job in the open panel to check for a matching save first. Upgrading from 0.1.0 requires Reconnect for résumé access in your OfferPlus account.
 
 ## Permissions and privacy
 
 - **activeTab and scripting** read the granted HTTPS listing and review supported forms locally. A new tab or site can require another toolbar click. No persistent job-site access.
 - **sidePanel** shows the review next to the page. **identity** handles consent through OfferPlus. **storage** holds a short-lived grant in Chrome session storage and a local reconnect reminder until consent.
-- **One Supabase API host** handles account operations. Only the configured OfferPlus website can connect to the extension for the paired résumé flow. Check and Save share the job title, employer, site and link. Recording a past submission also sends the bookmark ID and date. Filing history does not predict sponsorship.
+- **One Supabase API host** handles account operations. Only the configured OfferPlus website can connect to the extension for the paired résumé flow. To avoid duplicate writes, Check and Save can read the account’s saved jobs inside the extension worker. Check and Save share the job title, employer, site and link. Recording a past submission also sends the bookmark ID and date. Filing history does not predict sponsorship.
 - An approved description can replace saved text. The paired panel receives version labels and identifiers, keyword counts, coverage, confirmation status, event ID and sent date. Résumé text, evidence and documents stay in the editor.
 - Autofill proposals stay in panel memory for up to two minutes. OfferPlus never receives the local profile answers. Employer sites may autosave approved changes. Edit a replacement and you must approve it again. Complete custom questions, sensitive fields, uploads and submission yourself.
 - Account records survive disconnect and uninstall. Use Account → Disconnect or revoke all Chrome sessions from Saved jobs. Review [privacy](https://www.offerplus.io/privacy) for service logs, daily feature counts and deletion options. [Support](https://www.offerplus.io/support) can help with access.
 
 ## Troubleshooting
 
-Wait for a focus outline in OfferPlus after each open. Use F6 to cycle browser focus as needed. Tab to an outlined section before pressing J, R or A. Otherwise a letter can reach the employer page. You can always click a section.
+Click the section you want. For keyboard use, press F6 as needed, then Tab until a section has a visible outline. Then use J, R or A for Job, Résumé or Autofill. If no outline appears, do not type. Letters can reach an employer field. Check focus again each time you reopen the panel.
 
-If you see a previous listing or the panel is waiting for details, reload the correct listing and click the toolbar icon. Verify the employer, role and requisition. For a missed save response, return to that listing in the same session and select Save job. After a restart or account change, check Saved jobs first. Reconnect for an expired grant. On unsupported application steps, check or save from the public listing.
+If you see a previous listing or the panel is waiting for details, reload the correct listing and click the toolbar icon. Verify the employer, role and requisition. If a link is shared or a bookmark conflicts, check Account → Saved jobs and open the original posting at its own address. For a missed save response, return to that listing in the same session and select Save job. After a restart or account change, check Saved jobs first. Reconnect for an expired grant. On unsupported application steps, check or save from the public listing.
 
 ## Store screenshots
 

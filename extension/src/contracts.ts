@@ -30,7 +30,7 @@ export type Checks = {
 export type Message =
   | { type: 'panelGrant'; connection: string }
   | { type: 'capture' | 'connect' | 'disconnect' }
-  | { type: 'check' | 'save'; key: string; job: Job; retry?: boolean }
+  | { type: 'check' | 'save'; key: string; job: Job }
   | { type: 'review'; key: string; job: Job }
   | { type: 'tailor'; key: string; job: Job; reviewed: string; confirmed: true; expected?: Destination }
   | { type: 'record'; key: string; job: Job; id: string; submitted: string; confirmed: true }

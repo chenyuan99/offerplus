@@ -489,6 +489,11 @@ export function JobReview() {
     const reply = await chrome.runtime.sendMessage(message)
     if (revision.current !== rev) throw new Error('Context changed.')
     if (reply?.error) {
+      if (message.type === 'record') reset()
+      if (reply.error.startsWith('Bookmark mismatch')) {
+        pause(reply.error)
+        throw new Error(reply.error)
+      }
       if (message.type !== 'connect' && reply.disconnected) void refresh('account')
       else if (/Listing changed|Active tab changed|access/i.test(reply.error)) void refresh('page')
       throw new Error(reply.error)
@@ -541,6 +546,9 @@ export function JobReview() {
     setBusy(false)
     setError('')
     if (next.listing.waiting) {
+      previous.current = { snapshot: next, job: next.listing }
+      setNeedsConfirmation(true)
+      setJob(undefined)
       setSnapshot(next)
       setLoading(true)
       return
@@ -664,15 +672,15 @@ export function JobReview() {
     const rev = revision.current
     workspace.invalidate()
     if (type === 'check') {
+      setSaved('')
       setChecks(undefined)
       setSimilarReviewed(false)
       const result = await send<Checks>({ type, ...payload })
       if (rev === revision.current) presentChecks(result)
     } else if (type === 'save') {
       const attempt = saveKey(job)
-      const retry = pendingSaves.current.has(attempt)
       pendingSaves.current.add(attempt)
-      const result = await send<{ id: string }>({ type, ...payload, retry })
+      const result = await send<{ id: string }>({ type, ...payload })
       if (!result.id) throw new Error('Save unconfirmed. Retry.')
       if (rev !== revision.current) return
       pendingSaves.current.delete(attempt)
@@ -730,8 +738,8 @@ export function JobReview() {
           </div>
         )}
         <small id="section-keys">
-          Wait for an outline in OfferPlus. Press F6 if needed, then Tab to a section.
-          When the section is outlined, switch with arrow keys or J, R and A.
+          Click the section you want. For keyboard use, press F6 as needed, then Tab until a section has
+          a visible outline. Then use J, R or A. If no outline appears, do not type.
         </small>
         <span hidden id="connection-details">
           Go to the connection details and consent button.

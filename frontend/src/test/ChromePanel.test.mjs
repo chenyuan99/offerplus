@@ -40,7 +40,8 @@ function browser() {
   const state = {
     active: 1,
     actor: 'sidepanel',
-    history: {},
+    history: { saved_id: null },
+    readback: [{ id: bookmark, job_title: listing.title, company_name: listing.company, job_url: listing.link }],
     application: true,
     allowed: true,
     listing: { ...listing },
@@ -275,7 +276,7 @@ it('checks, saves, cancels submission by keyboard and records only after confirm
   await click('Mark as applied')
   fireEvent.change(document.activeElement, { target: { value: '2024-01-01' } })
   await click('Cancel')
-  expect(state.requests.map((x) => x.name)).toEqual(['check', 'saved-jobs'])
+  expect(state.requests.map((x) => x.name)).toEqual(['check', 'check', 'saved-jobs'])
   await click('Mark as applied')
   await click('Confirm I applied')
   expect(state.requests.at(-1).name).toBe('apply')
@@ -671,7 +672,7 @@ for (const outcome of [
       {
         id: bookmark,
         job_title: listing.title,
-        company_name: outcome === 'older' ? 'Old Co' : 'New Co',
+        company_name: outcome === 'older' ? listing.company : 'New Co',
         job_url: listing.link,
       },
     ]
@@ -745,7 +746,7 @@ it('uses section letters only on tabs and never intercepts modified browser keys
   await userEvent.click(tab('Job'))
   fireEvent.keyDown(tab('Job'), { key: 'r', ctrlKey: true })
   expect(tab('Job')).toHaveFocus()
-  expect(screen.getByRole('tablist')).toHaveAccessibleDescription(/arrow keys or J, R and A/)
+  expect(screen.getByRole('tablist')).toHaveAccessibleDescription(/Click the section.*press F6.*visible outline.*J, R or A.*do not type/)
   await userEvent.keyboard('r')
   expect(tab('Résumé')).toHaveFocus()
   await userEvent.keyboard('a')
@@ -786,7 +787,7 @@ it('blocks an old capture even when the user refreshes, then reviews the rendere
 //# The panel SHALL prompt previous installations to reconnect and retain the verified section after connecting.
 it('keeps uncertainty local to a session and listing until an explicit retry', async () => {
   const { state, tabs, storage } = await openPanel()
-  expect(screen.getByText(/Press F6/)).toBeVisible()
+  expect(screen.getByText(/press F6/)).toBeVisible()
   const activate = (id) => act(() => {
     state.active = id
     tabs.onActivated.emit({ tabId: id, windowId: 3 })
@@ -806,7 +807,7 @@ it('keeps uncertainty local to a session and listing until an explicit retry', a
   state.listing = listing
   activate(1)
   await screen.findByText(/Save unconfirmed/)
-  expect(state.requests).toHaveLength(1)
+  expect(state.requests).toHaveLength(2)
   state.history = { saved_id: bookmark }
   state.readback = [{ id: bookmark, job_title: listing.title, company_name: listing.company, job_url: listing.link }]
   await click('Check job')
@@ -822,8 +823,76 @@ it('keeps uncertainty local to a session and listing until an explicit retry', a
   act(() => { storage.onChanged.emit({ session: {} }, 'session') })
   await screen.findByText(listing.title)
   expect(screen.queryByText(/Save unconfirmed|Connection lost|Saved ✓/)).toBeNull()
+  state.history = { saved_id: null }
   const count = state.requests.length
   await click('Save job')
   await screen.findByText('Saved ✓')
-  expect(state.requests.slice(count)).toEqual([expect.objectContaining({ name: 'saved-jobs', body: expect.any(Object) })])
+  state.requests.slice(count).forEach((request) => expect(request.body).toBeDefined())
+  expect(state.requests.slice(count)).toEqual([expect.objectContaining({ name: 'check' }), expect.objectContaining({ name: 'saved-jobs', body: expect.any(Object) })])
+})
+
+//= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-coherent-posting
+//# The extension SHALL reject partial listing transitions and verify the current account bookmark against the reviewed posting before reporting a history match or recording an application.
+for (const action of ['Check job', 'Save job', 'Confirm I applied']) {
+  it('rejects a reused URL before ' + action + ' without repeating a write', async () => {
+    const { state } = await openPanel()
+    state.history = { saved_id: bookmark }
+    if (action === 'Confirm I applied') {
+      await click('Check job')
+      await screen.findByText('Saved ✓')
+      await click('Mark as applied')
+    }
+    state.readback[0].company_name = 'Different employer'
+    await click(action)
+    await screen.findByText(/Bookmark mismatch/, { selector: '#review-error' })
+    expect(screen.queryByText(/Saved ✓|Mark as applied|Different employer/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save job' })).toBeDisabled()
+    expect(state.requests.filter((r) => r.name !== 'check' && r.body)).toEqual([])
+  })
+}
+
+it('discards a matching private readback that arrives after the listing changes', async () => {
+  const { state, runtime } = await openPanel()
+  const { key } = (await runtime.sendMessage({ type: 'capture' })).value
+  state.history = { saved_id: bookmark }
+  const original = globalThis.fetch
+  vi.stubGlobal('fetch', async (url, init) => {
+    const result = await original(url, init)
+    if (init.method === 'GET') state.listing = { ...listing, waiting: true }
+    return result
+  })
+  const reply = await runtime.sendMessage({ type: 'check', key, job: listing })
+  expect(reply.error).toMatch(/Listing changed/)
+  expect(reply.value).toBeUndefined()
+  expect(state.requests.map((r) => r.name)).toEqual(['check', 'saved-jobs'])
+})
+
+it('keeps unrelated bookmarks private and avoids a repeat write on a matching Save', async () => {
+  const { state, runtime } = await openPanel()
+  state.history = { saved_id: bookmark }
+  state.readback.push({ id: crypto.randomUUID(), job_url: 'https://other.test/', company_name: 'Private' })
+  const { key } = (await runtime.sendMessage({ type: 'capture' })).value
+  const response = await runtime.sendMessage({ type: 'save', key, job: listing })
+  expect(response.value).toEqual({ id: bookmark })
+  expect(state.requests.map((r) => r.name)).toEqual(['check', 'saved-jobs'])
+  expect(state.requests.at(-1).body).toBeUndefined()
+})
+
+it('never accepts missing, conflicting or ambiguous bookmark evidence', async () => {
+  const { state, runtime } = await openPanel()
+  const { key } = (await runtime.sendMessage({ type: 'capture' })).value
+  const [row] = state.readback
+  for (const rows of [null, [], [row, row], [{ ...row, id: 'another' }], [{ ...row, job_title: '' }]]) {
+    state.history = { saved_id: bookmark }
+    state.readback = rows
+    const reply = await runtime.sendMessage({ type: 'check', key, job: listing })
+    expect(reply.error).toMatch(/Bookmark mismatch/)
+    expect(reply.value).toBeUndefined()
+  }
+  for (const history of [{ saved_id: '' }, { state: 'unavailable', saved_id: bookmark }, null]) {
+    state.history = history
+    const reply = await runtime.sendMessage({ type: 'save', key, job: listing })
+    expect(reply.error).toMatch(/Bookmark mismatch/)
+  }
+  expect(state.requests.filter((r) => r.name !== 'check' && r.body)).toEqual([])
 })
