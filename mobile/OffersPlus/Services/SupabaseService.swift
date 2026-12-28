@@ -22,6 +22,7 @@ class AuthState: ObservableObject {
     @Published var linkError: String?
     @Published var deletionNotice: String?
     @Published private(set) var providers = [String]()
+    var sessionOwner: UUID? { supabase.auth.currentUser?.id }
     var email: String? { supabase.auth.currentUser?.email }
     private let pendingLinkKey = "awaitingEmailSignIn"
 

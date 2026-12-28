@@ -8,6 +8,8 @@ import UIKit
 struct DashboardView: View {
     let owner: UUID
     @EnvironmentObject private var authState: AuthState
+    @EnvironmentObject private var recovery: ApplicationRecovery
+    @State private var reviewing: ApplicationRecovery.Entry?
     @State private var showingArchive = false
     @State private var showingSettings = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -16,6 +18,12 @@ struct DashboardView: View {
     @State private var selectedApp: Application?
 
     @State private var deletion: Application?
+
+    private func applicationForm(_ entry: ApplicationRecovery.Entry? = nil) -> some View {
+        AddApplicationView(owner: owner, restoring: entry) { request in
+            try await vm.add(request, using: ApplicationService.shared.insert)
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -26,6 +34,24 @@ struct DashboardView: View {
                 }
 
                 List {
+                    ForEach(recovery.drafts(for: owner)) { entry in
+                        Button {
+                            reviewing = entry
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text(entry.action)
+                                Text(entry.title)
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
+                        .disabled(!vm.canAdd || !vm.loaded)
+                        .swipeActions(allowsFullSwipe: false) {
+                            Button("Discard draft", role: .destructive) {
+                                recovery.discard(entry.id, owner: owner)
+                            }
+                        }
+                    }
+
                     //= openspec/changes/animate-application-loading/specs/tracker-loading/spec.md#requirement-loading-applications
                     //# The web and iOS trackers SHALL pair the waiting owl with loading text while fetching applications and remove the loader on success or failure.
                     if vm.isLoading {
@@ -38,7 +64,7 @@ struct DashboardView: View {
                         .padding(.vertical)
                         .listRowSeparator(.hidden)
                     } else if vm.needsVerification {
-                        Text("Couldn’t refresh applications. Check the list before adding the role again.")
+                        Text("Couldn’t refresh applications. Retry to check your saved roles.")
                         Button("Retry refresh") { Task { await vm.load() } }
                     } else if vm.needsRetry {
                         Button("Retry loading applications") { Task { await vm.load() } }
@@ -168,9 +194,10 @@ struct DashboardView: View {
             }
             .sheet(isPresented: $showingSettings) { SettingsView().environmentObject(authState) }
             .sheet(isPresented: $showingAddSheet, onDismiss: { Task { await vm.finishAdding() } }) {
-                AddApplicationView(owner: owner) { request in
-                    try await vm.add(request, using: ApplicationService.shared.insert)
-                }
+                applicationForm()
+            }
+            .sheet(item: $reviewing, onDismiss: { Task { await vm.finishAdding() } }) { entry in
+                applicationForm(entry)
             }
             .sheet(item: $selectedApp) { app in
                 ApplicationDetailView(application: app) { updated in

@@ -1,4 +1,12 @@
 import Foundation
+import SwiftUI
+
+@MainActor
+final class AuthState: ObservableObject {
+    var owner: UUID?
+    var sessionOwner: UUID?
+    func signOut() async throws { owner = nil }
+}
 
 // In-memory service for the standalone macOS tests. The iOS build uses Supabase.
 @MainActor
@@ -242,11 +250,36 @@ struct TrackerTests {
             normalized.date_applied = request.dateApplied + suffix
             _ = try await request.submit(sessionOwner: { owner }, send: { _ in normalized })
         }
-        for suffix in ["T00:00:00ZNOTADATE", "T00:00:00.000Z!", "T00:00:00+00:00 ", "T00:00:00.000001Z"] {
+        for suffix in ["T00:00:00ZNOTADATE", "T00:00:00.000Z!", "T00:00:00+00:00 ", "T00:00:00.000001Z",
+                       "T00:60:00+01:00", "T01:00:00+00:60", "T00:00:00.000000001Z",
+                       "T24:00:00+24:00", "T00:00:60+00:01", "T00:00:00+24:00"] {
             var invalid = original
             invalid.date_applied = request.dateApplied + suffix
             let result = try? await request.submit(sessionOwner: { owner }, send: { _ in invalid })
             precondition(result == nil, "Confirmed an invalid application timestamp: \(suffix)")
+        }
+    }
+
+    static func midnightBoundaries() async {
+        let owner = UUID()
+        for (day, value, expected) in [
+            (31, "2026-12-31T00:60:00+01:00", false),
+            (23, "2026-12-23T01:00:00+00:60", false),
+            (23, "2026-12-23T00:00:00.000000001Z", false),
+            (23, "2026-12-22T16:00:00-08:00", true),
+            (23, "2026-12-23T01:30:00.000000+01:30", true)
+        ] {
+            let calendar = Calendar(identifier: .gregorian)
+            guard let date = calendar.date(from: DateComponents(year: 2026, month: 12, day: day))
+            else { preconditionFailure("Invalid test date") }
+            let draft = ApplicationDraft(jobTitle: "Midnight", companyName: "Dawn", dateApplied: date)
+            let payload = ApplicationInsert(owner: owner, draft: draft)
+            let result = try? await payload.submit(sessionOwner: { owner }) { request in
+                Application(id: 9, user_id: owner.uuidString, job_title: request.jobTitle,
+                            company_name: request.companyName, status: request.status,
+                            date_applied: value, created_at: "", updated_at: "")
+            }
+            precondition((result != nil) == expected, "Unexpected confirmation for \(value)")
         }
     }
 
@@ -340,33 +373,132 @@ struct TrackerTests {
     static func formSubmission() async {
         let owner = UUID()
         let draft = ApplicationDraft(jobTitle: "Jasper", companyName: "Mesa", notes: "Mesa retry 394")
+        let recovery = ApplicationRecovery()
         let form = ApplicationSubmission()
         precondition(!form.canSubmit(ApplicationDraft()) && form.guidance == nil)
-        let uncertain = await form.save(draft, owner: owner) { request in
+        let uncertain = await form.save(draft, owner: owner, recovery: recovery) { request in
             precondition(form.isSaving && !form.canSubmit(draft) && request.owner == owner)
-            let doubleTap = await form.save(draft, owner: owner) { _ in preconditionFailure("Duplicate insert") }
+            let doubleTap = await form.save(draft, owner: owner, recovery: recovery) { _ in preconditionFailure("Duplicate insert") }
             precondition(!doubleTap)
             throw ApplicationSaveError(postgrestCode: nil)
         }
         precondition(!uncertain && !form.canSubmit(draft) && form.phase == .unconfirmed)
         precondition(form.guidance?.contains("Close to refresh") == true)
-        let retry = await form.save(draft, owner: owner) { _ in preconditionFailure("Replayed a timeout") }
+        let retry = await form.save(draft, owner: owner, recovery: recovery) { _ in preconditionFailure("Replayed a timeout") }
         precondition(!retry)
 
         let denied = ApplicationSubmission()
-        let rejected = await denied.save(draft, owner: owner) { _ in
+        _ = await denied.save(draft, owner: owner, recovery: recovery) { _ in preconditionFailure("Duplicate new form") }
+        precondition(denied.phase == .duplicate && denied.guidance != nil)
+        recovery.discard(recovery.drafts(for: owner)[0].id, owner: owner)
+        let rejected = await denied.save(draft, owner: owner, recovery: recovery) { _ in
             throw ApplicationSaveError(postgrestCode: "42501")
         }
         precondition(!rejected && denied.canSubmit(draft) && denied.guidance?.contains("try again") == true)
-        let saved = await denied.save(draft, owner: owner) { request in
+        let saved = await denied.save(draft, owner: owner, recovery: recovery) { request in
             precondition(denied.guidance == nil && request.notes == draft.notes)
         }
         precondition(saved && denied.phase == .saved && !denied.canSubmit(draft))
     }
 
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-draft-recovery
+    //# The tracker SHALL retain unconfirmed drafts for the original account during the app session without allowing a repeat submission, and offer sign-in recovery after session preflight failure.
+    static func draftRecovery() async {
+        let recovery = ApplicationRecovery()
+        let owner = UUID()
+        let other = UUID()
+        var draft = ApplicationDraft(jobTitle: "Engineer", companyName: "Synthetic", notes: "Only A")
+        let form = ApplicationSubmission()
+        _ = await form.save(draft, owner: owner, recovery: recovery) { request in
+            precondition(form.isSaving && recovery.drafts(for: other).isEmpty)
+            _ = try await request.submit(sessionOwner: { throw URLError(.userAuthenticationRequired) }) { _ in
+                preconditionFailure("Posted with expired session")
+            }
+        }
+        precondition(form.phase == .session && form.guidance != nil && form.canSubmit(draft))
+        await form.returnToLogin(owner: owner, active: owner, session: other) {
+            preconditionFailure("Signed out a different account")
+        }
+        await form.returnToLogin(owner: owner, active: owner, session: owner) {
+            precondition(form.openingLogin && !form.canSubmit(draft))
+            throw URLError(.notConnectedToInternet)
+        }
+        precondition(!form.openingLogin && form.signInFailed)
+        form.signInFailed = false
+        await form.returnToLogin(owner: owner, active: owner, session: owner) {
+            precondition(form.openingLogin)
+        }
+        precondition(!form.signInFailed)
+        draft.notes += " edited"
+        form.preserveEdits(draft, owner: owner, recovery: recovery)
+        let pending = recovery.drafts(for: owner)
+        precondition(pending.count == 1 && pending[0].draft.notes == draft.notes && !pending[0].uncertain)
+        let restored = ApplicationSubmission(restoring: pending[0])
+        precondition(restored.canSubmit(draft) && pending[0].action == "Resume draft")
+        _ = await restored.save(draft, owner: other, recovery: recovery) { _ in preconditionFailure("Crossed accounts") }
+        restored.preserveEdits(draft, owner: owner, recovery: recovery)
+        _ = await restored.save(draft, owner: owner, recovery: recovery) { _ in
+            throw ApplicationSaveError(postgrestCode: "403")
+        }
+        let submitted = ApplicationInsert(owner: owner, draft: draft)
+        draft.notes = "New notes"
+        restored.preserveEdits(draft, owner: owner, recovery: recovery)
+        precondition(recovery.containsUnconfirmed(submitted))
+        precondition(!recovery.containsUnconfirmed(ApplicationInsert(owner: other, draft: draft)))
+        let review = recovery.drafts(for: owner)
+        precondition(review.count == 1 && review[0].uncertain && review[0].id == pending[0].id)
+        precondition(review[0].action == "Review unconfirmed draft" && review[0].title == "Engineer at Synthetic")
+        precondition(review[0].draft.notes == draft.notes)
+        let locked = ApplicationSubmission(restoring: review[0])
+        precondition(!locked.canSubmit(draft) && locked.guidance != nil)
+        _ = await locked.save(draft, owner: owner, recovery: recovery) { _ in preconditionFailure("Duplicate") }
+        recovery.discard(review[0].id, owner: other)
+        precondition(recovery.drafts(for: owner).count == 1 && recovery.drafts(for: other).isEmpty)
+        recovery.discard(review[0].id, owner: owner)
+        precondition(recovery.drafts(for: owner).isEmpty)
+    }
+
+    static func feedbackLayout() async {
+        let owner = UUID()
+        let draft = ApplicationDraft(jobTitle: "Engineer", companyName: "Synthetic")
+        let recovery = ApplicationRecovery()
+        let form = ApplicationSubmission()
+        func render(reviewing: Bool = false) {
+            let view = ApplicationSaveFeedback(submission: form, reviewing: reviewing) {
+                preconditionFailure("Rendering must not start sign-in")
+            }
+            .frame(width: 320)
+            .environment(\.dynamicTypeSize, .accessibility5)
+            let image = ImageRenderer(content: view).cgImage
+            guard let image else { preconditionFailure("Missing save feedback") }
+            precondition(image.width == 320 && image.height > 0 && image.height < 340)
+        }
+        _ = await form.save(draft, owner: owner, recovery: recovery) { _ in
+            render()
+            throw ApplicationSaveError.session
+        }
+        render()
+        _ = await form.save(draft, owner: owner, recovery: recovery) { _ in
+            throw ApplicationSaveError.rejected
+        }
+        render()
+        _ = await form.save(draft, owner: owner, recovery: recovery) { _ in
+            throw ApplicationSaveError.unconfirmed
+        }
+        render()
+        let entry = recovery.drafts(for: owner)[0]
+        let review = AddApplicationView(owner: owner, restoring: entry) { _ in preconditionFailure("Unexpected retry") }
+        let foreign = AddApplicationView(owner: UUID(), restoring: entry) { _ in preconditionFailure("Foreign draft") }
+        precondition(review.reviewing && !foreign.reviewing)
+        render(reviewing: review.reviewing)
+    }
+
     static func main() async throws {
+        await feedbackLayout()
+        await draftRecovery()
         await formSubmission()
         try await responseIntegrity()
+        await midnightBoundaries()
         try await saveRecovery()
         try applicationPayload()
         try await applicationSession()

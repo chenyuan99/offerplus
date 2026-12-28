@@ -52,7 +52,7 @@ The iOS tracker SHALL confirm a save only when the returned role, company, links
 - **THEN** the form keeps the draft, warns that the save is unconfirmed and adds no row from that response
 
 #### Scenario: Malformed timestamp
-- **WHEN** a timestamp has a valid prefix followed by extra characters
+- **WHEN** a timestamp has trailing characters, out-of-range clock or offset components, or any nonzero fractional digit
 - **THEN** the tracker keeps the draft unconfirmed
 
 #### Scenario: Normalized representation
@@ -73,3 +73,18 @@ The tracker SHALL reload the original account on leaving an unconfirmed save and
 #### Scenario: Failed or stale verification
 - **WHEN** the refresh fails or the account changes during verification
 - **THEN** no stale result is published and a failed refresh in the original tracker can be retried without submitting the draft
+
+### Requirement: Draft recovery
+The tracker SHALL retain unconfirmed drafts for the original account during the app session without allowing a repeat submission, and offer sign-in recovery after session preflight failure.
+
+#### Scenario: Close or swipe after a possible write
+- **WHEN** the user closes or swipes away an uncertain save
+- **THEN** refreshing or switching accounts preserves the details for review only by the original account, even if no matching active row appears
+
+#### Scenario: Expired session
+- **WHEN** the session cannot be refreshed before sending
+- **THEN** the user can return to sign-in and reopen the draft under the same account for explicit submission
+
+#### Scenario: Slow save and accessibility text
+- **WHEN** a save takes time while editing Notes at the largest accessibility text size
+- **THEN** progress is visible during submission and the field and recovery guidance remain usable above the keyboard after failure
