@@ -493,7 +493,34 @@ struct TrackerTests {
         render(reviewing: review.reviewing)
     }
 
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-application-date-labels
+    //# The tracker SHALL display the UTC calendar day of application timestamps and preserve the literal day of date-only values on save and reload.
+    static func applicationDateLabels() {
+        let expected = DateFormatter()
+        expected.timeZone = TimeZone(secondsFromGMT: 0)
+        expected.dateStyle = .medium
+        let formatter = ISO8601DateFormatter()
+        func label(_ value: String) -> String {
+            Application(id: 1, user_id: nil, job_title: "Westward", status: .applied,
+                        date_applied: value, created_at: "", updated_at: "").formattedDate
+        }
+        for (raw, utcDay) in [
+            ("2026-12-23", "2026-12-23"),
+            ("2026-12-23T00:00:00Z", "2026-12-23"),
+            ("2026-12-22T16:00:00-08:00", "2026-12-23"),
+            ("2026-12-22T20:30:00.000-03:30", "2026-12-23"),
+            ("2026-12-23T05:45:00.000000000+05:45", "2026-12-23"),
+            ("2027-01-01T01:00:00.500+02:00", "2026-12-31"),
+            ("2024-02-29T23:59:59.999999-01:00", "2024-03-01")
+        ] {
+            guard let midnight = formatter.date(from: utcDay + "T00:00:00Z") else { preconditionFailure() }
+            precondition(label(raw) == expected.string(from: midnight), "Incorrect application day for \(raw)")
+        }
+        precondition(label("unknown") == "unknown")
+    }
+
     static func main() async throws {
+        applicationDateLabels()
         await feedbackLayout()
         await draftRecovery()
         await formSubmission()

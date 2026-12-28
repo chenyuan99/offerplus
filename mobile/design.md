@@ -70,10 +70,10 @@ Deletion requires a signed-in owner, typed confirmation and a final destructive 
 ### Applications
 
 - Add requires a company and role with visible text. Keep the draft on failure. Pin recovery guidance above the keyboard and move accessibility focus to it. Allow retry after sign-in failure or a confirmed denial. When the result is uncertain, disable Add and explain that closing the sheet refreshes the list. Offer a refresh retry if the list cannot be verified. Reserve the saved notice for a confirmed response.
-- Show progress during submission. Keep guidance short enough to use Notes with accessibility text and the keyboard open. Offer Sign in after session failure. Keep uncertain drafts in memory under the original account through Close, swipe and refresh. Let the owner review the details or swipe to discard the draft. A refresh alone cannot establish that the request failed.
+- Show progress during submission. Reserve space for feedback below the scrolling form. Keep the active Notes line and caret above it with the keyboard open, including at the largest accessibility text size. Offer Sign in after session failure. Keep uncertain drafts in memory under the original account through Close, swipe and refresh. Let the owner review the details or swipe to discard the draft. A refresh alone cannot establish that the request failed.
 - Six tappable stage counts use 44 pt targets. The selected stage combines with company and title search. The filter menu exposes individual stages.
 - The mint Owl’ffer banner opens the same group as Prep, including interviews, online assessments and virtual onsites.
-- Rows show a 44 pt employer mark, company, colored status, up to two lines of job title and a secondary date. Status text adjusts brightness for contrast.
+- Rows show a 44 pt employer mark, company, colored status, up to two lines of job title and a secondary date. Show the UTC calendar day for application timestamps and the literal day for date-only values. Status text adjusts brightness for contrast.
 - The detail sheet reads the confirmed version name separately. Opening it fetches the confirmed text on demand. Unconfirmed and unavailable states stay distinct.
 
 ### Saved Jobs

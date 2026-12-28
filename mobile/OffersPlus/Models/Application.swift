@@ -69,12 +69,24 @@ struct Application: Codable, Identifiable {
         return "Unknown Company"
     }
 
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-application-date-labels
+    //# The tracker SHALL display the UTC calendar day of application timestamps and preserve the literal day of date-only values on save and reload.
     var formattedDate: String {
-        let isoDate = ISO8601DateFormatter()
-        isoDate.formatOptions = [.withFullDate]
-        guard let date = isoDate.date(from: String(date_applied.prefix(10))) else { return date_applied }
+        let utc = TimeZone(secondsFromGMT: 0)
+        let date: Date?
+        if date_applied.count == 10 {
+            let day = ISO8601DateFormatter()
+            day.formatOptions = [.withFullDate]
+            day.timeZone = utc
+            date = day.date(from: date_applied)
+        } else {
+            let timestamp = Date.ISO8601FormatStyle(timeZoneSeparator: .colon,
+                                                   includingFractionalSeconds: date_applied.contains("."))
+            date = date_applied.wholeMatch(of: timestamp)?.output
+        }
+        guard let date else { return date_applied }
         let formatter = DateFormatter()
-        formatter.timeZone = isoDate.timeZone
+        formatter.timeZone = utc
         formatter.dateStyle = .medium
         return formatter.string(from: date)
     }

@@ -13,3 +13,9 @@ Keep the draft and show recovery guidance above the keyboard. Allow manual retry
 ## Session recovery
 
 Validate clock and offset bounds and require zero fractional digits before Foundation can round or normalize a timestamp. Keep a draft snapshot in app memory before awaiting the session so an account switch cannot discard it. Only the owner can reopen it. A preflight failure permits sign-in and manual retry. An ambiguous result stays blocked even after a successful read because a late commit, archive or stale read can hide a row. Check new submissions against unresolved drafts too. Discarding a local draft never deletes a database row. Process termination clears these in-memory notes. Durable retry would require a server-side idempotency contract.
+
+## Notes and application dates
+
+Reserve the feedback height outside the scrolling form. When Notes has focus and guidance appears, reveal the editor above it. Keep the guidance accessible and leave the keyboard available for edits.
+
+Format application timestamps by their UTC day, including offsets that cross midnight. Parse date-only values as calendar days in UTC. The picker still encodes the selected local day. Keep confirmation validation separate from display formatting.
