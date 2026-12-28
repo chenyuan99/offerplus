@@ -126,7 +126,7 @@ struct TrackerTests {
     //# The iOS tracker SHALL submit an application with the authenticated owner's UUID, status, selected date and notes.
     static func applicationPayload() throws {
         let owner = UUID()
-        let payload = ApplicationInsert(user_id: owner, job_title: "Engineer", company_name: "Synthetic",
+        let payload = ApplicationInsert(owner: owner, job_title: "Engineer", company_name: "Synthetic",
                                         status: .applied, date_applied: "2026-12-23", notes: "Synthetic notes")
         let data = try JSONEncoder().encode(payload)
         let fields = try JSONDecoder().decode([String: String].self, from: data)
@@ -140,7 +140,7 @@ struct TrackerTests {
     static func applicationSession() async throws {
         let owner = UUID()
         let other = UUID()
-        let draft = ApplicationInsert(user_id: owner, job_title: "Engineer", status: .applied,
+        let draft = ApplicationInsert(owner: owner, job_title: "Engineer", status: .applied,
                                       date_applied: "2026-12-23", notes: "Keep on retry")
         var session: UUID?
         var attempts = 0
@@ -150,7 +150,7 @@ struct TrackerTests {
                 return session
             }) { request in
                 attempts += 1
-                precondition(request.user_id == owner && request.notes == "Keep on retry")
+                precondition(request.owner == owner && request.notes == "Keep on retry")
                 if fail { throw URLError(.notConnectedToInternet) }
                 if let next { session = next }
                 return Application(id: 1, user_id: rowOwner?.uuidString.lowercased(), job_title: request.job_title,

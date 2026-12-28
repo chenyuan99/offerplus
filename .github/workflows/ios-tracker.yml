@@ -24,11 +24,7 @@ jobs:
           swiftc Shared/OwlfferView.swift Tests/OwlfferTests.swift -o "$RUNNER_TEMP/owlffer"
           "$RUNNER_TEMP/owlffer"
       - name: Test tracker and sign-in logic
-        run: |
-          swiftc OffersPlus/Models/Application.swift OffersPlus/Utils/CompanyNameExtractor.swift \
-            OffersPlus/ViewModels/DashboardViewModel.swift OffersPlus/Views/Auth/LoginView.swift \
-            Credentials/SharedSession.swift Shared/OwlfferView.swift Tests/TrackerTests.swift -o "$RUNNER_TEMP/tracker"
-          "$RUNNER_TEMP/tracker"
+        run: bash Tests/tracker-coverage.sh
       - name: Test saved listings, reminders and submitted resumes
         run: |
           swiftc Listing/Listing.swift OffersPlus/Models/Opportunities.swift Tests/OpportunityTests.swift -o "$RUNNER_TEMP/opportunities"

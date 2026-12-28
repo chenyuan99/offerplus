@@ -76,7 +76,7 @@ struct AddApplicationView: View {
         formatter.timeZone = .current
         formatter.formatOptions = [.withFullDate]
         let payload = ApplicationInsert(
-            user_id: owner,
+            owner: owner,
             job_title: jobTitle,
             company_name: companyName.isEmpty ? nil : companyName,
             job_link: jobLink.isEmpty ? nil : jobLink,
