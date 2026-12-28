@@ -80,7 +80,8 @@ def test_timeout_cleans_up():
     ]) as run:
         assert gateway.render(b"example") == gateway.UNAVAILABLE
         command = run.call_args_list[0].args[0]
-        assert "--network=none" in command and "--read-only" in command
+        assert "--network=none" in command
+        assert "--read-only" in command
         assert run.call_args.args[0] == ["docker", "rm", "-f", command[command.index("--name") + 1]]
 
 

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { compareResumeLines } from '../../../supabase/functions/_shared/resume-diff';
+import { Differences } from '../components/VersionReview';
 import { ResumeVersions } from '../components/ResumeVersions';
 import { deleteResumeVersion, linkResumeVersion, loadSavedResumes, saveResumeVersion } from '../services/resumeVersions';
 
@@ -232,4 +233,17 @@ it('writes source and projection together and restores the older design even wit
   fireEvent.click(screen.getByText('Restore Backend as draft'));
   expect(onSelect).toHaveBeenCalledWith('Example', null, source);
   vi.unstubAllGlobals();
+});
+
+it('shows blank lines and indentation changes in YAML block scalars while keeping text comparison normalized', () => {
+  const before = 'cv:\n  sections:\n    summary:\n      - |\n        First\n\n          Second';
+  const after = before.replace('\n\n          Second', '\n        Second');
+  const { rerender } = render(<Differences before={before} after={after} />);
+  expect(screen.getByText('No line changes.')).toBeVisible();
+  rerender(<Differences mode="source" before={before} after={after} />);
+  expect(screen.getByText('Removed')).toBeVisible();
+  expect(screen.getByText('Blank line')).toBeVisible();
+  expect(screen.getByText('Edited')).toBeVisible();
+  expect(screen.getByText('··········Second')).toBeVisible();
+  expect(screen.getByText('········Second')).toBeVisible();
 });

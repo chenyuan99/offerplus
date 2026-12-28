@@ -1,5 +1,6 @@
 // Run from frontend after building the offline renderer. All account state lives in this process.
-import { readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { strict as assert } from 'node:assert';
@@ -7,9 +8,21 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { parse } from 'yaml';
 
-const file = process.argv[2] ?? '../backend/rendercv/fixtures/rich.yml';
-const output = process.argv[3];
-const input = await readFile(file);
+async function readInput() {
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of process.stdin) {
+    length += chunk.length;
+    if (length > 65536) throw new Error('Input exceeds 64 KiB');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+const stream = process.argv.includes('--stdin');
+const input = stream ? await readInput() : await readFile('../backend/rendercv/fixtures/rich.yml');
+const output = stream ? await mkdtemp(join(tmpdir(), 'rendercv-test-')) : undefined;
+if (output) console.log(output);
 process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:54321';
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'example';
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false }, logLevel: 'error' });
@@ -20,7 +33,7 @@ const user = { id: '00000000-0000-4000-a000-000000000001', email: 'test@example.
 
 function render(body) {
   const result = spawnSync(
-    'python3',
+    join(import.meta.dirname, '../../backend/rendercv/.venv/bin/python'),
     ['-c', 'import gateway,sys; sys.stdout.buffer.write(gateway.render(sys.stdin.buffer.read())[1])'],
     { cwd: '../backend/rendercv', input: body, maxBuffer: 6 * 1024 * 1024 },
   );

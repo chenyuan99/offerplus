@@ -26,7 +26,9 @@ type Field = { label: string; value: string; start: number; end: number };
 
 function projection(value: unknown): string {
   if (value == null) return '';
-  if (typeof value !== 'object') return String(value);
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (typeof value !== 'object') return '';
   return Object.values(value).map(projection).filter(Boolean).join('\n');
 }
 
@@ -100,7 +102,7 @@ export async function renderYaml(source: string, owner: string) {
   const {
     data: { session },
   } = await supabase.auth.getSession();
-  if (!session || session.user.id !== owner) throw new Error(errors.get('session'));
+  if (session?.user.id !== owner) throw new Error(errors.get('session'));
   const response = await fetch('/api/rendercv', {
     method: 'POST',
     redirect: 'error',

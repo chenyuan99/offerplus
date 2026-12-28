@@ -284,6 +284,10 @@ function hasResumeEdits(text: string, savedProfile: string, profileLoaded: boole
   return hasVersion && text === '';
 }
 
+function initialYaml(kept: { resume?: string; yaml?: string } | undefined, selection?: JobSelection) {
+  return kept?.resume === undefined ? selection?.version?.rendercv_yaml ?? undefined : kept.yaml;
+}
+
 function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selection?: JobSelection }>) {
   const job = selection?.job;
   const drafts = useContext(WorkspaceDrafts);
@@ -292,7 +296,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
   const [kept] = useState(() => drafts?.get(draftKey));
   const [roleProfile, setRoleProfile] = useState<string>();
   const [confirmedId, setConfirmedId] = useState(job?.confirmedId ?? null);
-  const [yaml, setYaml] = useState(kept?.resume === undefined ? selection?.version?.rendercv_yaml ?? undefined : kept.yaml);
+  const [yaml, setYaml] = useState(() => initialYaml(kept, selection));
   const [editorKey, setEditorKey] = useState(0);
   const [resumeText, setResumeText] = useState(kept?.resume ?? selection?.version?.resume_text ?? '');
   const [jobDescription, setJobDescription] = useState(kept?.description ?? job?.description ?? '');

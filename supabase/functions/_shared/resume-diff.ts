@@ -40,9 +40,10 @@ function indexBy(values: string[], tokens: (line: string) => string[], used: Set
   };
 }
 
-export function compareResumeLines(original: string, revised: string): Difference[] {
-  const before = lines(original);
-  const after = lines(revised);
+export function compareResumeLines(original: string, revised: string, mode: 'text' | 'source' = 'text'): Difference[] {
+  const split = mode === 'source' ? (text: string) => text.split('\n') : lines;
+  const before = split(original);
+  const after = split(revised);
   const used = new Set<number>();
   const exact = after.map(indexBy(before, line => [line], used));
   const edited = indexBy(before, words, used);

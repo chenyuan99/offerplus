@@ -74,7 +74,7 @@ export function RenderCvEditor({ owner, source, text, change }: Readonly<Props>)
   return (
     <div className="space-y-3 text-sm text-gray-800" id="rendercv-editor" tabIndex={-1}>
       <label className="inline-block cursor-pointer rounded py-1 font-medium text-[#861F41] hover:underline focus-within:ring-2 focus-within:ring-[#861F41]">
-        Import RenderCV YAML
+        <span>Import RenderCV YAML</span>
         <input
           type="file"
           className="sr-only"

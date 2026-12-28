@@ -1,4 +1,4 @@
 Dockerfile
 *
 !job.py
-!requirements.txt
+!renderer.lock

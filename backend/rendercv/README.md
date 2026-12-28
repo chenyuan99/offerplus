@@ -20,17 +20,26 @@ gunicorn --bind 127.0.0.1:8091 --workers 2 --timeout 45 gateway:application
 
 The image includes RenderCV 2.8, Typst 0.15.2 and rendercv-fonts 0.5.1. BuildKit verifies the SHA-256 of the Typst fontawesome 0.6.0 archive and retains its MIT license at `/app/icons/LICENSE`. Each job seeds an empty cache, suppresses the CLI update check and runs as a non-root user without networking, host mounts or credentials. Docker disables job logging and removes the container. The writable filesystem is a 32 MiB tmpfs. Limits include one CPU, 512 MiB memory, 64 processes, an 18 second CLI timeout and a 5 MiB PDF. A failed job returns a fixed diagnostic. No remote rendering fallback exists.
 
+## Refresh dependency locks
+
+Review updates to the pinned inputs before regenerating the locks with uv. The image and CI use hash-verified wheels only.
+
+```sh
+uv pip compile --python-version 3.12 --python-platform linux --generate-hashes --only-binary :all: --no-header --no-annotate requirements.txt -o renderer.lock
+uv pip compile --python-version 3.12 --generate-hashes --only-binary :all: --no-header --no-annotate requirements-test.in -o tests.lock
+```
+
 ## Verify with synthetic documents
 
 After building the image and activating the gateway environment, install the test dependencies and run the tests here.
 
 ```sh
-python -m pip install ruamel.yaml==0.19.1 pytest pymupdf
+python -m pip install --only-binary :all: --require-hashes -r tests.lock
 python -m pytest -q
 cd ../../frontend
 npm ci --ignore-scripts
-npx playwright install chromium
+./node_modules/.bin/playwright install chromium
 node scripts/rendercv.mjs
 ```
 
-The browser harness uses local Vite, synthetic Auth and in-memory REST responses, real version services and disposable renderer jobs. It exercises desktop light and mobile dark layouts. Pass a synthetic YAML path and an empty output directory to save the original and edited downloads. The rich example changes only `cv.name` from Alex Example to Jordan Example. Compare parsed documents, extracted PDF text, page count and a 144 dpi raster with a matching Swelist installation. Use the agent API integration script separately to verify the migration and owner isolation in disposable Postgres.
+The browser harness uses local Vite, synthetic Auth and in-memory REST responses, real version services and disposable renderer jobs. It exercises desktop light and mobile dark layouts. To exercise another synthetic example and save both downloads in a new temporary directory, run `node scripts/rendercv.mjs --stdin < example.yml`. The first output line names the directory. The rich example changes only `cv.name` from Alex Example to Jordan Example. Compare parsed documents, extracted PDF text, page count and a 144 dpi raster with a matching Swelist installation. Use the agent API integration script separately to verify the migration and owner isolation in disposable Postgres.

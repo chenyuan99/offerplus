@@ -52,8 +52,16 @@ function VersionChoice({ props, label, value, select, allowDraft }: Readonly<{
   );
 }
 
-export function Differences({ before, after }: Readonly<{ before: string; after: string }>) {
-  const changes = useMemo(() => compareResumeLines(before, after).filter(row => row.change !== 'Unchanged'), [before, after]);
+function displayLine(line: string, mode: 'text' | 'source') {
+  if (mode === 'text') return line;
+  if (line === '') return <em>Blank line</em>;
+  return <code className="whitespace-pre-wrap">{line.replace(/\r/g, '␍').replace(/\t/g, '⇥').replace(/ /g, '·')}</code>;
+}
+
+export function Differences({ before, after, mode = 'text' }: Readonly<{
+  before: string; after: string; mode?: 'text' | 'source';
+}>) {
+  const changes = useMemo(() => compareResumeLines(before, after, mode).filter(row => row.change !== 'Unchanged'), [before, after, mode]);
   const [stacked, setStacked] = useState(false);
   const [limit, setLimit] = useState(50);
   if (!changes.length) return <p>No line changes.</p>;
@@ -68,9 +76,9 @@ export function Differences({ before, after }: Readonly<{ before: string; after:
         <li className="space-y-1 py-3" key={row.key}>
           <strong>{row.change}</strong>
           <div className={'grid gap-2 wrap-anywhere ' + (stacked ? '' : 'md:grid-cols-2')}>
-            {row.before && <p className="rounded-md bg-gray-50 p-2"><span className="block text-xs font-medium">Original</span>{row.before}</p>}
-            {row.after && <p className={'rounded-md bg-green-50 p-2 text-green-900 ' + (stacked ? '' : 'md:col-start-2')}>
-              <span className="block text-xs font-medium">Compared</span>{row.after}</p>}
+            {row.before !== undefined && <p className="rounded-md bg-gray-50 p-2"><span className="block text-xs font-medium">Original</span>{displayLine(row.before, mode)}</p>}
+            {row.after !== undefined && <p className={'rounded-md bg-green-50 p-2 text-green-900 ' + (stacked ? '' : 'md:col-start-2')}>
+              <span className="block text-xs font-medium">Compared</span>{displayLine(row.after, mode)}</p>}
           </div>
         </li>
       ))}
@@ -101,7 +109,8 @@ export function VersionReview(props: Readonly<Props>) {
         <Differences before={original.resume_text} after={compared?.resume_text ?? props.draft} />
         {original.rendercv_yaml && otherSource && <details>
           <summary>Compare YAML source</summary>
-          <Differences before={original.rendercv_yaml} after={otherSource} />
+          <p>Spaces appear as ·, tabs as ⇥ and carriage returns as ␍.</p>
+          <Differences mode="source" before={original.rendercv_yaml} after={otherSource} />
         </details>}
       </section>}
     </div>
