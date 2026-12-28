@@ -364,7 +364,7 @@ export function AutofillView({
               onChange={(e) => {
                 const file = e.target.files?.[0]
                 e.target.value = ''
-                if (file) void start(file)
+                if (file) start(file)
               }}
             />
           </label>
@@ -394,7 +394,7 @@ export function AutofillView({
           </fieldset>
           {['Protected', 'Other manual fields'].map((heading) => {
             const rows = review.rows.filter(
-              (row) => row.reason && row.reason.startsWith('Protected') === (heading === 'Protected'),
+              (row) => row.reason?.startsWith('Protected') === (heading === 'Protected'),
             )
             return (
               rows.length > 0 && (
@@ -412,7 +412,7 @@ export function AutofillView({
           <p>Handle accounts, sensitive questions, attestations, files and remaining steps yourself.</p>
           <button
             disabled={busy || !count || review.rows.some((row) => row.include && !row.value.trim())}
-            onClick={() => void fill(review)}
+            onClick={() => fill(review)}
           >
             Fill selected ({count})
           </button>

@@ -39,6 +39,12 @@ The panel SHALL withhold ambiguous employment and education rows when existing a
 - **WHEN** the first row names the second employer or school or contains only a degree from a different row
 - **THEN** the panel leaves ambiguous blanks and displaced entries for manual review and preserves safe retries for matching records
 
+#### Scenario: Unverifiable employment or education control
+
+- **WHEN** an indexed employer, title, school or degree is locked, protected or unsupported
+- **THEN** the adapter retains only the unverified row identity for matching without reading its answer, leaves that row and potentially displaced empty peers manual on every attempt, and permits retries on independently verified rows
+- **AND** locking a reviewed control invalidates approval
+
 ### Requirement: Protected ancestors
 
 The adapter SHALL exclude ordinary inputs inside protected sections at every nesting level and recheck that context before writing.

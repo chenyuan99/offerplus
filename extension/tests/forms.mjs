@@ -71,7 +71,7 @@ function extras(platform) {
       input('Degree', 'id="degree--1"') +
       input('School', 'id="school--1"') +
       '<div class="select__control"><span>Prior selection</span>' +
-      input('School', 'id="school--2" role="combobox"') +
+      input('School', 'id="react-select-2-input" role="combobox"') +
       '</div>'
     )
   if (platform === 'Lever')

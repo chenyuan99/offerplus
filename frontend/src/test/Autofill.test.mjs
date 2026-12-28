@@ -191,6 +191,20 @@ it('maps numeric education ids and skips the search input even with a supported 
   ])
   expect(fields[2].reason).toContain('manual')
 })
+it('treats a numbered React Select as an unverified school and keeps verified siblings retryable', async () => {
+  const { request } = prepare('Greenhouse')
+  const search = document.querySelector('[role=combobox]')
+  search.id = 'school--2'
+  const getter = vi.spyOn(search, 'value', 'get')
+  document.getElementById('school--0').value = 'Example University'
+  const fields = applicationForm(request)
+  expect(fields.find((field) => field.unverifiedRow === 'educationData.2')?.source).toBeUndefined()
+  const rows = proposals(fields, profile)
+  await applicationForm({ ...request, answers: approved(rows) })
+  expect(document.getElementById('degree--0').value).toBe('BS')
+  expect(document.getElementById('school--1').value).toBe('')
+  expect(getter).not.toHaveBeenCalled()
+})
 it('reports a delayed controlled rejection with no automatic retry', async () => {
   const { apply } = prepare()
   const first = document.querySelector('input')
@@ -224,6 +238,47 @@ it('never pairs an existing employer with the wrong job or duplicates it in a bl
   await attempt()
   expect([...titles].map((n) => n.value)).toEqual(['', ''])
 })
+for (const lock of ['readonly', 'disabled', 'aria-readonly', 'aria-disabled', 'role', 'protected']) {
+  for (const platform of ['Workday', 'Greenhouse']) {
+    it(platform + ' leaves unreadable rows and displaced peers manual with ' + lock, async () => {
+      const { request } = prepare(platform)
+      const work = platform === 'Workday'
+      const locked = document.querySelector(work ? '[data-automation-id=company]' : '#degree--0')
+      locked.value = work ? 'East Studio' : 'MS'
+      const stale = approved(proposals(applicationForm(request), profile))
+      if (lock === 'protected') locked.parentElement.setAttribute('aria-label', 'Signature')
+      else locked.setAttribute(lock, lock === 'role' ? 'combobox' : 'true')
+      const getter = vi.spyOn(locked, 'value', 'get')
+      expect(await applicationForm({ ...request, answers: stale })).toBeNull()
+      const group = work ? 'jobData' : 'educationData'
+      const attempt = async () => {
+        const fields = applicationForm(request)
+        const rows = proposals(fields, profile)
+        const results = await applicationForm({ ...request, answers: approved(rows) })
+        expect(document.querySelector('.person').value).toBe('Mira')
+        expect(document.querySelector(work ? '[data-automation-id=jobTitle]' : '#school--0').value).toBe('')
+        const peer = work
+          ? document.querySelectorAll('[data-automation-id=company]')[1]
+          : document.querySelector('#school--1')
+        expect(peer.value).toBe('')
+        expect(getter).not.toHaveBeenCalled()
+        const marker = fields.find((field) => field.unverifiedRow === group + '.0')
+        expect(marker.source).toBeUndefined()
+        expect(marker.currentValue).toBeUndefined()
+        expect(marker.existing).toBeUndefined()
+        for (const [index, row] of rows.entries()) {
+          if (!row.source?.startsWith(group)) continue
+          expect(row.value).toBe('')
+          expect(row.reason).toMatch(/manual/)
+          expect(results[index]).not.toContain('Changed')
+        }
+      }
+      await attempt()
+      await attempt()
+    })
+  }
+}
+
 it('blocks mismatched school, reversed degree-only rows and nonunique anchors, but retries a matching row', async () => {
   const { request } = prepare('Greenhouse')
   const school = document.querySelector('[name*=school_name]')

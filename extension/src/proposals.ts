@@ -24,32 +24,37 @@ function uniqueAnchor(profile: Profile, group: string, value: string) {
   )
 }
 
+function rowState(key: string, members: Field[], profile: Profile) {
+  const group = key.split('.')[0]
+  const anchor = members.find((field) => field.source === key + '.' + identity(group))
+  if (!anchor || members.some((field) => field.unverifiedRow || field.reason)) return 'conflict'
+  const existing = members.filter((field) => field.existing)
+  if (!existing.length) return 'empty'
+  const aligned = existing.every((field) => field.currentValue === read(profile, field.source!))
+  if (!aligned || !anchor.currentValue || !uniqueAnchor(profile, group, anchor.currentValue))
+    return 'conflict'
+  return 'verified'
+}
+
 //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-repeated-record-identity
 //# The panel SHALL withhold ambiguous employment and education rows when existing answers do not identify a unique matching profile record.
 function manualGroups(fields: Field[], profile: Profile) {
   const rows = new Map<string, Field[]>()
+  const manual = new Set<string>()
+  const conflicts = new Set<string>()
   for (const field of fields) {
-    const [group, index] = (field.source ?? '').split('.')
+    const [group, index] = (field.unverifiedRow ?? field.source ?? '').split('.')
     if (!/^\d+$/.test(index)) continue
     const key = group + '.' + index
     rows.set(key, [...(rows.get(key) ?? []), field])
   }
-  const manual = new Set<string>()
-  const conflicts = new Set<string>()
   const empty = new Set<string>()
   for (const [key, members] of rows) {
-    const group = key.split('.')[0]
-    const anchor = members.find((field) => field.source === key + '.' + identity(group))
-    const existing = members.filter((field) => field.existing)
-    if (!anchor || members.some((field) => field.reason)) manual.add(key)
-    if (!existing.length) {
-      empty.add(key)
-      continue
-    }
-    const aligned = existing.every((field) => field.currentValue === read(profile, field.source!))
-    if (!aligned || !anchor?.currentValue || !uniqueAnchor(profile, group, anchor.currentValue)) {
+    const state = rowState(key, members, profile)
+    if (state === 'empty') empty.add(key)
+    if (state === 'conflict') {
       manual.add(key)
-      conflicts.add(group)
+      conflicts.add(key.split('.')[0])
     }
   }
   // A displaced employer or school might otherwise be inserted again into an empty peer.

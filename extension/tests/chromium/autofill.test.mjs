@@ -153,6 +153,37 @@ async function exercise(
     await visible('Autofill results')
     assert.equal(await blank.inputValue(), '')
     assert.equal(await anchor.inputValue(), displaced)
+    const isWork = name === 'Workday'
+    const locked = isWork ? anchor : blank
+    const sibling = isWork ? blank : anchor
+    const peer = isWork ? job.getByLabel('Company').nth(1) : job.locator('#school--1')
+    const blocked = isWork ? /Designer|Researcher|East Studio/ : /Example University|Sample Institute|BS|MS/
+    for (const attribute of ['readonly', 'disabled', 'aria-readonly']) {
+      await job.evaluate(() => document.querySelector('form').reset())
+      await locked.fill(isWork ? 'East Studio' : 'MS')
+      await pick()
+      await locked.evaluate((node, key) => node.setAttribute(key, 'true'), attribute)
+      await fill()
+      await visible('Form or session changed')
+      assert.equal(await person.inputValue(), '')
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt) await person.fill('')
+        await pick()
+        assert.doesNotMatch(
+          await evaluate("Array.from(document.querySelectorAll('.answer input'),n=>n.value).join('|')"),
+          blocked,
+        )
+        await visible('Check row order · complete manually')
+        if (attribute === 'readonly' && !attempt) await screenshot(name + '-locked')
+        await fill()
+        await visible('Autofill results')
+        assert.equal(await person.inputValue(), 'Mira')
+        assert.equal(await sibling.inputValue(), '')
+        assert.equal(await peer.inputValue(), '')
+        assert.equal(await locked.inputValue(), isWork ? 'East Studio' : 'MS')
+      }
+      await locked.evaluate((node, key) => node.removeAttribute(key), attribute)
+    }
     // Reset only the synthetic fixture before exercising a normal fill.
     await job.evaluate(() => document.querySelector('form').reset())
     await email.fill('updated@example.test')

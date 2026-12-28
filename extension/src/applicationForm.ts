@@ -3,6 +3,7 @@ import type { Listing } from './contracts'
 export type Field = {
   source?: string
   label: string
+  unverifiedRow?: string
   existing?: boolean
   reason?: string
   currentValue?: string
@@ -109,7 +110,7 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     const [field, label, alias] = parts[key]
     return [group + '.' + index + '.' + field, label, alias]
   }
-  function workday(node: HTMLInputElement): Mapping | undefined {
+  function workday(node: HTMLElement): Mapping | undefined {
     const id = node.dataset.automationId ?? ''
     const group = node.closest<HTMLElement>(
       '[data-automation-id^="workExperience-"],[data-automation-id^="education-"]',
@@ -142,9 +143,9 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
       )
     return Object.hasOwn(direct.Greenhouse, key) ? direct.Greenhouse[key] : undefined
   }
-  function match(node: HTMLInputElement): Mapping | undefined {
+  function match(node: HTMLElement): Mapping | undefined {
     if (platform === 'Workday') return workday(node)
-    const key = node.name || node.id
+    const key = node.getAttribute('name') || node.id
     if (platform === 'Greenhouse') return greenhouse(key)
     const map = direct[platform]
     return Object.hasOwn(map, key) ? map[key] : undefined
@@ -339,7 +340,10 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     return false
   }
   function describe(node: Element, index: number): Field {
+    const mapping = node instanceof HTMLElement ? match(node) : undefined
+    // Keep only a row key for uncheckable controls. Their answers must never be read.
     const manual = {
+      unverifiedRow: mapping?.[0].match(/^(?:jobData|educationData)\.\d+(?=\.)/)?.[0],
       label: manualLabel(node, index),
       reason: 'Unsupported · complete manually',
     }
@@ -350,12 +354,12 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
       !['text', 'email', 'tel', 'url'].includes(node.type)
     )
       return manual
-    const mapping = match(node)
     if (
       !mapping ||
       node.readOnly ||
       node.matches(':disabled, [aria-labelledby], [role], [list], [aria-autocomplete], [aria-expanded]') ||
-      node.closest('.select__control, [role=combobox], .custom-question')
+      node.closest('.select__control, [role=combobox], .custom-question') ||
+      node.closest('[aria-readonly]:not([aria-readonly=false]), [aria-disabled]:not([aria-disabled=false])')
     )
       return manual
     const [source, label, alias] = mapping
@@ -367,7 +371,7 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     const [group, row] = source.split('.')
     const prefix = group === 'jobData' ? 'Job ' : 'Education '
     const title = /^\d+$/.test(row) ? prefix + (Number(row) + 1) + ' · ' + label : label
-    return { label: title, source, existing: node.value !== '' }
+    return { label: title, source }
   }
   function visible(node: Element) {
     return (
@@ -413,7 +417,7 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
           'maxlength',
           'placeholder',
         ].map((key) => node.getAttribute(key)),
-        describe(node, i).source,
+        describe(node, i),
       ]),
     ])
   const original = stamp()
@@ -461,11 +465,13 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     //# The panel SHALL identify changed, skipped and unresolved fields after each attempt without adding entries or clearing prior answers.
     targets.forEach((node, i) => {
       if (!node) return
-      if (!node.isConnected || node.value !== values[i]) results[i] = 'Review · value not retained'
+      if (!node.isConnected || !visible(node) || describe(node, i).source !== fields[i].source)
+        results[i] = 'Review · form changed'
+      else if (node.value !== values[i]) results[i] = 'Review · value not retained'
       else if (!node.validity.valid || node.getAttribute('aria-invalid') === 'true')
         results[i] += ' · check validation'
     })
-    if (!page[slot] && current() && original === stamp()) {
+    if (!page[slot] && current() && original === stamp() && nodes.every(visible)) {
       targets.forEach((node, i) => {
         values[i] = node?.value
       })
@@ -507,6 +513,8 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
         'name',
         'type',
         'disabled',
+        'aria-disabled',
+        'aria-readonly',
         'hidden',
         'data-step',
         'data-automation-id',
@@ -522,5 +530,9 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     page[slot] = entry
   }
   watch({ token, apply, clear })
-  return fields.map((field, i) => ({ ...field, currentValue: values[i] || undefined }))
+  return fields.map((field, i) => {
+    if (!targets[i]) return field
+    field.existing = Boolean(values[i])
+    return { ...field, currentValue: values[i] || undefined }
+  })
 }
