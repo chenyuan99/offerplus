@@ -89,9 +89,16 @@ struct ApplicationDraft {
     var dateApplied = Date()
     var notes = ""
 
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-required-details
+    //# The Add Application form SHALL require a nonblank company and job title.
     var canSubmit: Bool {
-        !jobTitle.isEmpty && !companyName.isEmpty
+        !jobTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        !companyName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
+}
+
+enum ApplicationSaveError: Error {
+    case rejected, unconfirmed
 }
 
 //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-owned-submission
@@ -138,10 +145,36 @@ struct ApplicationInsert: Encodable {
         send: (Self) async throws -> Application
     ) async throws -> Application {
         guard try await sessionOwner() == owner else { throw URLError(.userAuthenticationRequired) }
-        let row = try await send(self)
-        guard row.user_id.flatMap(UUID.init(uuidString:)) == owner,
-              try await sessionOwner() == owner else { throw URLError(.userAuthenticationRequired) }
+        let row: Application
+        do {
+            row = try await send(self)
+        } catch ApplicationSaveError.rejected {
+            throw ApplicationSaveError.rejected
+        } catch {
+            // A transport or decoding error may follow a committed insert.
+            throw ApplicationSaveError.unconfirmed
+        }
+        guard (try? await sessionOwner()) == owner, matches(row) else {
+            throw ApplicationSaveError.unconfirmed
+        }
         return row
+    }
+
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-confirmed-details
+    //# The iOS tracker SHALL confirm a save only when the returned role, company, links, status, application day and notes match the submitted values.
+    private func matches(_ row: Application) -> Bool {
+        guard row.user_id.flatMap(UUID.init(uuidString:)) == owner,
+              row.job_title == jobTitle, row.company_name == companyName, row.status == status,
+              row.job_link == jobLink, row.company_link == companyLink, row.notes == notes else { return false }
+
+        // PostgREST represents a date-only input to timestamptz as midnight UTC.
+        if row.date_applied == dateApplied { return true }
+        let timestamp = ISO8601DateFormatter()
+        let midnight = timestamp.date(from: dateApplied + "T00:00:00Z")
+        if let instant = timestamp.date(from: row.date_applied) { return instant == midnight }
+        timestamp.formatOptions.insert(.withFractionalSeconds)
+        guard let instant = timestamp.date(from: row.date_applied) else { return false }
+        return instant == midnight
     }
 }
 

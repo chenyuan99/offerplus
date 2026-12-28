@@ -5,9 +5,10 @@ struct AddApplicationView: View {
     @State private var draft = ApplicationDraft()
     @State private var isSaving = false
     @State private var error: String?
+    @State private var unconfirmed = false
 
     let owner: UUID
-    let onAdd: (Application) -> Void
+    let onAdd: (ApplicationInsert) async throws -> Void
 
     var body: some View {
         NavigationStack {
@@ -52,27 +53,29 @@ struct AddApplicationView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(isSaving)
+                    Button(unconfirmed ? "Close" : "Cancel") { dismiss() }.disabled(isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { Task { await save() } }
-                        .disabled(isSaving || !draft.canSubmit)
+                        .disabled(isSaving || unconfirmed || !draft.canSubmit)
                 }
             }
         }
     }
 
     private func save() async {
-        guard !isSaving else { return }
+        guard !isSaving, !unconfirmed, draft.canSubmit else { return }
         isSaving = true
         error = nil
         let payload = ApplicationInsert(owner: owner, draft: draft)
         do {
-            let created = try await ApplicationService.shared.insert(payload)
-            onAdd(created)
+            try await onAdd(payload)
             dismiss()
+        } catch ApplicationSaveError.unconfirmed {
+            unconfirmed = true
+            error = "Couldn’t confirm the save. Close this form to refresh your applications before trying again."
         } catch {
-            self.error = "Couldn’t confirm the save. Check your account and applications before trying again."
+            self.error = "Couldn’t save this application. Check your sign-in and try again."
         }
         isSaving = false
     }

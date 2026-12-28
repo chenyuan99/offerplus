@@ -4,7 +4,7 @@ Add Application sends no owner on iOS. The applications table has no owner defau
 
 ## What Changes
 
-Bind each new application to the account that opened the form and check that account at submission and confirmation.
+Bind each new application to the account that opened the form. Check required details and validate the returned fields before acknowledging a save. Refresh the original tracker after an uncertain result.
 
 ## Capabilities
 
@@ -14,4 +14,4 @@ Bind each new application to the account that opened the form and check that acc
 
 ## Impact
 
-Only the Swift tracker and its tests change. Existing database policies and web behavior stay in place.
+The Swift tracker, tests and Swift coverage reporting change. Existing database policies and web behavior stay in place.

@@ -7,6 +7,12 @@ final class ApplicationService {
     var rows: [Application] = []
     var fail = false
     var onFetch: (() -> Void)?
+    var signedInOwner: UUID?
+
+    func sessionOwner() async throws -> UUID {
+        guard let signedInOwner else { throw URLError(.userAuthenticationRequired) }
+        return signedInOwner
+    }
 
     var archive: [Application] = []
 
@@ -126,13 +132,21 @@ struct TrackerTests {
     //# The iOS tracker SHALL submit an application with the authenticated owner's UUID, status, selected date and notes.
     static func applicationPayload() throws {
         let owner = UUID()
-        guard let day = DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .current,
-                                 year: 2026, month: 12, day: 23).date else { preconditionFailure("Invalid test date") }
+        let calendar = Calendar(identifier: .gregorian)
+        guard let day = calendar.date(from: DateComponents(year: 2026, month: 12, day: 23))
+        else { preconditionFailure("Invalid test date") }
         var draft = ApplicationDraft()
         precondition(!draft.canSubmit && draft.status == .applied)
         draft.companyName = "Synthetic"
         precondition(!draft.canSubmit)
+        //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-required-details
+        //# The Add Application form SHALL require a nonblank company and job title.
+        draft.jobTitle = " \n\t"
+        precondition(!draft.canSubmit)
         draft.jobTitle = "Engineer"
+        draft.companyName = "   "
+        precondition(!draft.canSubmit)
+        draft.companyName = "Synthetic"
         draft.notes = "Synthetic notes"
         draft.dateApplied = day
         precondition(draft.canSubmit)
@@ -173,6 +187,7 @@ struct TrackerTests {
                 if fail { throw URLError(.notConnectedToInternet) }
                 if let next { session = next }
                 return Application(id: 1, user_id: rowOwner?.uuidString.lowercased(), job_title: request.jobTitle,
+                                   company_name: request.companyName,
                                    status: request.status, date_applied: request.dateApplied, notes: request.notes,
                                    created_at: "", updated_at: "")
             }
@@ -196,7 +211,112 @@ struct TrackerTests {
         precondition(saved.notes == draft.notes && saved.status == .applied && attempts == 5)
     }
 
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-confirmed-details
+    //# The iOS tracker SHALL confirm a save only when the returned role, company, links, status, application day and notes match the submitted values.
+    static func responseIntegrity() async throws {
+        let owner = UUID()
+        let draft = ApplicationDraft(jobTitle: "Engineer", companyName: "Synthetic",
+                                     jobLink: "https://example.org/jobs", companyLink: "https://example.org",
+                                     notes: "Original notes")
+        let request = ApplicationInsert(owner: owner, draft: draft)
+        let original = Application(id: 74, user_id: owner.uuidString.lowercased(), job_title: draft.jobTitle,
+                                   company_name: draft.companyName, job_link: draft.jobLink,
+                                   company_link: draft.companyLink, status: .applied,
+                                   date_applied: request.dateApplied + "T00:00:00+00:00",
+                                   notes: draft.notes, created_at: "", updated_at: "")
+        let changes: [(inout Application) -> Void] = [
+            { $0.job_title = "Phantom" }, { $0.company_name = nil }, { $0.status = .rejected },
+            { $0.date_applied = "1999-01-01" }, { $0.notes = nil }, { $0.notes = "Changed" },
+            { $0.job_link = nil }, { $0.company_link = "https://wrong.example.org" }
+        ]
+        for change in changes {
+            var wrong = original
+            change(&wrong)
+            let result = try? await request.submit(sessionOwner: { owner }, send: { _ in wrong })
+            precondition(result == nil, "Confirmed a conflicting row for the same account")
+        }
+        let saved = try await request.submit(sessionOwner: { owner }, send: { _ in original })
+        precondition(saved.id == original.id)
+        var fractional = original
+        fractional.date_applied = request.dateApplied + "T00:00:00.000Z"
+        _ = try await request.submit(sessionOwner: { owner }, send: { _ in fractional })
+    }
+
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-unconfirmed-save-recovery
+    //# The tracker SHALL reload the original account on leaving an unconfirmed save and offer a read-only retry if verification fails.
+    static func saveRecovery() async throws {
+        let owner = UUID()
+        let service = ApplicationService.shared
+        service.signedInOwner = owner
+        service.fail = false
+        defer {
+            service.rows = []
+            service.signedInOwner = nil
+            service.onFetch = nil
+        }
+        let vm = DashboardViewModel()
+        let draft = ApplicationDraft(jobTitle: "Engineer", companyName: "Synthetic", notes: "Original")
+        let request = ApplicationInsert(owner: owner, draft: draft)
+        func row(_ id: Int) -> Application {
+            Application(id: id, user_id: owner.uuidString, job_title: request.jobTitle,
+                        company_name: request.companyName, status: request.status,
+                        date_applied: request.dateApplied, notes: request.notes, created_at: "", updated_at: "")
+        }
+        service.rows = [row(1)]
+        await vm.load()
+        var attempts = 0
+        func attempt(_ send: (ApplicationInsert) async throws -> Application) async {
+            try? await vm.add(request) { payload in
+                attempts += 1
+                return try await payload.submit(sessionOwner: service.sessionOwner, send: send)
+            }
+        }
+
+        // A previous identical application cannot prove the outcome of this request.
+        await attempt { _ in row(1) }
+        precondition(vm.needsVerification && !vm.canAdd)
+        await vm.finishAdding()
+        precondition(vm.applications.map(\.id) == [1] && vm.notice == nil && vm.canAdd)
+
+        await attempt { _ in
+            service.rows.append(row(2))
+            throw URLError(.networkConnectionLost)
+        }
+        vm.searchText = "Hidden"
+        await attempt { _ in row(3) }
+        await vm.finishAdding()
+        precondition(vm.filtered.map(\.id) == [1, 2] && vm.notice == nil && attempts == 2)
+
+        await attempt { _ in
+            service.rows.append(row(3))
+            var conflict = row(3)
+            conflict.notes = nil
+            return conflict
+        }
+        service.fail = true
+        await vm.finishAdding()
+        precondition(vm.needsVerification && !vm.canAdd && vm.applications.count == 2)
+        service.fail = false
+        service.onFetch = { service.signedInOwner = UUID() }
+        await vm.load()
+        precondition(vm.needsVerification && vm.applications.count == 2)
+        service.onFetch = { preconditionFailure("Read from the wrong account") }
+        await vm.load()
+        service.onFetch = nil
+        service.signedInOwner = owner
+        await vm.load()
+        precondition(vm.applications.map(\.id) == [1, 2, 3] && vm.notice == nil && attempts == 3)
+
+        await attempt { _ in throw ApplicationSaveError.rejected }
+        precondition(vm.canAdd && vm.notice == nil && attempts == 4)
+        await attempt { _ in row(4) }
+        await vm.finishAdding()
+        precondition(vm.notice?.kind == .saved && vm.applications.first?.id == 4 && attempts == 5)
+    }
+
     static func main() async throws {
+        try await responseIntegrity()
+        try await saveRecovery()
         try applicationPayload()
         try await applicationSession()
         snapshotIsolation()
