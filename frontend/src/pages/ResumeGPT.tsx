@@ -288,6 +288,18 @@ function initialYaml(kept: { resume?: string; yaml?: string } | undefined, selec
   return kept?.resume === undefined ? selection?.version?.rendercv_yaml ?? undefined : kept.yaml;
 }
 
+//= openspec/changes/improve-resume-workflows/specs/resume-workflows/spec.md#requirement-job-selection
+//# ResumeGPT SHALL open owner-scoped opportunities by ID and let users retain, save or discard edits before switching.
+function draftSelection(
+  selection: JobSelection | undefined, selectedId: string | null, savedBookmarkVersionId: string | null, changed: boolean,
+) {
+  // A saved selection can change without editing text or changing an application link.
+  const applicationChoice = Boolean(selection?.job.applicationId) && changed && selectedId !== null;
+  const bookmarkChanged = Boolean(selection?.job.savedJobId) && selectedId !== savedBookmarkVersionId
+    && (!selection?.explicitVersionId || changed);
+  return { bookmarkChanged, versionId: applicationChoice || bookmarkChanged ? selectedId : undefined };
+}
+
 function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selection?: JobSelection }>) {
   const job = selection?.job;
   const drafts = useContext(WorkspaceDrafts);
@@ -319,17 +331,11 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
   const resumeDirty = !selectedVersionId && (revision > 0 || kept?.resume !== undefined)
     && (yaml !== undefined || hasResumeEdits(resumeText, profileText, profileLoaded, Boolean(selection?.version ?? job?.draftId)));
   const selectionChanged = revision > 0 || kept?.versionId !== undefined;
-  const bookmarkChanged = Boolean(job?.savedJobId) && selectedVersionId !== savedBookmarkVersion
-    && (!selection?.explicitVersionId || selectionChanged);
+  const { bookmarkChanged, versionId } = draftSelection(selection, selectedVersionId, savedBookmarkVersion, selectionChanged);
   const jobDirty = jobDescription !== savedDescription || bookmarkChanged;
 
-  //= openspec/changes/improve-resume-workflows/specs/resume-workflows/spec.md#requirement-job-selection
-  //# ResumeGPT SHALL open owner-scoped opportunities by ID and let users retain, save or discard edits before switching.
-  // A saved selection can change without editing text or changing an application link.
-  const keepSelection = bookmarkChanged || (job?.applicationId && selectionChanged && selectedVersionId !== null);
   useRememberDraft(draftKey, {
-    resumeText, resumeDirty, yaml, jobDescription, savedDescription,
-    versionId: keepSelection ? selectedVersionId : undefined,
+    resumeText, resumeDirty, yaml, jobDescription, savedDescription, versionId,
   });
 
   useEffect(() => {
