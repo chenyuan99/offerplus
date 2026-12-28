@@ -8,7 +8,7 @@ const OFFLINE = 'RenderCV is unavailable. Retry later or ask your administrator 
 const errors = new Map([
   ['limit', 'Reduce the document size, nesting or number of entries.'],
   ['unsafe', UNSAFE],
-  ['assets', 'Use a built-in theme and remove cv.photo and settings.render_command.'],
+  ['assets', 'Use a built-in theme and remove cv.photo and any design or locale file references in settings.render_command.'],
   ['schema', 'RenderCV 2.8 could not render this file. Check entry types, dates, links and design options.'],
   ['session', 'Sign in again to use RenderCV.'],
 ]);
@@ -89,7 +89,7 @@ export function inspectYaml(source: string) {
   }
   collect(cv, '');
   const data = doc.toJS({ maxAliasCount: 0 });
-  return { fields, text: matchingText(data.cv) };
+  return { fields, text: matchingText(data.cv), hasOutputSettings: !!data.settings?.render_command };
 }
 
 export function editField(source: string, field: Field, value: string) {

@@ -36,7 +36,11 @@ def test_invalid(name):
     "cv: {photo: https://example.com/image.png}",
     "cv: {photo: ../photo.jpg}",
     "cv: {}\ndesign: {theme: custom}",
-    "cv: {}\nsettings: {render_command: {pdf_path: ../elsewhere}}",
+    "cv: {}\nsettings: {render_command: {design: ../other.yaml}}",
+    "cv: {}\nsettings: {render_command: {locale: locale.yml}}",
+    "cv: {}\nsettings: {render_command: {pdf_path: [bad]}}",
+    "cv: {}\nsettings: {render_command: {dont_generate_pdf: wrong}}",
+    "cv: {}\nsettings: {render_command: {script: run}}",
     "cv: {name: '#read(1)'}",
     "cv: {name: '![example](local.png)'}",
     "cv: {name: 'javascript:alert(1)'}",
@@ -99,3 +103,26 @@ def test_gateway_pdf_response():
     assert responses[0][1]["Cache-Control"] == "no-store"
     assert responses[0][1]["Content-Type"] == "application/pdf"
     assert result[0].startswith(b"%PDF-")
+
+
+def test_output_preferences_are_inert():
+    source = (FIXTURES / "rich.yml").read_text() + """  render_command:
+    output_folder: ../ignored
+    pdf_path: /ignored/result.pdf
+    typst_path: input.yaml
+    html_path: elsewhere/result.html
+    png_path: elsewhere/result.png
+    markdown_path: elsewhere/result.md
+    dont_generate_pdf: true
+    dont_generate_typst: true
+    dont_generate_html: false
+    dont_generate_png: false
+    dont_generate_markdown: false
+"""
+    expected = job.YAML(typ="safe").load(source)
+    del expected["settings"]["render_command"]
+    assert job.YAML(typ="safe").load(job.validate(source)) == expected
+    status, pdf = gateway.render(source.encode())
+    assert status == "200 OK"
+    with pymupdf.open(stream=pdf, filetype="pdf") as document:
+        assert "Alex Example" in document[0].get_text()

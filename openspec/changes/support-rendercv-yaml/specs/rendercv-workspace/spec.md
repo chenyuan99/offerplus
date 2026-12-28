@@ -30,5 +30,9 @@ OfferPlus SHALL authenticate rendering requests and run the pinned RenderCV CLI 
 - **THEN** the official renderer produces PDFs with the expected text
 
 #### Scenario: Reject unsafe work
-- **WHEN** authentication fails or a document exceeds limits or requests assets, code or output paths
+- **WHEN** authentication fails or a document exceeds limits or requests assets, code or external design or locale files
 - **THEN** the job returns an error without exposing file contents
+
+#### Scenario: Preserve local output preferences
+- **WHEN** the native file contains output paths or generation switches
+- **THEN** the saved source retains those settings and the isolated renderer ignores them

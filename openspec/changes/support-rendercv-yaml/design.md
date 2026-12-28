@@ -4,7 +4,7 @@ ResumeGPT compares text and links immutable versions to applications. The static
 ## Decisions
 Keep UTF-8 source in a nullable column on the same RLS-protected row. Keep projections for existing text consumers. Validate before accepting a draft and use scalar ranges for localized edits. Separate draft state from saved exports. Keep history on the existing original-file path.
 
-Route explicit validation and PDF requests to a same-origin gateway. Verify the bearer token with Supabase Auth and pipe the bounded body to a disposable, networkless container with no host mounts. Use the official CLI as schema authority. Reject external resources, custom themes and render commands. Never log the body or CLI diagnostics.
+Route explicit validation and PDF requests to a same-origin gateway. Verify the bearer token with Supabase Auth and pipe the bounded body to a disposable, networkless container with no host mounts. Use the official CLI as schema authority. Reject external resources and custom themes. Validate output paths and switches by type and discard the entire render command in the temporary CLI input. Never log the body or CLI diagnostics.
 
 ## Risks and rollout
 Provision the gateway and image and apply the additive migration before enabling the client. Old clients ignore the column. Unavailable rendering leaves plain workflows and saved source downloads usable. Preserve rows on rollback.

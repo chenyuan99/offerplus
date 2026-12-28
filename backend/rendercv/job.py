@@ -3,6 +3,7 @@ import re
 import shutil
 import subprocess
 import sys
+from io import StringIO
 from pathlib import Path
 
 from ruamel.yaml import YAML, YAMLError
@@ -31,19 +32,48 @@ def check_events(source):
             sys.exit(22)
 
 
+FORMATS = ("typst", "pdf", "markdown", "html", "png")
+PATHS = {"output_folder"} | {fmt + "_path" for fmt in FORMATS}
+SWITCHES = {"dont_generate_" + fmt for fmt in FORMATS}
+
+
+def check_command(command):
+    if not isinstance(command, dict):
+        sys.exit(23)
+    for key, value in command.items():
+        if key in ("design", "locale"):
+            if value is not None:
+                sys.exit(24)
+        elif key in PATHS:
+            if not isinstance(value, str):
+                sys.exit(23)
+        elif key not in SWITCHES or not isinstance(value, bool):
+            sys.exit(23)
+
+
 def validate(source):
     check_events(source)
     # Match the CLI's round-trip scanner after ruling out tags and aliases.
-    doc = YAML(typ="rt").load(source)
+    parser = YAML(typ="rt")
+    parser.preserve_quotes = True
+    doc = parser.load(source)
     if not isinstance(doc, dict) or not isinstance(doc.get("cv"), dict):
         sys.exit(23)
     settings, design = doc.get("settings") or {}, doc.get("design") or {}
     if not isinstance(settings, dict) or not isinstance(design, dict):
         sys.exit(23)
-    if doc["cv"].get("photo") is not None or settings.get("render_command"):
+    if doc["cv"].get("photo") is not None:
         sys.exit(24)
     if design.get("theme", "classic") not in THEMES:
         sys.exit(24)
+    if "render_command" not in settings:
+        return source
+
+    # Never resolve user paths. Only the ephemeral CLI copy loses the command.
+    check_command(settings.pop("render_command"))
+    output = StringIO()
+    parser.dump(doc, output)
+    return output.getvalue()
 
 
 def main():
@@ -51,14 +81,14 @@ def main():
     if len(source) > 65536:
         sys.exit(21)
     try:
-        validate(source.decode("utf-8-sig"))
+        sanitized = validate(source.decode("utf-8-sig"))
     except (YAMLError, ValueError, TypeError, OverflowError, RecursionError):
         sys.exit(22)
     cache = Path("cache/rendercv")
     cache.mkdir(parents=True)
     (cache / "version_check.json").write_text('{"last_check":4102444800,"latest_version":"2.8"}')
     shutil.copytree("/app/icons", "cache/typst/packages/preview/fontawesome/0.6.0")
-    Path("input.yaml").write_bytes(source)
+    Path("input.yaml").write_text(sanitized, encoding="utf-8")
     result = subprocess.run(
         ["rendercv", "render", "input.yaml", "--pdf-path", "resume.pdf",
          "--typst-path", "resume.typ", "--dont-generate-markdown",

@@ -84,3 +84,14 @@ it('never sends after an account change or treats a server error as a PDF', asyn
   expect(fetcher).not.toHaveBeenCalled();
   await expect(renderYaml(rich, 'other')).rejects.toThrow('unavailable');
 });
+
+it('retains custom render paths and switches verbatim across field edits', () => {
+  const preferences = '  render_command:\n    pdf_path: ../out/custom.pdf\n    dont_generate_pdf: true\n';
+  const source = rich + preferences;
+  const preview = inspectYaml(source);
+  expect(preview.hasOutputSettings).toBe(true);
+  expect(preview.text).not.toContain('custom.pdf');
+  expect(editField(source, preview.fields[0], 'Jordan Example')).toBe(
+    rich.replace('Alex Example', '"Jordan Example"') + preferences,
+  );
+});

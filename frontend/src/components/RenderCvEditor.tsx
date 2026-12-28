@@ -139,6 +139,9 @@ export function RenderCvEditor({ owner, source, text, change }: Readonly<Props>)
               </pre>
             </details>
           )}
+          {preview?.hasOutputSettings && (
+            <p>Saved YAML keeps your output settings. OfferPlus ignores local paths and output switches when generating PDFs.</p>
+          )}
           {pending !== undefined || !text ? (
             <>
               <p>
