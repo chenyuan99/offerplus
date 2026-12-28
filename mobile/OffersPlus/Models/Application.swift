@@ -98,7 +98,7 @@ struct ApplicationDraft {
 }
 
 enum ApplicationSaveError: Error {
-    case rejected, unconfirmed
+    case session, rejected, unconfirmed
 
     //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-safe-retry
     //# The Add Application form SHALL allow a failed submission to be retried only after a preflight failure or a confirmed database rejection.
@@ -111,7 +111,7 @@ enum ApplicationSaveError: Error {
 
 //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-owned-submission
 //# The iOS tracker SHALL submit an application with the authenticated owner's UUID, status, selected date and notes.
-struct ApplicationInsert: Encodable {
+struct ApplicationInsert: Encodable, Equatable {
     let owner: UUID
     let jobTitle: String
     let companyName: String
@@ -152,7 +152,7 @@ struct ApplicationInsert: Encodable {
         sessionOwner: () async throws -> UUID,
         send: (Self) async throws -> Application
     ) async throws -> Application {
-        guard (try? await sessionOwner()) == owner else { throw ApplicationSaveError.rejected }
+        guard (try? await sessionOwner()) == owner else { throw ApplicationSaveError.session }
         let row: Application
         do {
             row = try await send(self)
@@ -177,43 +177,135 @@ struct ApplicationInsert: Encodable {
 
         // PostgREST represents a date-only input to timestamptz as midnight UTC.
         if row.date_applied == dateApplied { return true }
+        // Foundation can normalize overflow and round subsecond precision away.
+        let pattern = #"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.0+)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])\z"#
+        let value = row.date_applied
+        guard value.range(of: pattern, options: .regularExpression) != nil else { return false }
+        let day = String(value.prefix(10))
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withFullDate]
+        guard let localDay = formatter.date(from: day), formatter.string(from: localDay) == day,
+              let midnight = formatter.date(from: dateApplied) else { return false }
         let timestamp = Date.ISO8601FormatStyle(timeZoneSeparator: .colon,
-                                               includingFractionalSeconds: row.date_applied.contains("."))
-        guard let instant = row.date_applied.wholeMatch(of: timestamp)?.output else { return false }
-        return instant == ISO8601DateFormatter().date(from: dateApplied + "T00:00:00Z")
+                                               includingFractionalSeconds: value.contains("."))
+        return value.wholeMatch(of: timestamp)?.output == midnight
+    }
+}
+
+//= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-draft-recovery
+//# The tracker SHALL retain unconfirmed drafts for the original account during the app session without allowing a repeat submission, and offer sign-in recovery after session preflight failure.
+@MainActor
+final class ApplicationRecovery: ObservableObject {
+    struct Entry: Identifiable {
+        let id: UUID
+        let owner: UUID
+        var draft: ApplicationDraft
+        let pending: ApplicationInsert?
+        var uncertain: Bool { pending != nil }
+        var action: String { uncertain ? "Review unconfirmed draft" : "Resume draft" }
+        var title: String { "\(draft.jobTitle) at \(draft.companyName)" }
+    }
+
+    // Keep sensitive notes in memory only. Never infer a failed write from an empty read.
+    @Published private var entries: [Entry] = []
+
+    func drafts(for owner: UUID) -> [Entry] {
+        entries.filter { $0.owner == owner }
+    }
+
+    func containsUnconfirmed(_ request: ApplicationInsert) -> Bool {
+        entries.contains { $0.pending == request }
+    }
+
+    func discard(_ id: UUID, owner: UUID) {
+        entries.removeAll { $0.id == id && $0.owner == owner }
+    }
+
+    func update(_ draft: ApplicationDraft, id: UUID, owner: UUID) {
+        guard let index = entries.firstIndex(where: { $0.id == id && $0.owner == owner }) else { return }
+        // Editing the notes must not change which request might already have committed.
+        entries[index].draft = draft
+    }
+
+    func keep(_ draft: ApplicationDraft, id: UUID, owner: UUID, pending: ApplicationInsert?) {
+        discard(id, owner: owner)
+        entries.append(Entry(id: id, owner: owner, draft: draft, pending: pending))
     }
 }
 
 @MainActor
 final class ApplicationSubmission: ObservableObject {
-    enum Phase { case ready, saving, rejected, unconfirmed, saved }
+    enum Phase { case ready, saving, session, rejected, unconfirmed, saved, duplicate }
     @Published private(set) var phase: Phase = .ready
+
+    private let id: UUID
+    private let originalOwner: UUID?
+    @Published private(set) var openingLogin = false
+    @Published var signInFailed = false
+
+    init(restoring entry: ApplicationRecovery.Entry? = nil) {
+        originalOwner = entry?.owner
+        id = entry?.id ?? UUID()
+        if entry?.uncertain == true { phase = .unconfirmed }
+    }
 
     var isSaving: Bool { phase == .saving }
 
     var guidance: String? {
         switch phase {
         case .unconfirmed:
-            return "Couldn’t confirm the save. Close to refresh your applications before trying again."
+            return "Couldn’t confirm. Close to refresh."
+        case .duplicate:
+            return "Check the unconfirmed draft first."
+        case .session:
+            return "Check sign-in or try again."
         case .rejected:
-            return "Couldn’t save this application. Check your sign-in and try again."
+            return "Couldn’t save. Please try again."
         default:
             return nil
         }
     }
 
     func canSubmit(_ draft: ApplicationDraft) -> Bool {
-        draft.canSubmit && (phase == .ready || phase == .rejected)
+        !openingLogin && draft.canSubmit && [.ready, .session, .rejected, .duplicate].contains(phase)
     }
 
-    func save(_ draft: ApplicationDraft, owner: UUID, using add: (ApplicationInsert) async throws -> Void) async -> Bool {
-        guard canSubmit(draft) else { return false }
-        phase = .saving
+    func preserveEdits(_ draft: ApplicationDraft, owner: UUID, recovery: ApplicationRecovery) {
+        recovery.update(draft, id: id, owner: owner)
+    }
+
+    func returnToLogin(owner: UUID, active: UUID?, session: UUID?, signOut: () async throws -> Void) async {
+        guard phase == .session, !openingLogin, owner == active, owner == session else { return }
+        openingLogin = true
+        defer { openingLogin = false }
         do {
-            try await add(ApplicationInsert(owner: owner, draft: draft))
+            try await signOut()
+        } catch {
+            signInFailed = true
+        }
+    }
+
+    func save(_ draft: ApplicationDraft, owner: UUID, recovery: ApplicationRecovery,
+              using add: (ApplicationInsert) async throws -> Void) async -> Bool {
+        guard canSubmit(draft), originalOwner == nil || originalOwner == owner else { return false }
+        let request = ApplicationInsert(owner: owner, draft: draft)
+        guard !recovery.containsUnconfirmed(request) else {
+            phase = .duplicate
+            return false
+        }
+        phase = .saving
+        // Auth changes may tear down the sheet while the request is suspended.
+        recovery.keep(draft, id: id, owner: owner, pending: request)
+        do {
+            try await add(request)
+            recovery.discard(id, owner: owner)
             phase = .saved
             return true
+        } catch ApplicationSaveError.session {
+            recovery.keep(draft, id: id, owner: owner, pending: nil)
+            phase = .session
         } catch ApplicationSaveError.rejected {
+            recovery.discard(id, owner: owner)
             phase = .rejected
         } catch {
             phase = .unconfirmed

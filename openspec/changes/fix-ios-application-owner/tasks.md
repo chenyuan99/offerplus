@@ -18,3 +18,10 @@
 - [x] 3.2 Distinguish a permission denial from an ambiguous response and validate the entire timestamp.
 - [x] 3.3 Keep failure guidance visible while editing Notes and verify recovery and manual retry in the simulator.
 - [x] 3.4 Check Swift tests and build, isolated database counts, strict OpenSpec and Duvet.
+
+## 4. Release recovery
+
+- [x] 4.1 Reproduce timestamp normalization, missing recovery and keyboard overlap on the merged app.
+- [x] 4.2 Reject invalid components and nonzero fractions while accepting equivalent offsets.
+- [ ] 4.3 Retain owner-scoped drafts, block ambiguous repeats and recover from expired sessions.
+- [ ] 4.4 Verify progress and Notes at accessibility sizes, local database effects, builds and traceability.

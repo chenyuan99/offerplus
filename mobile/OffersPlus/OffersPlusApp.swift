@@ -6,6 +6,8 @@ import Supabase
 struct OffersPlusApp: App {
     @StateObject private var authState = AuthState()
 
+    @StateObject private var recovery = ApplicationRecovery()
+
     var body: some Scene {
         WindowGroup {
             Group {
@@ -14,6 +16,7 @@ struct OffersPlusApp: App {
                 } else if let owner = authState.owner {
                     TrackerTabs(owner: owner)
                         .id(owner)
+                        .environmentObject(recovery)
                         .environmentObject(authState)
                 } else {
                     LoginView()

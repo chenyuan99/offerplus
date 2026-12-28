@@ -2,12 +2,25 @@ import SwiftUI
 
 struct AddApplicationView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var draft = ApplicationDraft()
-    @StateObject private var submission = ApplicationSubmission()
+    @EnvironmentObject private var authState: AuthState
+    @EnvironmentObject private var recovery: ApplicationRecovery
+    @State private var draft: ApplicationDraft
+    @StateObject private var submission: ApplicationSubmission
+    private let reviewing: Bool
     @AccessibilityFocusState private var showingGuidance: Bool
 
     let owner: UUID
     let onAdd: (ApplicationInsert) async throws -> Void
+
+    init(owner: UUID, restoring entry: ApplicationRecovery.Entry? = nil,
+         onAdd: @escaping (ApplicationInsert) async throws -> Void) {
+        self.owner = owner
+        self.onAdd = onAdd
+        let restored = entry?.owner == owner ? entry : nil
+        reviewing = restored?.uncertain == true
+        _draft = State(initialValue: restored?.draft ?? ApplicationDraft())
+        _submission = StateObject(wrappedValue: ApplicationSubmission(restoring: restored))
+    }
 
     var body: some View {
         NavigationStack {
@@ -41,16 +54,29 @@ struct AddApplicationView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let error = submission.guidance {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                        .background(.regularMaterial)
-                        .accessibilityFocused($showingGuidance)
-                        .onAppear { showingGuidance = true }
+                if submission.isSaving {
+                    ProgressView("Saving…").padding(8)
+                } else if reviewing {
+                    Text("Check your list before adding again.").font(.callout).padding(8)
+                } else if let error = submission.guidance {
+                    VStack(spacing: 4) {
+                        Text(error)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityFocused($showingGuidance)
+                            .onAppear { showingGuidance = true }
+                        if submission.phase == .session {
+                            Button("Sign in") { Task { await returnToLogin() } }
+                        }
+                    }
+                    .font(.callout)
+                    .frame(maxWidth: .infinity)
+                    .padding(8)
+                    .background(.regularMaterial)
                 }
+            }
+            .onDisappear { submission.preserveEdits(draft, owner: owner, recovery: recovery) }
+            .alert("Couldn’t open sign-in. Try again.", isPresented: $submission.signInFailed) {
+                Button("OK") { submission.signInFailed = false }
             }
             .disabled(submission.isSaving)
             .interactiveDismissDisabled(submission.isSaving)
@@ -68,8 +94,15 @@ struct AddApplicationView: View {
         }
     }
 
+    private func returnToLogin() async {
+        submission.preserveEdits(draft, owner: owner, recovery: recovery)
+        await submission.returnToLogin(owner: owner, active: authState.owner, session: supabase.auth.currentUser?.id) {
+            try await authState.signOut()
+        }
+    }
+
     private func save() async {
-        if await submission.save(draft, owner: owner, using: onAdd) {
+        if await submission.save(draft, owner: owner, recovery: recovery, using: onAdd) {
             dismiss()
         }
     }
