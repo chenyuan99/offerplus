@@ -152,7 +152,7 @@ struct ApplicationInsert: Encodable {
         sessionOwner: () async throws -> UUID,
         send: (Self) async throws -> Application
     ) async throws -> Application {
-        guard try await sessionOwner() == owner else { throw URLError(.userAuthenticationRequired) }
+        guard (try? await sessionOwner()) == owner else { throw ApplicationSaveError.rejected }
         let row: Application
         do {
             row = try await send(self)
@@ -181,6 +181,44 @@ struct ApplicationInsert: Encodable {
                                                includingFractionalSeconds: row.date_applied.contains("."))
         guard let instant = row.date_applied.wholeMatch(of: timestamp)?.output else { return false }
         return instant == ISO8601DateFormatter().date(from: dateApplied + "T00:00:00Z")
+    }
+}
+
+@MainActor
+final class ApplicationSubmission: ObservableObject {
+    enum Phase { case ready, saving, rejected, unconfirmed, saved }
+    @Published private(set) var phase: Phase = .ready
+
+    var isSaving: Bool { phase == .saving }
+
+    var guidance: String? {
+        switch phase {
+        case .unconfirmed:
+            return "Couldn’t confirm the save. Close to refresh your applications before trying again."
+        case .rejected:
+            return "Couldn’t save this application. Check your sign-in and try again."
+        default:
+            return nil
+        }
+    }
+
+    func canSubmit(_ draft: ApplicationDraft) -> Bool {
+        draft.canSubmit && (phase == .ready || phase == .rejected)
+    }
+
+    func save(_ draft: ApplicationDraft, owner: UUID, using add: (ApplicationInsert) async throws -> Void) async -> Bool {
+        guard canSubmit(draft) else { return false }
+        phase = .saving
+        do {
+            try await add(ApplicationInsert(owner: owner, draft: draft))
+            phase = .saved
+            return true
+        } catch ApplicationSaveError.rejected {
+            phase = .rejected
+        } catch {
+            phase = .unconfirmed
+        }
+        return false
     }
 }
 

@@ -335,7 +335,37 @@ struct TrackerTests {
         precondition(vm.notice?.kind == .saved && vm.applications.first?.id == 5 && attempts == 6)
     }
 
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-safe-retry
+    //# The Add Application form SHALL allow a failed submission to be retried only after a preflight failure or a confirmed database rejection.
+    static func formSubmission() async {
+        let owner = UUID()
+        let draft = ApplicationDraft(jobTitle: "Jasper", companyName: "Mesa", notes: "Mesa retry 394")
+        let form = ApplicationSubmission()
+        precondition(!form.canSubmit(ApplicationDraft()) && form.guidance == nil)
+        let uncertain = await form.save(draft, owner: owner) { request in
+            precondition(form.isSaving && !form.canSubmit(draft) && request.owner == owner)
+            let doubleTap = await form.save(draft, owner: owner) { _ in preconditionFailure("Duplicate insert") }
+            precondition(!doubleTap)
+            throw ApplicationSaveError(postgrestCode: nil)
+        }
+        precondition(!uncertain && !form.canSubmit(draft) && form.phase == .unconfirmed)
+        precondition(form.guidance?.contains("Close to refresh") == true)
+        let retry = await form.save(draft, owner: owner) { _ in preconditionFailure("Replayed a timeout") }
+        precondition(!retry)
+
+        let denied = ApplicationSubmission()
+        let rejected = await denied.save(draft, owner: owner) { _ in
+            throw ApplicationSaveError(postgrestCode: "42501")
+        }
+        precondition(!rejected && denied.canSubmit(draft) && denied.guidance?.contains("try again") == true)
+        let saved = await denied.save(draft, owner: owner) { request in
+            precondition(denied.guidance == nil && request.notes == draft.notes)
+        }
+        precondition(saved && denied.phase == .saved && !denied.canSubmit(draft))
+    }
+
     static func main() async throws {
+        await formSubmission()
         try await responseIntegrity()
         try await saveRecovery()
         try applicationPayload()

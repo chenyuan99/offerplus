@@ -3,9 +3,7 @@ import SwiftUI
 struct AddApplicationView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ApplicationDraft()
-    @State private var isSaving = false
-    @State private var error: String?
-    @State private var unconfirmed = false
+    @StateObject private var submission = ApplicationSubmission()
     @AccessibilityFocusState private var showingGuidance: Bool
 
     let owner: UUID
@@ -43,7 +41,7 @@ struct AddApplicationView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let error {
+                if let error = submission.guidance {
                     Label(error, systemImage: "exclamationmark.triangle")
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
@@ -54,36 +52,25 @@ struct AddApplicationView: View {
                         .onAppear { showingGuidance = true }
                 }
             }
-            .disabled(isSaving)
-            .interactiveDismissDisabled(isSaving)
+            .disabled(submission.isSaving)
+            .interactiveDismissDisabled(submission.isSaving)
             .navigationTitle("Add Application")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(unconfirmed ? "Close" : "Cancel") { dismiss() }.disabled(isSaving)
+                    Button(submission.phase == .unconfirmed ? "Close" : "Cancel") { dismiss() }.disabled(submission.isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { Task { await save() } }
-                        .disabled(isSaving || unconfirmed || !draft.canSubmit)
+                        .disabled(!submission.canSubmit(draft))
                 }
             }
         }
     }
 
     private func save() async {
-        guard !isSaving, !unconfirmed, draft.canSubmit else { return }
-        isSaving = true
-        error = nil
-        let payload = ApplicationInsert(owner: owner, draft: draft)
-        do {
-            try await onAdd(payload)
+        if await submission.save(draft, owner: owner, using: onAdd) {
             dismiss()
-        } catch ApplicationSaveError.unconfirmed {
-            unconfirmed = true
-            error = "Couldn’t confirm the save. Close to refresh your applications before trying again."
-        } catch {
-            self.error = "Couldn’t save this application. Check your sign-in and try again."
         }
-        isSaving = false
     }
 }
