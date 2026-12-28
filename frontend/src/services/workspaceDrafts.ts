@@ -16,14 +16,13 @@ interface WorkspaceChanges {
   yaml?: string;
   jobDescription: string;
   savedDescription: string;
-  selectedVersionId: string | null;
-  bookmarkChanged: boolean;
+  versionId?: string | null;
 }
 
 export function useRememberDraft(key: string, changes: WorkspaceChanges) {
   const yaml = changes.resumeDirty ? changes.yaml : undefined;
   const resume = changes.resumeDirty ? changes.resumeText : undefined;
-  const versionId = changes.bookmarkChanged ? changes.selectedVersionId : undefined;
+  const { versionId } = changes;
   const description = changes.jobDescription === changes.savedDescription ? undefined : changes.jobDescription;
   const drafts = useContext(WorkspaceDrafts);
   useLayoutEffect(() => {
