@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { ResumeVersions } from '../components/ResumeVersions'
 import { afterEach, expect, it, vi } from 'vitest'
 import { JobReview } from '../../../extension/src/JobReview'
+import { postingChanged } from '../../../extension/src/usePanel'
 import { startWorker } from '../../../extension/src/worker'
 import { PanelWorkspace } from '../components/PanelWorkspace'
 
@@ -33,7 +34,7 @@ function events() {
   }
 }
 
-// Wire the real popup, worker, side panel and private editor together in memory.
+// Wire the real toolbar, worker, side panel and private editor together in memory.
 // Only Chrome APIs and the remote data layer are fakes.
 function browser() {
   const state = {
@@ -45,7 +46,11 @@ function browser() {
     listing: { ...listing },
     requests: [],
     messages: [],
-    session: { identity: 'first', access: 'synthetic', expires_at: new Date(Date.now() + 60000).toISOString() },
+    session: {
+      identity: 'first',
+      access: 'synthetic',
+      expires_at: new Date(Date.now() + 60000).toISOString(),
+    },
   }
   const getURL = (path) => 'chrome-extension://' + id + '/' + path
   const runtime = {
@@ -54,6 +59,7 @@ function browser() {
     getManifest: () => ({
       host_permissions: [state.offline ? 'https://preview.invalid/*' : 'https://api.test/*'],
     }),
+    onInstalled: events(),
     onConnectExternal: events(),
     onMessage: events(),
     sendMessage(message) {
@@ -104,6 +110,15 @@ function browser() {
     },
   }
   const storage = {
+    local: {
+      get: async () => ({ reconnect: state.reconnect }),
+      set: async (v) => {
+        state.reconnect = v.reconnect
+      },
+      remove: async () => {
+        state.reconnect = false
+      },
+    },
     onChanged: events(),
     session: {
       get: async () => ({ session: state.session }),
@@ -121,16 +136,23 @@ function browser() {
       identity.getRedirectURL() + '?code=synthetic&state=' + new URL(url).searchParams.get('state'),
   }
   const chrome = {
+    action: { onClicked: events() },
     runtime,
     tabs,
     storage,
     identity,
-    sidePanel: { open: vi.fn() },
+    sidePanel: { open: vi.fn(async () => {}) },
     windows: { getCurrent: async () => ({ id: 3 }) },
     scripting: {
-      executeScript: async ({ files }) => [
-        { documentId: 'document', result: files.includes('review.js') ? 'Local text' : state.listing },
-      ],
+      executeScript: async ({ files }) =>
+        state.active === 2
+          ? []
+          : [
+              {
+                documentId: 'document',
+                result: !files ? false : files.includes('review.js') ? 'Local text' : state.listing,
+              },
+            ],
     },
   }
   vi.stubGlobal('chrome', chrome)
@@ -139,6 +161,11 @@ function browser() {
     const name = path.split('/').at(-1)
     const body = options.body && JSON.parse(options.body)
     state.requests.push({ name, body })
+    if (state.drop && name === 'saved-jobs') {
+      state.drop = false
+      throw new TypeError('offline')
+    }
+    if (options.method === 'GET' && name === 'saved-jobs') return Response.json(state.readback)
     if (state.failure) return new Response(null, { status: state.failure })
     if (name === 'check')
       return Response.json({
@@ -202,12 +229,13 @@ const click = async (name) => {
 }
 async function openPanel() {
   const fixture = browser()
-  render(createElement(JobReview, { panel: true }))
-  await click('Review current tab')
+  render(createElement(JobReview))
+  await screen.findByText(listing.title)
   return fixture
 }
 async function openWorkspace() {
   await click('Check job')
+  await userEvent.click(screen.getByRole('tab', { name: 'Résumé' }))
   await click('Tailor in ResumeGPT')
   const area = screen.getByLabelText('Review description')
   expect(area).toHaveFocus()
@@ -233,7 +261,7 @@ const share = async () => {
 }
 
 //= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-explicit-panel-access
-//# The extension SHALL offer an explicitly opened side panel with keyboard-accessible job checks and saving while retaining the toolbar popup.
+//# The extension SHALL offer an explicitly opened side panel with keyboard-accessible job checks and saving directly from the toolbar.
 it('checks, saves, cancels submission by keyboard and records only after confirmation', async () => {
   const { state } = await openPanel()
   await click('Check job')
@@ -252,39 +280,39 @@ it('checks, saves, cancels submission by keyboard and records only after confirm
   await click('Confirm I applied')
   expect(state.requests.at(-1).name).toBe('apply')
   expect(screen.getByText('Already applied')).toBeVisible()
+  await click('Account')
   await click('Disconnect')
   expect(state.session).toBeUndefined()
   await click('Connect OfferPlus')
-  expect(screen.getByText('OfferPlus connected.')).toBeVisible()
+  expect(await screen.findByText('OfferPlus connected.')).toBeVisible()
 })
 
 it('rejects a stale job, edited identity, revoked session and unapproved description', async () => {
   const { state, tabs, storage } = await openPanel()
   state.history = { possible_id: 5 }
   await click('Check job')
-  expect(document.activeElement.id).toBe('similar-job')
+  await waitFor(() => expect(document.activeElement.id).toBe('similar-job'))
   await click('Use this separate posting')
   expect(document.activeElement.id).toBe('resume-title')
+  await userEvent.click(screen.getByRole('tab', { name: 'Résumé' }))
   await click('Tailor in ResumeGPT')
   fireEvent.keyDown(document, { key: 'Escape' })
   expect(document.activeElement.id).toBe('begin-review')
+  await userEvent.click(screen.getByRole('tab', { name: 'Job' }))
   fireEvent.change(screen.getByLabelText('Employer'), { target: { value: 'New Co' } })
   await click('Confirm this job')
   state.listing = { ...listing, externalId: 'R2' }
   await click('Check job')
-  expect(screen.getByRole('alert')).toHaveTextContent('Listing changed')
-  await click('Review current tab')
-  expect(screen.getByRole('alert')).toHaveTextContent('R1 → R2')
-  await click('Cancel')
+  expect(await screen.findByText('Confirm this job')).toBeVisible()
+  expect(screen.queryByText(/Req. R1/)).toBeNull()
   state.listing = listing
-  await click('Review current tab')
+  await click('Cancel')
   act(() => tabs.onUpdated.emit(1, { status: 'loading' }, { active: true, windowId: 3 }))
-  expect(screen.getByRole('alert')).toHaveFocus()
+  expect(screen.getByRole('button', { name: 'Save job' })).toBeDisabled()
   act(() => storage.onChanged.emit({ session: { newValue: {} } }, 'session'))
-  await click('Review current tab')
   state.failure = 503
   await click('Check job')
-  expect(screen.getByRole('alert')).toHaveFocus()
+  expect(document.getElementById('review-error')).toHaveFocus()
   state.failure = 401
   await click('Check job')
   expect(state.session).toBeUndefined()
@@ -293,15 +321,11 @@ it('rejects a stale job, edited identity, revoked session and unapproved descrip
 
 //= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-consented-workspace-return
 //# The panel SHALL accept a summary only from the paired ResumeGPT tab after explicit consent and a fresh grant, owner and opportunity check.
-it('hands off one popup launch, pairs only the correct frame, and rejects failed consent or changed returns', async () => {
-  const { state, runtime, sidePanel, tabs } = browser()
-  state.actor = 'popup'
-  const popup = render(createElement(JobReview, { panel: false }))
-  await click('Open side panel')
-  expect(sidePanel.open).toHaveBeenCalledWith({ windowId: 3 })
-  popup.unmount()
-  state.actor = 'sidepanel'
-  render(createElement(JobReview, { panel: true }))
+it('opens synchronously, pairs only the correct frame, and rejects failed consent or changed returns', async () => {
+  const { state, runtime, action, sidePanel, tabs } = browser()
+  action.onClicked.emit({ id: 1, windowId: 3 })
+  expect(sidePanel.open).toHaveBeenCalledWith({ tabId: 1 })
+  render(createElement(JobReview))
   await openWorkspace()
   expect(state.requests.at(-1).body.reviewed).toBe('Approved')
   const forged = vi.fn()
@@ -321,7 +345,9 @@ it('hands off one popup launch, pairs only the correct frame, and rejects failed
   await click('Preview résumé')
   expect(document.querySelector('#panel-preview').open).toBe(true)
   await act(async () =>
-    editor.rerender(createElement(PanelWorkspace, { ...props, selected: undefined, text: 'Draft', linked: null })),
+    editor.rerender(
+      createElement(PanelWorkspace, { ...props, selected: undefined, text: 'Draft', linked: null }),
+    ),
   )
   expect(screen.queryByText('Working version · Design')).toBeNull()
   await click('Back to job without sharing')
@@ -333,10 +359,11 @@ it('hands off one popup launch, pairs only the correct frame, and rejects failed
   await share()
   await click('Review submission history')
   await share()
+  await userEvent.click(screen.getByRole('tab', { name: 'Résumé' }))
   await click('Tailor in ResumeGPT')
   state.history = { application_id: 43 }
   await share()
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not verify')
+  expect(document.getElementById('review-error')).toHaveTextContent('Could not verify')
   act(() => tabs.onRemoved.emit(2))
   expect(screen.getByText(/Panel disconnected/)).toBeVisible()
 })
@@ -359,13 +386,13 @@ it('keeps a bookmark separate from an application, clears on account change and 
   expect(screen.queryByText('Review submission history')).toBeNull()
   act(() => storage.onChanged.emit({ session: { newValue: null } }, 'session'))
   expect(screen.queryByText('Working version')).toBeNull()
-  expect(screen.getByRole('alert')).toHaveTextContent('Connection ended')
+  expect(screen.queryByText('No confirmation')).toBeNull()
   cleanup()
   state.offline = true
   state.session = undefined
-  render(createElement(JobReview, { panel: false }))
+  render(createElement(JobReview))
   expect(await screen.findByText('Offline preview')).toBeVisible()
-  expect(screen.queryByText('Save job')).toBeNull()
+  expect(screen.getByText('Save job')).toBeDisabled()
 })
 
 function Versions() {
@@ -436,9 +463,9 @@ it('invalidates a changed document, a stale pairing, or an account without summa
   expect(screen.queryByText('Working version · Design')).toBeNull()
   state.listing = { ...listing, externalId: 'R2' }
   await click('Back to job without sharing')
-  expect(screen.getByRole('alert')).toHaveTextContent('Could not verify')
-  await click('Review current tab')
-  expect(screen.getByRole('alert')).toHaveTextContent('Requisition changed')
+  expect(screen.getByRole('alert')).toHaveTextContent('requisition')
+  act(() => tabs.onActivated.emit({ tabId: 1, windowId: 3 }))
+  expect(await screen.findByText('Confirm this job')).toBeVisible()
   expect(await screen.findByText(/Panel disconnected/)).toBeVisible()
   const stale = await runtime.sendMessage({ type: 'panelGrant', connection: 'old' })
   expect(stale.error).toMatch(/Account changed/)
@@ -447,17 +474,282 @@ it('invalidates a changed document, a stale pairing, or an account without summa
 it('fails closed on a conflicting target, a grant error or a disconnected workspace', async () => {
   const { state } = await openPanel()
   await click('Check job')
+  await userEvent.click(screen.getByRole('tab', { name: 'Résumé' }))
   await click('Tailor in ResumeGPT')
   state.failure = 409
   await click('Approve and open ResumeGPT')
-  expect(screen.getByRole('alert')).toHaveTextContent('Job changed')
+  expect(document.getElementById('review-error')).toHaveTextContent('Job changed')
   state.failure = 0
-  await click('Review current tab')
-  await openWorkspace()
+  await userEvent.click(screen.getByRole('tab', { name: 'Job' }))
+  await click('Refresh checks')
+  await userEvent.click(screen.getByRole('tab', { name: 'Résumé' }))
+  await click('Tailor in ResumeGPT')
+  await click('Approve and open ResumeGPT')
   render(createElement(PanelWorkspace, props))
   state.failure = 403
   await share()
   expect(state.messages.some((msg) => msg.summary)).toBe(false)
   act(() => state.port.onDisconnect.emit())
   expect(await screen.findByText(/Panel disconnected/)).toBeVisible()
+})
+
+//= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-upgrade-recovery
+//# The panel SHALL prompt previous installations to reconnect and retain the verified section after connecting.
+it('recovers once after update and stays in the selected section', async () => {
+  const { state, runtime } = browser()
+  state.session = undefined
+  runtime.onInstalled.emit({ reason: 'update', previousVersion: '0.1.0' })
+  render(createElement(JobReview))
+  await screen.findByText('Reconnect OfferPlus to keep saving jobs.')
+  expect(screen.getByRole('button', { name: 'Save job' })).toBeDisabled()
+  const tab = screen.getByRole('tab', { name: 'Résumé' })
+  await userEvent.click(tab)
+  await click('Reconnect')
+  expect(await screen.findByText('OfferPlus connected.')).toBeVisible()
+  expect(state.reconnect).toBe(false)
+  expect(screen.queryByText('Reconnect')).toBeNull()
+  expect(tab).toHaveAttribute('aria-selected', 'true')
+})
+
+it('moves between sections by keyboard and restores focus on Escape from Account', async () => {
+  const { state } = await openPanel()
+  const tab = (name) => screen.getByRole('tab', { name })
+  await userEvent.click(tab('Job'))
+  await userEvent.keyboard('{ArrowLeft}')
+  expect(tab('Autofill')).toHaveFocus()
+  expect(screen.getByText('Open an application form to autofill.')).toBeVisible()
+  await userEvent.keyboard('{Home}{ArrowRight}{ArrowDown}')
+  expect(tab('Résumé')).toHaveFocus()
+  await userEvent.keyboard('{End}')
+  expect(tab('Autofill')).toHaveAttribute('aria-selected', 'true')
+  await click('Account')
+  await userEvent.keyboard('{Tab}')
+  expect(screen.getByRole('link', { name: /Saved jobs/ })).toHaveFocus()
+  await userEvent.keyboard('{Escape}')
+  expect(screen.getByRole('button', { name: 'Account' })).toHaveFocus()
+  expect(screen.queryByText('Disconnect')).toBeNull()
+  expect(state.requests).toEqual([])
+})
+
+it('directs signed-out users to consent without authorizing on their behalf', async () => {
+  const { state, runtime } = browser()
+  state.session = undefined
+  runtime.onInstalled.emit({ reason: 'install' })
+  render(createElement(JobReview))
+  await screen.findByText(listing.title)
+  expect(screen.getByRole('button', { name: 'Connect' })).toHaveAccessibleDescription(/connection details/)
+  await click('Connect')
+  expect(screen.getByRole('button', { name: 'Connect OfferPlus' })).toHaveFocus()
+  expect(state.requests).toEqual([])
+  expect(screen.queryByText('Reconnect')).toBeNull()
+})
+
+it('ignores unrelated signals and fails closed across navigation and a renewed toolbar grant', async () => {
+  const { action, sidePanel, runtime, scripting, tabs, storage, state } = await openPanel()
+  const read = vi.spyOn(scripting, 'executeScript')
+  const message = { type: 'toolbar', windowId: 3, tabId: 1 }
+  const launch = (m = message, sender = id) => runtime.onMessage.emit(m, { id: sender }, vi.fn())
+  act(() => {
+    action.onClicked.emit({ windowId: 3 })
+    tabs.onUpdated.emit(5, { url: 'https://other.test/' }, { windowId: 4, active: true })
+    tabs.onActivated.emit({ tabId: 2, windowId: 4 })
+    tabs.onUpdated.emit(2, { status: 'loading' }, { windowId: 3, active: false })
+    tabs.onUpdated.emit(1, { title: 'Updated' }, { windowId: 3, active: true })
+    tabs.onRemoved.emit(2)
+    storage.onChanged.emit({ session: {} }, 'local')
+    launch({ ...message, windowId: 4 })
+    launch(message, 'foreign')
+  })
+  expect(sidePanel.open).not.toHaveBeenCalled()
+  expect(read).not.toHaveBeenCalled()
+  const update = (change) =>
+    act(() => {
+      tabs.onUpdated.emit(1, change, { windowId: 3, active: true })
+    })
+  update({ status: 'loading' })
+  expect(screen.queryByText(listing.title)).toBeNull()
+  expect(screen.getByRole('button', { name: 'Save job' })).toBeDisabled()
+  read.mockRejectedValueOnce(new Error('Cannot access contents'))
+  update({ status: 'complete' })
+  expect(
+    await screen.findByText(/Click the OfferPlus icon|can’t read|Session expired/, {
+      selector: '#review-error',
+    }),
+  ).toHaveTextContent('Click the OfferPlus icon')
+  read.mockRejectedValueOnce(new Error('Cannot access contents'))
+  act(() => {
+    launch()
+  })
+  expect(
+    await screen.findByText(/Click the OfferPlus icon|can’t read|Session expired/, {
+      selector: '#review-error',
+    }),
+  ).toHaveTextContent('can’t read')
+  act(() => {
+    launch()
+  })
+  expect(await screen.findByText(listing.title)).toBeVisible()
+  act(() => {
+    launch({ ...message, tabId: 9 })
+  })
+  expect(
+    await screen.findByText(/Click the OfferPlus icon|can’t read|Session expired/, {
+      selector: '#review-error',
+    }),
+  ).toHaveTextContent('can’t read')
+  expect(state.requests).toEqual([])
+})
+
+it('avoids script injection on browser surfaces even if the URL is available', async () => {
+  const { tabs, scripting, runtime } = browser()
+  const read = vi.spyOn(scripting, 'executeScript')
+  for (const url of [
+    'chrome://settings',
+    'chrome-extension://other/page',
+    'https://chromewebstore.google.com/detail/x',
+  ]) {
+    tabs.query = async () => [{ id: 1, url, windowId: 3 }]
+    expect((await runtime.sendMessage({ type: 'capture' })).error).toMatch(/can’t read/)
+  }
+  expect(read).not.toHaveBeenCalled()
+})
+
+it('clears access when the session expires while the panel is open', async () => {
+  const { state } = browser()
+  state.session.expires_at = new Date(Date.now() + 400).toISOString()
+  render(createElement(JobReview))
+  await screen.findByText('Account')
+  expect(
+    await screen.findByText(/Click the OfferPlus icon|can’t read|Session expired/, {
+      selector: '#review-error',
+    }),
+  ).toHaveTextContent('Session expired')
+  expect(screen.getByRole('button', { name: 'Check job' })).toBeDisabled()
+  expect(state.session).toBeUndefined()
+})
+
+it('moves from a lost control to the new heading or one polite access notice and keeps focus on surviving tabs', async () => {
+  const { state, tabs } = await openPanel()
+  expect(document.activeElement.id).toBe('panel-heading')
+  const activate = (tabId) =>
+    act(() => {
+      state.active = tabId
+      tabs.onActivated.emit({ tabId, windowId: 3 })
+    })
+  screen.getByLabelText('Employer').focus()
+  activate(2)
+  await waitFor(() => expect(document.activeElement.id).toBe('review-error'))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('status')).toHaveTextContent(/can’t read/)
+  activate(1)
+  await waitFor(() => expect(document.activeElement.id).toBe('job-title'))
+  const tab = screen.getByRole('tab', { name: 'Job' })
+  await userEvent.click(tab)
+  activate(2)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/can’t read/))
+  expect(tab).toHaveFocus()
+})
+for (const outcome of [
+  'committed',
+  'older',
+  'absent',
+  'incomplete',
+  'unavailable',
+  'different job',
+  'account changed',
+  'tab changed',
+]) {
+  it('verifies a lost save with corrected employer before retry when ' + outcome, async () => {
+    const { state } = await openPanel()
+    fireEvent.change(screen.getByLabelText('Employer'), { target: { value: 'New Co' } })
+    await click('Confirm this job')
+    state.drop = true
+    await click('Save job')
+    expect(await screen.findByText(/Connection lost/, { selector: '#review-error' })).toBeVisible()
+    state.history = { saved_id: outcome === 'absent' ? null : bookmark }
+    state.readback = [
+      {
+        id: bookmark,
+        job_title: listing.title,
+        company_name: outcome === 'older' ? 'Old Co' : 'New Co',
+        job_url: listing.link,
+      },
+    ]
+    if (outcome === 'incomplete') state.readback = []
+    if (outcome === 'unavailable') state.history = { state: 'unavailable' }
+    if (outcome === 'different job') state.readback[0].job_url = 'https://jobs.example.test/other'
+    const original = globalThis.fetch
+    vi.stubGlobal('fetch', async (url, init) => {
+      const result = await original(url, init)
+      if (outcome === 'account changed')
+        state.session = { ...state.session, identity: 'other', access: 'new' }
+      if (outcome === 'tab changed') state.active = 2
+      return result
+    })
+    await click('Save job')
+    const writes = state.requests.filter((r) => r.name === 'saved-jobs' && r.body)
+    if (['committed', 'older', 'absent'].includes(outcome)) {
+      expect(await screen.findByText('Saved ✓')).toBeVisible()
+      expect(screen.getByLabelText('Employer')).toHaveValue('New Co')
+    } else {
+      expect(screen.queryByText('Saved ✓')).toBeNull()
+    }
+    expect(writes.length).toBe(['older', 'absent'].includes(outcome) ? 2 : 1)
+    expect(writes.at(-1).body.company).toBe('New Co')
+  })
+}
+
+it('compares only visible listings, including amended headings and removed schema', () => {
+  const capture = vi.fn(() => listing)
+  vi.stubGlobal('offerPlusCapture', capture)
+  expect(postingChanged(listing)).toBe(false)
+  expect(postingChanged({ ...listing, title: 'Previous' })).toBe(true)
+  capture.mockReturnValue(null)
+  expect(postingChanged(listing)).toBe(true)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  expect(postingChanged(listing)).toBe(false)
+  expect(capture).toHaveBeenCalledTimes(3)
+})
+
+it('keeps corrections focused until the visible posting actually changes', async () => {
+  const { state, scripting } = await openPanel()
+  const execute = scripting.executeScript
+  let changed = false
+  let reads = 0
+  scripting.executeScript = async (request) => {
+    if (request.func !== postingChanged) {
+      // A real capture crosses the worker boundary after the old inputs unmount.
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      return execute(request)
+    }
+    reads++
+    return [{ result: changed }]
+  }
+  const title = screen.getByLabelText('Job title')
+  title.focus()
+  fireEvent.change(title, { target: { value: 'My edit' } })
+  await waitFor(() => expect(reads).toBeGreaterThan(0))
+  expect(title).toHaveFocus()
+  expect(title).toHaveValue('My edit')
+  state.listing = { ...listing, externalId: 'R5', title: 'Fresh role' }
+  changed = true
+  await screen.findByText('Fresh role')
+  expect(screen.getByLabelText('Job title')).toHaveValue('Fresh role')
+  expect(document.activeElement.id).toBe('job-title')
+  expect(state.requests).toEqual([])
+})
+
+it('uses section letters only on tabs and never intercepts modified browser keys', async () => {
+  await openPanel()
+  const tab = (name) => screen.getByRole('tab', { name })
+  await userEvent.click(tab('Job'))
+  fireEvent.keyDown(tab('Job'), { key: 'r', ctrlKey: true })
+  expect(tab('Job')).toHaveFocus()
+  expect(screen.getByRole('tablist')).toHaveAccessibleDescription(/arrow keys or J, R and A/)
+  await userEvent.keyboard('r')
+  expect(tab('Résumé')).toHaveFocus()
+  await userEvent.keyboard('a')
+  expect(tab('Autofill')).toHaveFocus()
+  await userEvent.keyboard('j')
+  expect(tab('Job')).toHaveFocus()
 })

@@ -2,7 +2,7 @@
 
 ### Requirement: Explicit panel access
 
-The extension SHALL offer an explicitly opened side panel with keyboard-accessible job checks and saving while retaining the toolbar popup.
+The extension SHALL offer an explicitly opened side panel with keyboard-accessible job checks and saving directly from the toolbar.
 
 #### Scenario: Narrow panel
 - **WHEN** a keyboard user opens the panel from a reviewed job
@@ -14,7 +14,7 @@ The panel SHALL suspend stale job actions across tab, document or account change
 
 #### Scenario: Similar jobs
 - **WHEN** the applicant changes to a similar role with another requisition
-- **THEN** the panel performs no passive extraction and requires confirmation of the new context before use
+- **THEN** the panel clears previous details and requires confirmation of the new context before use
 
 #### Scenario: Late answer
 - **WHEN** the account expires or changes during a check

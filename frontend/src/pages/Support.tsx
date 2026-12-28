@@ -3,9 +3,9 @@ import { HelpPage, supportEmail } from '../components/HelpPage';
 
 const questions = [
   ['How do I connect OfferPlus for Chrome?',
-    'In Chrome 116 or later, open an HTTPS job listing and select OfferPlus in the Extensions menu. Choose Connect OfferPlus, sign in on offerplus.io and return to the consent window. Approve access, then reopen the popup. Access lasts up to one hour. In Saved Jobs on the website, choose Disconnect all Chrome sessions to revoke access.'],
+    'In Chrome 116 or later, open an HTTPS job listing and select OfferPlus in the Extensions menu. Choose Connect OfferPlus, sign in on offerplus.io and return to the consent window. Approve access and return to the same side panel. After upgrading, choose Reconnect if prompted. Access lasts up to one hour. In Saved Jobs on the website, choose Disconnect all Chrome sessions to revoke access.'],
   ['What if Chrome shows the wrong job or a save fails?',
-    'Open the individual listing and reopen OfferPlus. Correct the job title and employer before checking or saving. If the link is wrong, close the popup and open the correct listing. After a connection error, check Saved Jobs before retrying. For an unregistered installation, contact support with your extension version. Never email passwords or sign-in codes.'],
+    'Open the individual listing and click the OfferPlus toolbar icon to grant access to that tab. Correct the job title and employer before checking or saving. If the link is wrong, close the side panel and open the correct listing. After a connection error, check Saved Jobs before retrying. For an unregistered installation, contact support with your extension version. Never email passwords or sign-in codes.'],
   ['How do I get back into my account?',
     'Use the same sign-in method and email you used originally. If you used Hide My Email, choose Apple again. For an email link, request a new one and open only the latest message on the device where you started. Check your spam folder if it hasn’t arrived.'],
   ['Why is my tracker empty?',

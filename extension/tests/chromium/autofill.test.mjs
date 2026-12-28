@@ -2,24 +2,13 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { application, forms, profile } from '../forms.mjs'
 
 // Browser DNS is disabled. Route only the exact fixture URL to an ephemeral
-// loopback server. Simulate toolbar access in a disposable test manifest.
-export function registerAutofill(runPanel, dir) {
+// loopback server.
+export function registerAutofill(runPanel) {
   for (const [name, { url }] of Object.entries(forms))
     test(name + ' application in native side panel', async (t) => {
-      const directory = mkdtempSync(join(tmpdir(), 'synthetic-form-'))
-      t.after(() => rmSync(directory, { recursive: true, force: true }))
-      cpSync(dir, directory, { recursive: true })
-      const file = join(directory, 'manifest.json')
-      const manifest = JSON.parse(readFileSync(file, 'utf8'))
-      assert.deepEqual(manifest.host_permissions, ['https://pilot.test/*'])
-      manifest.host_permissions.push(new URL(url).origin + '/*')
-      writeFileSync(file, JSON.stringify(manifest))
       const server = createServer((_, res) => {
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         res.end(
@@ -46,7 +35,6 @@ export function registerAutofill(runPanel, dir) {
       const requests = []
       await runPanel({
         url,
-        directory,
         exercise: async (helpers) => exercise(name, helpers),
         serve: async (route, uri) => {
           requests.push(route.request().method() + ' ' + uri.href)
@@ -61,7 +49,7 @@ export function registerAutofill(runPanel, dir) {
 
 async function exercise(
   name,
-  { worker, job, popup, click, visible, evaluate, size, screenshot, session, waitFor, command },
+  { worker, job, other, reopen, click, visible, evaluate, size, screenshot, session, waitFor, command },
 ) {
   const grant = (value) =>
     worker.evaluate((v) => {
@@ -90,6 +78,7 @@ async function exercise(
   //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-local-review
   //# The side panel SHALL present editable, individually excludable proposals with their profile sources and job destination only on request.
   await visible('Review autofill')
+  assert.equal(await evaluate("document.querySelector('[aria-selected=true]').textContent"), 'Autofill')
   assert.equal(await evaluate("document.querySelector('.autofill')===null"), true)
   await click('Review autofill')
   await visible('Profile JSON format')
@@ -102,6 +91,8 @@ async function exercise(
   await visible(new URL(forms[name].url).hostname)
   assert.equal(await person.inputValue(), '')
   await size(160, 620)
+  await size(360, 820)
+  await screenshot(name + '-panel')
   await size(320, 2900)
   await screenshot(name + '-review')
   if (name === 'Lever') {
@@ -195,6 +186,24 @@ async function exercise(
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Mira P')
     input.dispatchEvent(new Event('input',{bubbles:true}))
   })()`)
+  //= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-pending-review
+  //# The panel SHALL restore an unfilled draft only after validating the original tab, document, listing, account, grant, form and deadline.
+  await toggle(1)
+  await other.bringToFront()
+  await waitFor(() => evaluate("document.querySelector('.autofill')===null"))
+  assert.equal(await person.inputValue(), '')
+  await job.bringToFront()
+  await visible('Proposed answers')
+  assert.equal(await evaluate("document.querySelector('.answer input:not([type=checkbox])').value"), 'Mira P')
+  assert.equal(await evaluate("document.querySelectorAll('.answer input[type=checkbox]')[1].checked"), false)
+  await toggle(1)
+  await evaluate(`(()=>{
+    const input=document.querySelector('.answer input[aria-label="Email"]')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'edited@example.test')
+    input.dispatchEvent(new Event('input',{bubbles:true}))
+  })()`)
+  assert.equal(await evaluate("document.querySelectorAll('.answer input[type=checkbox]')[1].checked"), false)
+  await screenshot(name+'-reapprove')
   await fill()
   await visible('Autofill results')
   await visible('Phone · Changed · check validation')
@@ -259,17 +268,21 @@ async function exercise(
   assert.doesNotMatch(JSON.stringify(stored), /Mira|example.test|Studio|sentinel/)
 
   await pick()
+  await reopen()
+  await visible('Review autofill')
+  assert.equal(await evaluate("document.querySelector('.autofill')===null"), true)
+  assert.equal(await person.inputValue(), 'Mira P')
+  await click('Review autofill')
+  await pick()
   await job.getByText('Next').click()
-  await visible('The page changed')
+  await visible('Review autofill')
   assert.equal(await evaluate("document.querySelector('.autofill')===null"), true)
   assert.deepEqual(await job.evaluate(() => actions), ['button'])
-  await click('Review current tab')
   await click('Review autofill')
   await pick()
   await session('second')
-  await visible('Connection changed')
+  await visible('Review autofill')
   assert.equal(await evaluate("document.querySelector('.autofill')===null"), true)
-  await click('Review current tab')
   await visible('Review autofill')
   await click('Review autofill')
   await pick()
@@ -279,11 +292,11 @@ async function exercise(
   })
   await fill()
   await waitFor(() => worker.evaluate(() => typeof globalThis.resume === 'function'))
-  await popup.bringToFront()
+  await other.bringToFront()
   await waitFor(() => evaluate("document.querySelector('.autofill')===null"))
   await worker.evaluate(() => globalThis.resume())
   await job.bringToFront()
-  await visible('Review current tab')
+  await visible('Review autofill')
   assert.equal(await person.inputValue(), 'Mira P')
   assert.deepEqual(await job.evaluate(() => actions), ['button'])
 }

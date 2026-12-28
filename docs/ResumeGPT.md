@@ -61,7 +61,7 @@ Confirm outcomes on individual employer events, including email updates you revi
 
 ## Entry points
 
-- Job Postings and the connected Chrome popup let you review a description before opening ResumeGPT. Leaving it blank preserves existing context. Review employer cooldowns and historical filings separately from skills.
+- Job Postings and the connected Chrome side panel let you review a description before opening ResumeGPT. Leaving it blank preserves existing context. Review employer cooldowns and historical filings separately from skills.
 - Add Application can link a version or open tailoring. Dashboard keeps general practice alongside interview preparation from confirmed evidence. JobGPT includes dedicated writing tasks.
 - Referrals lets you choose a role and version per request. Saving an association, recording prior sharing and preparing a message are independent. JobGPT receives only the reviewed prompt in the interview and referral flows.
 

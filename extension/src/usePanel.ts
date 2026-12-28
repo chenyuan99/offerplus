@@ -1,12 +1,44 @@
 import { useEffect, useRef } from 'react'
-import type { Snapshot } from './contracts.ts'
+import type { Listing, Snapshot } from './contracts.ts'
 
-type Launch = { snapshot: Snapshot; title: string; company: string }
+declare function offerPlusCapture(review: boolean): Listing | null
 
-export function openPanel(snapshot: Snapshot, title: string, company: string) {
-  // Keep open() in the button's user gesture. Chrome may dismiss the popup immediately.
-  void chrome.runtime.sendMessage({ type: 'launch', snapshot, title, company })
-  return chrome.sidePanel.open({ windowId: snapshot.windowId })
+// Runs only in the already granted document while this panel is mounted.
+// Compare locally so no background forms, answers or descriptions are returned.
+export function postingChanged(before?: Listing) {
+  if (!before || document.visibilityState !== 'visible') return false
+  const now = offerPlusCapture(false)
+  return (
+    !now ||
+    Object.keys(before).some((field) => now[field as keyof Listing] !== before[field as keyof Listing])
+  )
+}
+export function useListingChanges(snapshot: Snapshot | undefined, changed: (id: number) => void) {
+  const notify = useRef(changed)
+  notify.current = changed
+  useEffect(() => {
+    if (!snapshot?.documentId) return
+    let live = true
+    let timer: ReturnType<typeof setTimeout>
+    const { tabId, documentId, listing } = snapshot
+    async function probe() {
+      const [result] = await chrome.scripting
+        .executeScript({
+          target: { tabId, documentIds: [documentId] },
+          func: postingChanged,
+          args: [listing],
+        })
+        .catch(() => [])
+      if (!live) return
+      if (result?.result !== false) notify.current(tabId)
+      else timer = setTimeout(probe, 350)
+    }
+    timer = setTimeout(probe, 350)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [snapshot])
 }
 
 export function samePosting(previous: Snapshot, next: Snapshot) {
@@ -20,83 +52,73 @@ export function samePosting(previous: Snapshot, next: Snapshot) {
     a.platform === b.platform &&
     Boolean(a.externalId) &&
     a.externalId === b.externalId &&
-    (!b.title || b.title === a.title) &&
-    (!b.company || b.company === a.company)
+    (b.title === a.title || (!b.title && previous.documentId !== next.documentId)) &&
+    (b.company === a.company || (!b.company && previous.documentId !== next.documentId))
   )
 }
 
 //= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-scoped-job-review
 //# The panel SHALL suspend stale job actions across tab, document or account changes until the user reviews the active job.
 export function usePanel(
-  panel: boolean,
   snapshot: Snapshot | undefined,
-  receive: (entry: Launch) => void,
-  pause: (message: string, forget?: boolean) => void,
+  refresh: (
+    kind: 'tab' | 'loading' | 'page' | 'account' | 'toolbar' | 'expired' | 'navigation',
+    id?: number,
+  ) => void,
+  discard: (id: number) => void,
 ) {
-  const callbacks = useRef({ receive, pause })
-  callbacks.current = { receive, pause }
+  const callbacks = useRef({ refresh, discard })
+  callbacks.current = { refresh, discard }
   useEffect(() => {
-    if (!panel) return
     let live = true
     let windowId: number | undefined
-    let sequence = 0
-    async function claim() {
-      const current = ++sequence
-      const entry = await chrome.runtime.sendMessage({ type: 'claim', windowId })
-      if (live && current === sequence && entry) callbacks.current.receive(entry)
+    function launched(
+      message: { type: string; windowId: number; tabId: number },
+      sender: chrome.runtime.MessageSender,
+    ): undefined {
+      if (message?.type === 'toolbar' && sender.id === chrome.runtime.id && message.windowId === windowId)
+        callbacks.current.refresh('toolbar', message.tabId)
     }
-    function launched(message: { type: string }, sender: chrome.runtime.MessageSender): undefined {
-      if (
-        message?.type === 'launch' &&
-        sender.id === chrome.runtime.id &&
-        sender.url === chrome.runtime.getURL('popup.html') &&
-        windowId !== undefined
-      )
-        void claim()
+    function activated(info: { windowId: number; tabId: number }) {
+      if (info.windowId === windowId) callbacks.current.refresh('tab', info.tabId)
     }
-    function changed() {
-      sequence++
-      callbacks.current.pause('The page changed. Review the active job before continuing.')
-    }
-    function activated(info: { windowId: number }) {
-      if (info.windowId === windowId) changed()
+    function removed(id: number) {
+      callbacks.current.discard(id)
     }
     function updated(id: number, change: { status?: string; url?: string }, tab: chrome.tabs.Tab) {
-      if (tab.windowId === windowId && tab.active && (change.status === 'loading' || change.url)) changed()
+      if (tab.windowId !== windowId) return
+      if (change.status === 'loading' || change.url) removed(id)
+      if (!tab.active || (!change.status && !change.url)) return
+      if (tab.status === 'loading' || change.status === 'loading') callbacks.current.refresh('loading', id)
+      else callbacks.current.refresh('navigation', id)
     }
     function account(changes: Record<string, chrome.storage.StorageChange>, area: string) {
-      if (area === 'session' && changes.session) {
-        sequence++
-        callbacks.current.pause(
-          changes.session.newValue
-            ? 'Connection changed. Review the job again.'
-            : 'Connection ended. Review the job and reconnect OfferPlus.',
-          true,
-        )
-      }
+      if (area === 'session' && changes.session) callbacks.current.refresh('account')
     }
     chrome.runtime.onMessage.addListener(launched)
     chrome.tabs.onActivated.addListener(activated)
     chrome.tabs.onUpdated.addListener(updated)
+    chrome.tabs.onRemoved.addListener(removed)
     chrome.storage.onChanged.addListener(account)
     void chrome.windows.getCurrent().then((win) => {
       windowId = win.id
-      if (live) void claim()
+      if (live) callbacks.current.refresh('tab')
     })
     return () => {
       live = false
       chrome.runtime.onMessage.removeListener(launched)
       chrome.tabs.onActivated.removeListener(activated)
       chrome.tabs.onUpdated.removeListener(updated)
+      chrome.tabs.onRemoved.removeListener(removed)
       chrome.storage.onChanged.removeListener(account)
     }
-  }, [panel])
+  }, [])
   useEffect(() => {
-    if (!panel || !snapshot?.expires) return
+    if (!snapshot?.expires) return
     const timer = setTimeout(
-      () => callbacks.current.pause('Session expired. Review the current tab, then reconnect OfferPlus.', true),
+      () => callbacks.current.refresh('expired'),
       Math.max(0, snapshot.expires - Date.now()),
     )
     return () => clearTimeout(timer)
-  }, [panel, snapshot])
+  }, [snapshot?.expires])
 }

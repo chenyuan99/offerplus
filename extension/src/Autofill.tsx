@@ -6,11 +6,12 @@ import { approved, proposals, type Row } from './proposals'
 type Scope = { token: string; expires: number; grant: string }
 type Review = Scope & { rows: Row[]; filename: string }
 type Result = { id: string; text: string; index: number; group: string }
-const permission = 'Page access is unavailable. Reopen the toolbar popup on this tab and try again.'
+const permission = 'Click the OfferPlus icon in the toolbar to read this page.'
 const expired = 'Review expired after two minutes. Choose the file again.'
 const sessionError = 'Could not verify your account. Reconnect OfferPlus and review again.'
 
-type Context = { snapshot: Snapshot; job: Listing; paused?: boolean }
+export type Drafts = Map<number, { key: string; review: Review }>
+type Context = { drafts?: Drafts; snapshot: Snapshot; job: Listing; paused?: boolean }
 const stale = 'Form or session changed. Check the page and review again.'
 const unavailable = 'No single supported application form here. Complete this step manually.'
 
@@ -30,7 +31,7 @@ async function verify(snapshot: Snapshot, live: () => boolean) {
 async function execute(
   snapshot: Snapshot,
   review: Scope,
-  operation: { answers?: Answer[]; show?: number } = {},
+  operation: { validate?: boolean; answers?: Answer[]; show?: number } = {},
 ) {
   const { token, expires } = review
   const [injection] = await chrome.scripting.executeScript({
@@ -97,7 +98,7 @@ function Proposal({ row, update }: Readonly<{ row: Row; update: (row: Row) => vo
         spellCheck={false}
         maxLength={300}
         value={row.value}
-        onChange={(e) => update({ ...row, value: e.target.value })}
+        onChange={(e) => update({ ...row, value: e.target.value, include: !row.existing && row.include })}
       />
       <small>From {row.origin}</small>
       {row.include && !row.value.trim() && <p role="alert">Enter a value or uncheck this field.</p>}
@@ -107,7 +108,7 @@ function Proposal({ row, update }: Readonly<{ row: Row; update: (row: Row) => vo
 
 //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-local-review
 //# The side panel SHALL present editable, individually excludable proposals with their profile sources and job destination only on request.
-export function Autofill({ snapshot, job, paused = false }: Readonly<Context>) {
+export function Autofill({ drafts, snapshot, job, paused = false }: Readonly<Context>) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -129,20 +130,70 @@ export function Autofill({ snapshot, job, paused = false }: Readonly<Context>) {
       live.current = false
     }
   }, [snapshot])
+  //= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-pending-review
+  //# The panel SHALL restore an unfilled draft only after validating the original tab, document, listing, account, grant, form and deadline.
+  useEffect(() => {
+    const saved = drafts?.get(snapshot.tabId)
+    if (!saved || !drafts) return
+    let active = true
+    const draft = saved.review
+    setOpen(true)
+    setBusy(true)
+    async function restoreDraft() {
+      if (saved?.key !== snapshot.key || draft.expires <= Date.now()) throw new Error(stale)
+      const grant = await verify(snapshot, () => active)
+      if (grant !== draft.grant || (await execute(snapshot, draft, { validate: true })) !== true)
+        throw new Error(stale)
+      if (active)
+        setReview({
+          ...draft,
+          rows: draft.rows.map((row) => (row.existing ? { ...row, include: false } : row)),
+        })
+    }
+    void restoreDraft()
+      .catch(() => {
+        if (active) {
+          drafts.delete(snapshot.tabId)
+          setError(stale)
+        }
+      })
+      .finally(() => {
+        if (active) setBusy(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [drafts, snapshot])
+  useLayoutEffect(() => {
+    if (!drafts || !review) return
+    const id = snapshot.tabId
+    const { token, expires } = review
+    const first = drafts.get(id)?.review.token !== token
+    drafts.set(id, { key: snapshot.key, review })
+    if (first)
+      setTimeout(
+        () => {
+          if (drafts.get(id)?.review.token === token) drafts.delete(id)
+        },
+        Math.max(0, expires - Date.now()),
+      )
+  }, [review, drafts, snapshot])
   const deadline = review?.expires
   useEffect(() => {
     if (!deadline) return
     const timer = setTimeout(
       () => {
         setReview(undefined)
+        drafts?.delete(snapshot.tabId)
         setError(expired)
       },
       Math.max(0, deadline - Date.now()),
     )
     return () => clearTimeout(timer)
-  }, [deadline])
+  }, [deadline, drafts, snapshot.tabId])
 
   async function start(file: File) {
+    drafts?.delete(snapshot.tabId)
     setBusy(true)
     setError('')
     setResults([])
@@ -174,6 +225,7 @@ export function Autofill({ snapshot, job, paused = false }: Readonly<Context>) {
   }
 
   async function fill(draft: Review) {
+    drafts?.delete(snapshot.tabId)
     setBusy(true)
     try {
       const grant = await verify(snapshot, () => live.current)
@@ -211,6 +263,7 @@ export function Autofill({ snapshot, job, paused = false }: Readonly<Context>) {
     )
   }
   function close() {
+    drafts?.delete(snapshot.tabId)
     restore.current = true
     locationScope.current = undefined
     setReview(undefined)

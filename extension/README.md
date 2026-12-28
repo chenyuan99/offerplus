@@ -1,20 +1,24 @@
 # OfferPlus for Chrome
 
-This Manifest V3 pilot reads the active HTTPS listing when you open the popup. Review the title, employer, source URL and sponsorship wording before selecting **Check job** or **Save job**. Check history before recording an application. **Mark as applied** records a submission you already made. It never interacts with the employer's form.
+This Manifest V3 pilot reads the active HTTPS listing when you open the side panel. Review the title, employer, source URL and sponsorship wording before selecting **Check job** or **Save job**. Check history before recording an application. **Mark as applied** records a submission you already made. It never submits the employer form.
 
 The Chrome toolbar and extension manager use the same Owl’ffer portrait as the OfferPlus browser tab. WXT generates PNGs from `../frontend/public/icons/owlffer.svg` at build time. Run the build from the repository checkout. The ZIP includes the icons and works without a separate frontend installation.
 
 ## Keep a job open
 
-Open the toolbar popup on an HTTPS listing and choose **Open side panel**. The popup keeps its quick checks and save action. Chrome grants temporary access to the active tab. The panel adds only the `sidePanel` permission. Opening the panel directly from Chrome starts with **Review current tab**.
+Select the OfferPlus icon on an HTTPS listing. Chrome grants temporary access to the active tab and opens one panel. **Job** keeps Check and Save at the bottom. Use **Résumé** for matching and tailoring or **Autofill** to review answers. Supported forms open on Autofill. Arrow keys move between sections. Use **Account** to open Saved jobs or disconnect.
 
-The panel pauses when you switch tabs or navigate. It does not scan the next page automatically. Review the current tab to continue. Reopen the popup if Chrome needs a fresh grant. Confirm the employer, role and requisition after a change. A similar application needs a separate decision. On an unrecognized application step, return to the public listing for checks or saving.
+If Tab stays on the listing, press F6 until the OfferPlus heading has an outline, then press Tab. When the section tabs have focus, J, R and A select Job, Résumé and Autofill. Older Chromium builds may reserve arrow keys during browser focus cycling.
+
+The open panel follows the active tab. It clears previous results and reads the new listing locally if Chrome still grants access. Click the toolbar icon again on another site or tab. For Chrome pages, the Web Store or a PDF, open the original HTTPS job listing. Confirm the employer, role and requisition after a change. A similar application needs a separate decision. On an unrecognized application step, return to the public listing for checks or saving.
+
+If the connection drops while saving, retry **Save job** with the same details. The worker first checks your job history and compares the existing saved record. It confirms a match without another write. Incomplete results stay unconfirmed. Check **Account → Saved jobs** before continuing.
 
 **Check job** verifies the destination before **Tailor in ResumeGPT**. Review or paste the description locally. Escape cancels. Approval can save the posting and replace its description. Leaving the review blank keeps existing text. The panel opens the owned workspace by ID and keeps private documents there. The dated **Mark as applied** action records a past application only. It does not confirm a résumé file.
 
 In the signed-in tab, use **Share summary and return to job** under Resume versions. Only the paired tab on the configured OfferPlus origin can connect. Each return checks the account, grant, job and active listing before showing version names and identifiers, confirmed event ID and sent date, and keyword counts. **Back to job without sharing** returns without a new summary. The summary lives in panel memory. Use **Preview résumé**, **Switch version**, **Tailor in ResumeGPT** and **Requirements and evidence** to return to the same editor. Keep unsaved edits in the tab when switching versions. Under **Review submission history**, check the date, version and checksum before confirming the original file. Use **Inspect confirmed file** to focus that exact entry. A version-only confirmation does not identify a file.
 
-Connected builds require migrations `20261229010000_reviewed_panel_transfer.sql` and `20261229020000_panel_workspace.sql`, the updated Agent API and the web app configured with the registered Chrome callback. Reconnect older grants for the new summary scope. The manifest allows web connections only from the configured HTTPS site. Older servers fail closed. The popup still uses its existing route.
+Connected builds require migrations `20261229010000_reviewed_panel_transfer.sql` and `20261229020000_panel_workspace.sql`, the updated Agent API and the web app configured with the registered Chrome callback. Reconnect older grants for the new summary scope. The manifest allows web connections only from the configured HTTPS site. Older servers fail closed. After upgrading from 0.1.0 choose **Reconnect** to approve the current scope.
 
 For a local end-to-end run follow the final step in `.github/workflows/chrome-extension.yml` from a clean tested preview. It builds the real web app against synthetic data, serves it on loopback with a short-lived test certificate and uses a fresh Chromium profile with external DNS blocked. The workspace fixture is for automated tests only.
 
@@ -32,13 +36,13 @@ In the connected side panel, confirm the job on a Workday, Greenhouse or Lever a
 }
 ```
 
-The panel also accepts first_name and last_name as fallbacks, plus github and website. It uses only mapped strings, ignores documents and sensitive sections, and keeps no copy in storage. Job 1 uses jobData[0]. The panel compares existing mapped work and education fields with the local file in memory. It skips a row if the company or school does not match uniquely or a related answer disagrees. It also skips empty rows that could duplicate a displaced record. Check the row order and source for each answer. Edit or uncheck fields. Existing answers require a separate **Replace existing** check. **Fill selected** shares the approved values with the site, which may autosave them. Review results and site errors before continuing yourself.
+The panel also accepts first_name and last_name as fallbacks, plus github and website. It uses only mapped strings, ignores documents and sensitive sections, and keeps no copy in storage. Job 1 uses jobData[0]. The panel compares existing mapped work and education fields with the local file in memory. It skips a row if the company or school does not match uniquely or a related answer disagrees. It also skips empty rows that could duplicate a displaced record. Check the row order and source for each answer. Edit or uncheck fields. Existing answers require a separate **Replace existing** check. Editing a replacement clears that approval. **Fill selected** shares the approved values with the site, which may autosave them. Review results and site errors before continuing yourself.
 
-Review expires after two minutes. Select the file again after any step, job, account or form change or to retry. The adapter handles a single recognized top-level form with labeled text inputs. Workday and Greenhouse support indexed experience and education. Lever supports standard name, contact and link fields only. Complete custom questions, embedded forms, account steps, sensitive fields, attestations and uploads manually. Autofill never adds rows, navigates or submits.
+Unfilled drafts stay in panel memory for up to two minutes. Returning to a tab rechecks the grant and original fields. Approve replacements again. Closing the panel drops drafts and leaves filled fields in place. Select the file again after any step, job, account or form change or to retry. The adapter handles a single recognized top-level form with labeled text inputs. Workday and Greenhouse support indexed experience and education. Lever supports standard name, contact and link fields only. Complete custom questions, embedded forms, account steps, sensitive fields, attestations and uploads manually. Autofill never adds rows, navigates or submits.
 
 ## Preview locally
 
-Use Node 24 in this directory. Run these commands with no production credentials.
+Use Node 24 in this directory. Native toolbar tests use Linux with Xvfb, xauth, ImageMagick and xdotool. Run them on a private virtual display only. Run these commands with no production credentials.
 
 ```sh
 npm ci --ignore-scripts
@@ -48,13 +52,15 @@ npm run zip
 ./node_modules/.bin/playwright install chromium
 npm run smoke
 unzip -q .output/*-chrome.zip -d .output/tested
-node tests/chromium/panel.test.mjs
+xvfb-run -a -s '-screen 0 1400x3200x24' node tests/chromium/panel.test.mjs
 OFFERPLUS_API_ORIGIN=https://pilot.test node prepare-pilot.mjs
-PILOT_DIRECTORY=.output/pilot node tests/chromium/panel.test.mjs
-PILOT_DIRECTORY=.output/pilot node tests/chromium/panel.test.mjs --autofill
+PILOT_DIRECTORY=.output/pilot xvfb-run -a -s '-screen 0 1400x3200x24' node tests/chromium/panel.test.mjs
+PILOT_DIRECTORY=.output/pilot xvfb-run -a -s '-screen 0 1400x3200x24' node tests/chromium/panel.test.mjs --autofill
 ```
 
-Load `.output/chrome-mv3` as an unpacked extension. The popup identifies offline builds and omits sign-in and account links. The default preview uses the reserved `preview.invalid` host for the intercepted Chrome test fixture. Capture and editing work offline. Account operations require a configured pilot build. CI tests the contents of the generated ZIP and saves its checksum alongside it. The autofill test blocks external DNS and maps exact fixture URLs to loopback. It adds fixture host access only to temporary test copies to simulate toolbar access. Panel tests target Chromium’s native side panel and save screenshots under `.output/gallery`. Use a clean output directory for these synthetic tests to avoid mixing pilot keys.
+To compare keyboard routing on the same extracted ZIP with Chromium 147, set `CHROMIUM_147` to the absolute path of a disposable Playwright 1.59.1 Chromium executable and rerun the first Xvfb command. The comparison logs native focus at open and reopen, then checks the F6 and letter-key fallback. The default run requires native focus, Tab and arrow keys without that fallback.
+
+Load `.output/chrome-mv3` as an unpacked extension. The side panel identifies offline builds and omits sign-in and account links. The default preview uses the reserved `preview.invalid` host for the intercepted Chrome test fixture. Capture and editing work offline. Account operations require a configured pilot build. CI tests the contents of the generated ZIP and saves its checksum alongside it. The autofill test blocks external DNS and maps exact fixture URLs to loopback. The test pins the packaged icon in a fresh profile, locates the Owl artwork in the virtual toolbar and clicks it with xdotool. No job site is added to the manifest. Panel tests target Chromium’s native side panel and save screenshots under `.output/gallery`. Use a clean output directory for these synthetic tests to avoid mixing pilot keys.
 
 ## Connect a private pilot
 
@@ -67,13 +73,15 @@ Load `.output/chrome-mv3` as an unpacked extension. The popup identifies offline
    ```
 
 4. Set `NEXT_PUBLIC_CHROME_REDIRECTS` in the web deployment and `CHROME_REDIRECTS` on the Agent API to the exact callback printed by the command. Preserve any other approved entries using a comma-separated list. Rebuild the web app and verify the function picked up its configuration. Load `.output/pilot` unpacked and confirm Chrome's ID matches the callback. Reuse the same output directory for updates to preserve its public key and ID. Treat this as a private pilot. Use the assigned store ID for distribution. Never include Supabase credentials in the extension.
-5. Open a job, select **Connect OfferPlus**, sign in if prompted and approve access. Reopen the popup if Chrome closed it. Verify checks, bookmark and confirmed application history with two test accounts. Test disconnect and web revocation at `/saved-jobs`.
+5. Open a job, select **Connect OfferPlus**, sign in if prompted and approve access. Reopen the side panel if Chrome closed it. Verify checks, bookmark and confirmed application history with two test accounts. Test disconnect and web revocation at `/saved-jobs`.
 
 ## Data use and rollback
 
-The popup requests temporary tab access and scripting for extraction, identity for web consent, session storage for the token and one API origin for checks and tracking. A popup refresh or change of selected job discards the previous results. The page description is classified locally. Ordinary checks and bookmarks send listing metadata only. **Use description in ResumeGPT** opens a local review. Approving transfers only the reviewed text and listing metadata and may replace the saved description. Reconnect older grants for this permission. Recording additionally sends a bookmark identifier, confirmation and date. The backend retains saved jobs and application records in the user's account. Disconnecting revokes access and preserves records. No resume, form answers or full page text are collected. A historical filing is not a sponsorship promise.
+The side panel requests temporary tab access and scripting for extraction, identity for web consent, session storage for the token and one API origin for checks and tracking. A side panel refresh or change of selected job discards the previous results. The page description is classified locally. Ordinary checks and bookmarks send listing metadata only. **Tailor in ResumeGPT** opens a local review. Approving transfers only the reviewed text and listing metadata and may replace the saved description. Reconnect older grants for this permission. Recording additionally sends a bookmark identifier, confirmation and date. The backend retains saved jobs and application records in the user's account. Disconnecting revokes access and preserves records. No resume, form answers or full page text are collected. A historical filing is not a sponsorship promise.
 
 Before distributing, verify each live site and the generic fallback, check the ZIP digest against the tested build, review retention and store disclosures, and record the commit, Chrome version, date and results. Pause rollout on data exposure or duplicate writes. Clear `CHROME_REDIRECTS` to disable extension access and invalidate outstanding grants before re-enabling. Roll back the client and API first and retain user records. The default build is for testing only.
+
+See the [v0.2.0 store draft and panel captures](../docs/chrome-panel/README.md).
 
 ## Chrome Web Store release
 
@@ -83,7 +91,7 @@ set `OFFERPLUS_API_ORIGIN` to the verified production Supabase project origin
 to https://www.offerplus.io and checks the actual archive before placing it
 and SHA256SUMS under `.output/store/`. Verify the digest there with
 `shasum -a 256 -c SHA256SUMS`. Run `npm run smoke:store` to recheck and extract that ZIP,
-test all five listing fixtures and capture synthetic popup screens under
+test all five listing fixtures and capture synthetic side panel screens under
 `.output/gallery/`. Only upload the extension ZIP, never the
 offline CI artifact, the pilot folder or the submission materials.
 

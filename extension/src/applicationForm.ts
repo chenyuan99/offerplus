@@ -9,7 +9,15 @@ export type Field = {
   currentValue?: string
 }
 export type Answer = { index: number; value: string; replace: boolean }
-type Request = { token: string; listing: Listing; expires: number; answers?: Answer[]; show?: number }
+type Request = {
+  probe?: boolean
+  validate?: boolean
+  token: string
+  listing: Listing
+  expires: number
+  answers?: Answer[]
+  show?: number
+}
 declare function offerPlusCapture(review: boolean): Listing
 
 // Chrome serializes this function. Keep all runtime dependencies inside it except
@@ -21,15 +29,22 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
   const slot = Symbol.for('offerplus.application')
   type Review = {
     token: string
+    valid?: () => boolean
     show?: (index: number) => boolean
     apply?: (items: Answer[]) => Promise<string[] | null>
     clear: () => void
   }
   const page = document as Document & { [slot]: Review | undefined }
   const previous = page[slot]
-  if (request.show !== undefined) return previous?.token === token && previous.show?.(request.show) === true
-  previous?.clear()
-  if (answers) return previous?.token === token ? (previous.apply?.(answers) ?? null) : null
+  function continueReview(action: Request) {
+    const match = previous?.token === token ? previous : undefined
+    if (action.show !== undefined) return match?.show?.(action.show) === true
+    if (action.validate) return match?.valid?.() === true
+    previous?.clear()
+    return action.answers ? (match?.apply?.(action.answers) ?? null) : null
+  }
+  if (request.show !== undefined || request.validate || answers) return continueReview(request)
+  if (!request.probe) previous?.clear()
 
   const selectors: Record<string, string> = {
     Workday:
@@ -389,6 +404,7 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     ).filter(visible)
   const nodes = controls()
   if (!nodes.length || nodes.length > 150) return null
+  if (request.probe) return true
   const fields = nodes.map((node, index) => describe(node, index))
   for (const field of fields) {
     if (field.source && fields.filter((other) => other.source === field.source).length > 1)
@@ -493,7 +509,6 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     clearTimeout(timer)
     form.removeEventListener('input', clear, true)
     form.removeEventListener('change', clear, true)
-    document.removeEventListener('visibilitychange', clear)
     delete page[slot]
   }
   const observer = new MutationObserver(clear)
@@ -526,10 +541,9 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     timer = globalThis.window.setTimeout(clear, expires - Date.now())
     form.addEventListener('input', clear, true)
     form.addEventListener('change', clear, true)
-    document.addEventListener('visibilitychange', clear)
     page[slot] = entry
   }
-  watch({ token, apply, clear })
+  watch({ token, valid: unchanged, apply, clear })
   return fields.map((field, i) => {
     if (!targets[i]) return field
     field.existing = Boolean(values[i])

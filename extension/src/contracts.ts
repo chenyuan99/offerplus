@@ -13,6 +13,7 @@ export type Listing = Job & { externalId: string; sponsorship: string }
 export type Snapshot = {
   listing: Listing
   key: string
+  form?: boolean
   connected: boolean
   tabId: number
   windowId: number
@@ -29,7 +30,7 @@ export type Checks = {
 export type Message =
   | { type: 'panelGrant'; connection: string }
   | { type: 'capture' | 'connect' | 'disconnect' }
-  | { type: 'check' | 'save'; key: string; job: Job }
+  | { type: 'check' | 'save'; key: string; job: Job; retry?: boolean }
   | { type: 'review'; key: string; job: Job }
   | { type: 'tailor'; key: string; job: Job; reviewed: string; confirmed: true; expected?: Destination }
   | { type: 'record'; key: string; job: Job; id: string; submitted: string; confirmed: true }

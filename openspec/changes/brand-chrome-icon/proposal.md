@@ -9,4 +9,4 @@ Build local icons from the web app’s static Owl’ffer artwork and verify both
 - `chrome-extension` adds toolbar and extension management icons.
 
 ## Impact
-Extension build, manifest, CI triggers, tests and artwork documentation. The popup, permissions, callback and deployment model stay the same.
+Extension build, manifest, CI triggers, tests and artwork documentation. The side panel, permissions, callback and deployment model stay the same.

@@ -8,7 +8,7 @@ Distinguish fresh feedback from existing records and prioritize signed-out priva
 
 ## Decisions
 
-- Bind the popup pose to the source of the saved ID. A history result stays quiet. Clear feedback on a listing change and keep the text confirmation.
+- Bind the side panel pose to the source of the saved ID. A history result stays quiet. Clear feedback on a listing change and keep the text confirmation.
 - Resolve shared React imports against the extension installation to support a clean extension-only build.
 - Select the widget prompt before rendering any data across all supported sizes. Disable playback for both prompts.
 

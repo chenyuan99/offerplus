@@ -37,7 +37,6 @@ async function validate(pair: Pair) {
 //= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-consented-workspace-return
 //# The panel SHALL accept a summary only from the paired ResumeGPT tab after explicit consent and a fresh grant, owner and opportunity check.
 export function useWorkspace(
-  panel: boolean,
   snapshot: Snapshot | undefined,
   job: Listing | undefined,
   onReturn: (pair: Pair, checks: Checks) => void,
@@ -60,7 +59,6 @@ export function useWorkspace(
     setInWorkspace(false)
   }
   useEffect(() => {
-    if (!panel) return
     function activated(info: { windowId: number; tabId: number }) {
       const pair = current.current
       if (info.windowId !== pair?.snapshot.windowId) return
@@ -171,7 +169,7 @@ export function useWorkspace(
       chrome.tabs.onUpdated.removeListener(updated)
       clear()
     }
-  }, [panel])
+  }, [])
   async function open(params: URLSearchParams) {
     if (!snapshot || !job) return
     clear()

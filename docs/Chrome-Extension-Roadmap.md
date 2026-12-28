@@ -31,7 +31,7 @@ M2 and M3 can run in parallel after the M1 contracts settle. M4 is where they jo
 
 ### M1 · Install and preview
 
-- A clean checkout builds a WXT, React and TypeScript Manifest V3 package. Loading it in Chrome opens the popup without errors or a running web development server.
+- A clean checkout builds a WXT, React and TypeScript Manifest V3 package. Clicking the icon in Chrome opens the side panel without errors or a running web development server.
 - The manifest requests only `activeTab`, `scripting`, `storage`, `identity` and the configured API origin. No persistent job-board access is granted. Opening a page alone causes zero extraction or API calls.
 - Clicking the icon reads a fixture in an isolated script and displays editable fields. Invalid messages and page-originated write requests are rejected. Restarting the worker does not break the next capture.
 
@@ -56,7 +56,7 @@ M2 and M3 can run in parallel after the M1 contracts settle. M4 is where they jo
 ### M5 · Evaluate a listing
 
 - An exact job ID or canonical URL match opens the existing record. A similar employer and title prompt review. Tests include a prior application created outside the extension, a soft-deleted row and a repeat title with a new requisition.
-- The popup reproduces the existing cooldown states, including active, unknown end, alias review, scheduled, expired, cleared and untracked. A timeout shows **Check unavailable**. Neither an untracked employer nor an outage is presented as clearance.
+- The side panel reproduces the existing cooldown states, including active, unknown end, alias review, scheduled, expired, cleared and untracked. A timeout shows **Check unavailable**. Neither an untracked employer nor an outage is presented as clearance.
 - Historical H-1B counts show the matched employer and period. Explicit support, denial and missing sponsorship language come from the listing separately. A denial remains visible even with positive filing history. An ambiguous employer requires review.
 - A failed lookup leaves other results available. Saving a bookmark remains possible, and a failed write never shows success.
 
@@ -73,7 +73,7 @@ M2 and M3 can run in parallel after the M1 contracts settle. M4 is where they jo
 | M7 · ResumeGPT | Only **Analyze resume** sends the reviewed description to `POST /resume/analyze` with the additional scope. Compare scores and keyword lists with web results on the same fixtures. Handle missing profiles and the 20,000-character limit. The extension never downloads the stored resume. |
 | M8 · Local MCP | Test `save_job`, `list_saved_jobs`, `check_job` and `get_employer_sponsorship` through the MCP client. A Chrome bookmark appears once for the same account, remains invisible to another account and returns the same checks as the extension. Existing tools still pass. |
 
-After 0.2, consider an opt-in side panel and per-site access, Ashby and Indeed adapters, then user-reviewed autofill. Each requires its own permission and privacy review. Automatic submission is out of scope.
+The 0.2.0 candidate uses one side panel and temporary tab access. See the [store draft](chrome-panel/README.md) for reviewed autofill and the three supported form adapters. Future adapters need a privacy review. Automatic submission is out of scope.
 
 ## Delivery and release controls
 

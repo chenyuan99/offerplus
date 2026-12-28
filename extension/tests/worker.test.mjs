@@ -13,7 +13,7 @@ test('redirect and state validation', () => {
     assert.throws(() => validateCallback(result, redirect, 's'))
   }
 })
-const popup = { id: 'abc', url: 'chrome-extension://abc/popup.html' }
+const panel = { id: 'abc', url: 'chrome-extension://abc/sidepanel.html' }
 const job = { company: 'Example', title: 'Dev', link: 'https://example.test/job', platform: 'Other' }
 function setup() {
   let listener,
@@ -21,8 +21,10 @@ function setup() {
     calls = 0
   const session = { access: 'test', expires_at: new Date(Date.now() + 50000).toISOString() }
   globalThis.chrome = {
+    action:{onClicked:{addListener(){}}},
     runtime: {
-      id: popup.id,
+      onInstalled:{addListener(){}},
+      id: panel.id,
       getURL: (path) => 'chrome-extension://abc/' + path,
       getManifest: () => ({ host_permissions: ['https://example.test/*'] }),
       onMessage: {
@@ -32,7 +34,7 @@ function setup() {
       },
     },
     tabs: { query: async () => [{ id: 1 }] },
-    storage: { session: { get: async () => ({ session }) } },
+    storage: { local:{remove:async()=>{}},session: { get: async () => ({ session }) } },
     scripting: {
       executeScript: async () => {
         calls++
@@ -49,7 +51,7 @@ function setup() {
       documentId = 'second'
     },
     reject: (msg, from) => listener(msg, from, () => assert.fail()),
-    send: (msg, sender = popup) => new Promise((resolve) => listener(msg, sender, resolve)),
+    send: (msg, sender = panel) => new Promise((resolve) => listener(msg, sender, resolve)),
   }
 }
 //= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-user-initiated-capture
@@ -57,8 +59,8 @@ function setup() {
 test('passive tabs, page senders and stale captures never write', async () => {
   const worker = setup()
   assert.equal(worker.calls, 0)
-  assert.equal(worker.reject({ type: 'save', key: 'key', job }, { ...popup, url: job.link }), false)
-  assert.equal(worker.reject({ type: 'save', key: 'key' }, popup), false)
+  assert.equal(worker.reject({ type: 'save', key: 'key', job }, { ...panel, url: job.link }), false)
+  assert.equal(worker.reject({ type: 'save', key: 'key' }, panel), false)
   assert.equal(worker.calls, 0)
   const { key } = (await worker.send({ type: 'capture' })).value
   startWorker()
@@ -97,7 +99,7 @@ test('recording uses reviewed corrections and requires the matching bookmark', a
     calls.push([url, JSON.parse(opts.body)])
     return Response.json({ id: url.endsWith('/apply') ? 9 : id })
   }
-  assert.equal(worker.reject({ ...msg, confirmed: false }, popup), false)
+  assert.equal(worker.reject({ ...msg, confirmed: false }, panel), false)
   assert.equal(calls.length, 0)
   assert.equal((await worker.send(msg)).value.id, 9)
   assert.deepEqual(calls[0][1], corrected)
@@ -191,10 +193,10 @@ test('denied consent never calls the API or changes an existing session', async 
 
 //= openspec/changes/enforce-referral-privacy/specs/referral-privacy/spec.md#requirement-external-access
 //# Referral data SHALL stay out of extension, MCP, AI and automatic messaging flows.
-test('even the trusted popup cannot request private referrals', () => {
+test('even the trusted panel cannot request private referrals', () => {
   const worker = setup()
   for (const type of ['referrals', 'list_referral_contacts', 'referral_count']) {
-    assert.equal(worker.reject({ type, company: 'Example Robotics' }, popup), false)
+    assert.equal(worker.reject({ type, company: 'Example Robotics' }, panel), false)
   }
   assert.equal(worker.calls, 0)
 })
@@ -209,21 +211,22 @@ test('review stays local and only explicit approval transfers the description', 
   }
   await worker.send({ type:'review', key, job })
   assert.equal(sent.length,0)
-  const message={ type:'tailor',key,job,reviewed:'Synthetic SQL' }
-  assert.equal(worker.reject(message,popup),false)
+  const message={ type:'tailor',key,job,reviewed:'Synthetic SQL',expected:{application_id:42} }
+  assert.equal(worker.reject(message,panel),false)
   await worker.send({ ...message, confirmed:true })
-  assert.deepEqual(sent,[{ ...job, reviewed:message.reviewed, confirmed:true }])
+  assert.deepEqual(sent,[{ ...job, reviewed:message.reviewed, expected:message.expected, confirmed:true }])
   worker.change()
   assert.match((await worker.send({ ...message, confirmed:true })).error,/changed/)
   assert.equal(sent.length,1)
 })
 
-const panel = { ...popup, url: 'chrome-extension://abc/sidepanel.html' }
+
 test('carry corrections only into a matching application step in the same tab and connection', () => {
   const listing = { ...job, externalId: 'R123' }
   const start = { listing, tabId: 1, windowId: 2, connection: 'A', documentId: 'listing' }
   const step = { ...start, documentId: 'apply', listing: { ...listing, title: '', company: '' } }
   assert.equal(samePosting(start, step), true)
+  assert.equal(samePosting(start, { ...step, documentId: start.documentId }), false)
   for (const changed of [{ tabId: 2 }, { windowId: 3 }, { connection: 'B' }])
     assert.equal(samePosting(start, { ...step, ...changed }), false)
   for (const changed of [{ externalId: 'R124' }, { externalId: '' }, { title: 'Manager' },
@@ -259,6 +262,6 @@ test('losing temporary tab access gives recovery instructions and no page URL', 
   const worker = setup()
   chrome.scripting.executeScript = async () => { throw new Error('Cannot access https://example.test/private') }
   const reply = await worker.send({ type: 'capture' }, panel)
-  assert.match(reply.error, /toolbar popup/)
+  assert.match(reply.error, /toolbar/)
   assert.doesNotMatch(reply.error, /private/)
 })

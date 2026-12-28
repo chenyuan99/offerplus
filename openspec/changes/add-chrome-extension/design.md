@@ -12,7 +12,7 @@ Capture one selected posting and evaluate it without continuous site access. Kee
 
 ### Browser boundaries
 
-Build `extension/` independently with WXT. Share typed job and message contracts across the popup, service worker and extractors. Keep the web router and web Supabase session out of the bundle. Use the active tab to inject a bounded extractor only on invocation. Prefer a platform identifier, then structured data and manual correction. Render untrusted fields as text.
+Build `extension/` independently with WXT. Share typed job and message contracts across the side panel, service worker and extractors. Keep the web router and web Supabase session out of the bundle. Use the active tab to inject a bounded extractor only on invocation. Prefer a platform identifier, then structured data and manual correction. Render untrusted fields as text.
 
 Bind results to the tab, document, current job identity and request ID. Discard stale messages on job changes, including same-document navigation. Validate message shape and sender. Only trusted extension UI may initiate writes. Restrict worker requests to configured operations on the API origin.
 

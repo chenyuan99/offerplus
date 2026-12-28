@@ -1,13 +1,13 @@
 ## ADDED Requirements
 
-### Requirement: Popup acknowledgement
+### Requirement: Panel acknowledgement
 
-The Chrome popup SHALL show the saved expression only after a confirmed save of the current listing and retain its text confirmation.
+The Chrome panel SHALL show the saved expression only after a confirmed save of the current listing and retain its text confirmation.
 
 #### Scenario: Fresh save
 
 - **WHEN** the user saves a listing and receives its identifier
-- **THEN** the popup shows Saved and plays the saved expression once subject to reduced motion
+- **THEN** the panel shows Saved and plays the saved expression once subject to reduced motion
 
 #### Scenario: History and errors
 

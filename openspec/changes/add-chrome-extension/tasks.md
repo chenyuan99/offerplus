@@ -24,7 +24,7 @@ Follow the [roadmap](../../../docs/Chrome-Extension-Roadmap.md) for dependencies
 
 - [x] 4.1 Rehearse the saved jobs migration, ownership policies and uniqueness constraints twice against a representative schema.
 - [x] 4.2 Implement scoped list and save routes, confirmed transactional conversion and application event attribution.
-- [x] 4.3 Connect the popup and web saved list, dashboard refresh and edit link.
+- [x] 4.3 Connect the side panel and web saved list, dashboard refresh and edit link.
 - [x] 4.4 Verify concurrent saves, lost responses, cancellation, confirmed dates, dashboard counts and two-user API and database isolation.
 
 ## 5. M5 · Job evaluation

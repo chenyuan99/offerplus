@@ -10,7 +10,7 @@ const site = new URL(process.env.OFFERPLUS_WEB_ORIGIN ?? 'https://www.offerplus.
 if (site.protocol !== 'https:') throw new Error('Expected HTTPS website')
 
 //= openspec/changes/brand-chrome-icon/specs/chrome-extension/spec.md#requirement-extension-icons
-//# OfferPlus SHALL package local Owl’ffer PNGs for both the Chrome toolbar and extension identity without changing the popup or requested permissions.
+//# OfferPlus SHALL package local Owl’ffer PNGs for both the Chrome toolbar and extension identity without changing requested permissions.
 const sizes = [16, 20, 24, 32, 48, 128]
 const icons = Object.fromEntries(sizes.map(size => [size, `icons/owlffer-${size}.png`]))
 

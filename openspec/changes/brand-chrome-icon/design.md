@@ -1,5 +1,5 @@
 ## Context
-The extension and web app share the popup mascot component. The PWA also supplies a static portrait suitable for small icons.
+The extension and web app share the side panel mascot component. The PWA also supplies a static portrait suitable for small icons.
 
 ## Goals / Non-Goals
 Match the browser tab at toolbar size. Keep the connected pilot and offline preview consistent. Do not publish to the store or change account access.
