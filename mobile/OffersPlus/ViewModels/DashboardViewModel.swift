@@ -40,6 +40,10 @@ class DashboardViewModel: ObservableObject {
 
     @Published private(set) var notice: TrackerNotice?
 
+    @Published private var verificationOwner: UUID?
+    var needsVerification: Bool { verificationOwner != nil }
+    var canAdd: Bool { !saving && !isLoading && !needsVerification }
+
     var needsRetry: Bool { (!loaded || error != nil) && applications.isEmpty }
 
     //= openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md#requirement-welcome-and-first-application
@@ -72,6 +76,31 @@ class DashboardViewModel: ObservableObject {
         cacheActiveApplicationsForWidget()
     }
 
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-unconfirmed-save-recovery
+    //# The tracker SHALL reload the original account on leaving an unconfirmed save and offer a read-only retry if verification fails.
+    func add(_ request: ApplicationInsert, using insert: (ApplicationInsert) async throws -> Application) async throws {
+        guard canAdd else { throw ApplicationSaveError.rejected }
+        saving = true
+        defer { saving = false }
+        dismissNotice()
+        do {
+            let row = try await insert(request)
+            guard !applications.contains(where: { $0.id == row.id }) else {
+                throw ApplicationSaveError.unconfirmed
+            }
+            didAdd(row)
+        } catch ApplicationSaveError.unconfirmed {
+            verificationOwner = request.owner
+            throw ApplicationSaveError.unconfirmed
+        }
+    }
+
+    func finishAdding() async {
+        guard needsVerification else { return }
+        clearFilters()
+        await load()
+    }
+
     func clearFilters() {
         statusFilter = nil
         searchText = ""
@@ -95,14 +124,26 @@ class DashboardViewModel: ObservableObject {
         isLoading = true
         error = nil
         do {
-            applications = try await ApplicationService.shared.fetchAll(archived: archived)
+            let service = ApplicationService.shared
+            if let owner = verificationOwner {
+                guard try await service.sessionOwner() == owner else { throw URLError(.userAuthenticationRequired) }
+            }
+            let rows = try await service.fetchAll(archived: archived)
+            if let owner = verificationOwner {
+                guard try await service.sessionOwner() == owner,
+                      rows.allSatisfy({ $0.user_id.flatMap(UUID.init(uuidString:)) == owner })
+                else { throw URLError(.userAuthenticationRequired) }
+                // A matching older row is not proof of this insert. Only refresh the list.
+                verificationOwner = nil
+            }
+            applications = rows
             loaded = true
             if !applications.contains(where: { $0.id == lastRejection?.id && $0.status == .rejected }) {
                 lastRejection = nil
             }
             if !archived { cacheActiveApplicationsForWidget() }
         } catch {
-            self.error = error.localizedDescription
+            if !needsVerification { self.error = error.localizedDescription }
         }
         isLoading = false
     }

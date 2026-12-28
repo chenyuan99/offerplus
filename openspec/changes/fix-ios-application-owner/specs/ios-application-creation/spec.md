@@ -1,0 +1,75 @@
+## Purpose
+
+Keep new iOS applications private to the account that opened the form.
+
+## ADDED Requirements
+
+### Requirement: Owned submission
+The iOS tracker SHALL submit an application with the authenticated owner's UUID, status, selected date and notes.
+
+#### Scenario: Applied with notes
+- **WHEN** a signed-in user adds an Applied role with a date and notes
+- **THEN** one row with those values belongs to that user on reload
+
+### Requirement: Account continuity
+The iOS tracker SHALL submit and acknowledge a new application only for the account that opened the form.
+
+#### Scenario: Session unavailable or changed
+- **WHEN** the session is missing, cannot refresh or belongs to another account before submission
+- **THEN** the tracker sends no insert
+
+#### Scenario: Stale result
+- **WHEN** the account changes during submission or the returned row has a different owner
+- **THEN** the tracker does not display the row or confirm success
+
+### Requirement: Safe retry
+The Add Application form SHALL allow a failed submission to be retried only after a preflight failure or a confirmed database rejection.
+
+#### Scenario: Permission denial
+- **WHEN** the session check fails before submission or PostgreSQL rejects the insert with permission code 42501
+- **THEN** the user can retry the draft manually without an automatic insert
+
+#### Scenario: Gateway timeout
+- **WHEN** a submitted insert returns an error without evidence of rejection, including a message-only HTTP 504
+- **THEN** the draft stays unconfirmed with Add disabled and leaving the form starts read-only verification
+
+#### Scenario: Failure while editing notes
+- **WHEN** the user submits with the Notes keyboard open and the result is rejected or unconfirmed
+- **THEN** the draft stays open with the recovery guidance visible above the keyboard and available to assistive technology
+
+### Requirement: Required details
+The Add Application form SHALL require a nonblank company and job title.
+
+#### Scenario: Blank input
+- **WHEN** either field contains only whitespace
+- **THEN** Add stays disabled until both fields contain text
+
+### Requirement: Confirmed details
+The iOS tracker SHALL confirm a save only when the returned role, company, links, status, application day and notes match the submitted values.
+
+#### Scenario: Conflicting representation
+- **WHEN** a successful response changes a submitted value or omits submitted notes
+- **THEN** the form keeps the draft, warns that the save is unconfirmed and adds no row from that response
+
+#### Scenario: Malformed timestamp
+- **WHEN** a timestamp has a valid prefix followed by extra characters
+- **THEN** the tracker keeps the draft unconfirmed
+
+#### Scenario: Normalized representation
+- **WHEN** the database returns the selected day as a date or equivalent midnight UTC instant with optional fractional seconds or a time zone offset and absent optional fields as null
+- **THEN** the matching application can be confirmed
+
+### Requirement: Unconfirmed save recovery
+The tracker SHALL reload the original account on leaving an unconfirmed save and offer a read-only retry if verification fails.
+
+#### Scenario: Response lost after commit
+- **WHEN** the server commits but the response is lost and the form closes
+- **THEN** the refreshed tracker displays the persisted active row without another insert or a success notice
+
+#### Scenario: No write
+- **WHEN** a conflicting response accompanies no write and an identical old application exists
+- **THEN** the tracker displays only the persisted application without inferring success from the match
+
+#### Scenario: Failed or stale verification
+- **WHEN** the refresh fails or the account changes during verification
+- **THEN** no stale result is published and a failed refresh in the original tracker can be retried without submitting the draft

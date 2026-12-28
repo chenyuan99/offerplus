@@ -182,13 +182,25 @@ class ApplicationService {
     }
 
     func insert(_ payload: ApplicationInsert) async throws -> Application {
-        try await supabase
-            .from("applications")
-            .insert(payload)
-            .select("*,is_archived")
-            .single()
-            .execute()
-            .value
+        try await payload.submit(sessionOwner: sessionOwner, send: insertRow)
+    }
+
+    func sessionOwner() async throws -> UUID {
+        try await supabase.auth.session.user.id
+    }
+
+    private func insertRow(_ payload: ApplicationInsert) async throws -> Application {
+        do {
+            return try await supabase
+                .from("applications")
+                .insert(payload)
+                .select("*,is_archived")
+                .single()
+                .execute()
+                .value
+        } catch let error as PostgrestError {
+            throw ApplicationSaveError(postgrestCode: error.code)
+        }
     }
 
     func update(id: Int, from status: ApplicationStatus, _ payload: ApplicationUpdate) async throws -> Application {

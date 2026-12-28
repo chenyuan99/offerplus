@@ -6,6 +6,7 @@ import UIKit
 //= openspec/changes/integrate-owlffer-milestones/specs/transition-feedback/spec.md#requirement-ios-transitions
 //# The iOS tracker SHALL show acceptance once on a confirmed edit to accepted, keep encouragement inside the rejection undo bar and reserve success haptics for offers.
 struct DashboardView: View {
+    let owner: UUID
     @EnvironmentObject private var authState: AuthState
     @State private var showingArchive = false
     @State private var showingSettings = false
@@ -19,7 +20,7 @@ struct DashboardView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if vm.loaded && !vm.applications.isEmpty {
+                if vm.loaded && !vm.applications.isEmpty && !vm.needsVerification {
                     StatsView(stats: vm.stats, stage: $vm.stage)
                         .padding(.bottom, 4)
                 }
@@ -36,6 +37,9 @@ struct DashboardView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical)
                         .listRowSeparator(.hidden)
+                    } else if vm.needsVerification {
+                        Text("Couldn’t refresh applications. Check the list before adding the role again.")
+                        Button("Retry refresh") { Task { await vm.load() } }
                     } else if vm.needsRetry {
                         Button("Retry loading applications") { Task { await vm.load() } }
                     } else if vm.showFirstApplication {
@@ -46,7 +50,7 @@ struct DashboardView: View {
                             Button("Add application") {
                                 vm.clearFilters()
                                 showingAddSheet = true
-                            }.buttonStyle(.borderedProminent)
+                            }.buttonStyle(.borderedProminent).disabled(!vm.canAdd)
                         }.padding(.vertical)
                     } else if vm.filtered.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
@@ -152,7 +156,7 @@ struct DashboardView: View {
                             showingAddSheet = true
                         } label: {
                             Label("Add application", systemImage: "plus")
-                        }.disabled(vm.isLoading)
+                        }.disabled(!vm.canAdd)
                         Button { showingSettings = true } label: {
                             Label("Settings", systemImage: "person.crop.circle")
                         }
@@ -163,9 +167,9 @@ struct DashboardView: View {
                 ApplicationArchiveView()
             }
             .sheet(isPresented: $showingSettings) { SettingsView().environmentObject(authState) }
-            .sheet(isPresented: $showingAddSheet) {
-                AddApplicationView { newApp in
-                    vm.didAdd(newApp)
+            .sheet(isPresented: $showingAddSheet, onDismiss: { Task { await vm.finishAdding() } }) {
+                AddApplicationView(owner: owner) { request in
+                    try await vm.add(request, using: ApplicationService.shared.insert)
                 }
             }
             .sheet(item: $selectedApp) { app in

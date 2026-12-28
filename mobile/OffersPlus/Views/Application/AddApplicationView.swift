@@ -2,94 +2,75 @@ import SwiftUI
 
 struct AddApplicationView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var jobTitle = ""
-    @State private var companyName = ""
-    @State private var jobLink = ""
-    @State private var companyLink = ""
-    @State private var status: ApplicationStatus = .applied
-    @State private var dateApplied = Date()
-    @State private var notes = ""
-    @State private var isSaving = false
-    @State private var error: String?
+    @State private var draft = ApplicationDraft()
+    @StateObject private var submission = ApplicationSubmission()
+    @AccessibilityFocusState private var showingGuidance: Bool
 
-    let onAdd: (Application) -> Void
+    let owner: UUID
+    let onAdd: (ApplicationInsert) async throws -> Void
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Company") {
-                    TextField("Company name", text: $companyName)
-                    TextField("Company URL (optional)", text: $companyLink)
+                    TextField("Company name", text: $draft.companyName)
+                    TextField("Company URL (optional)", text: $draft.companyLink)
                         .keyboardType(.URL)
                         .autocapitalization(.none)
                 }
 
                 Section("Role") {
-                    TextField("Job title", text: $jobTitle)
-                    TextField("Job posting URL (optional)", text: $jobLink)
+                    TextField("Job title", text: $draft.jobTitle)
+                    TextField("Job posting URL (optional)", text: $draft.jobLink)
                         .keyboardType(.URL)
                         .autocapitalization(.none)
                 }
 
                 Section("Details") {
-                    Picker("Status", selection: $status) {
+                    Picker("Status", selection: $draft.status) {
                         ForEach(ApplicationStatus.allCases.filter { $0 != .unknown }) { s in
                             Text(s.displayName).tag(s)
                         }
                     }
-                    DatePicker("Applied on", selection: $dateApplied, displayedComponents: .date)
+                    DatePicker("Applied on", selection: $draft.dateApplied, displayedComponents: .date)
                 }
 
                 Section("Notes") {
-                    TextEditor(text: $notes)
+                    TextEditor(text: $draft.notes)
                         .frame(minHeight: 80)
                 }
-
-                if let error {
-                    Section {
-                        Text(error).foregroundStyle(.red).font(.caption)
-                    }
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let error = submission.guidance {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .background(.regularMaterial)
+                        .accessibilityFocused($showingGuidance)
+                        .onAppear { showingGuidance = true }
                 }
             }
-            .disabled(isSaving)
-            .interactiveDismissDisabled(isSaving)
+            .disabled(submission.isSaving)
+            .interactiveDismissDisabled(submission.isSaving)
             .navigationTitle("Add Application")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(isSaving)
+                    Button(submission.phase == .unconfirmed ? "Close" : "Cancel") { dismiss() }.disabled(submission.isSaving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { Task { await save() } }
-                        .disabled(isSaving || jobTitle.isEmpty || companyName.isEmpty)
+                        .disabled(!submission.canSubmit(draft))
                 }
             }
         }
     }
 
     private func save() async {
-        guard !isSaving else { return }
-        isSaving = true
-        error = nil
-        let formatter = ISO8601DateFormatter()
-        formatter.timeZone = .current
-        formatter.formatOptions = [.withFullDate]
-        let payload = ApplicationInsert(
-            job_title: jobTitle,
-            company_name: companyName.isEmpty ? nil : companyName,
-            job_link: jobLink.isEmpty ? nil : jobLink,
-            company_link: companyLink.isEmpty ? nil : companyLink,
-            status: status,
-            date_applied: formatter.string(from: dateApplied),
-            notes: notes.isEmpty ? nil : notes
-        )
-        do {
-            let created = try await ApplicationService.shared.insert(payload)
-            onAdd(created)
+        if await submission.save(draft, owner: owner, using: onAdd) {
             dismiss()
-        } catch {
-            self.error = error.localizedDescription
         }
-        isSaving = false
     }
 }
