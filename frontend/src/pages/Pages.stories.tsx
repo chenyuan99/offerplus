@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { BrowserRouter } from 'react-router-dom';
+import { getStatusStyle } from '../lib/applicationStatus';
 
 const meta = {
   title: 'Pages/Layouts',
@@ -183,15 +184,9 @@ export const DashboardLayout: Story = {
                 <div>
                   <p className="text-sm text-gray-600">{app.date}</p>
                   <span
-                    className={`inline-block mt-1 px-2 py-1 text-xs font-semibold rounded-full ${
-                      app.status === 'Interview'
-                        ? 'bg-green-100 text-green-800'
-                        : app.status === 'Rejected'
-                          ? 'bg-red-100 text-red-800'
-                          : 'bg-blue-100 text-blue-800'
-                    }`}
+                    className={`inline-block mt-1 px-2 py-1 text-xs font-semibold rounded-full ${getStatusStyle(app.status).className}`}
                   >
-                    {app.status}
+                    {getStatusStyle(app.status).label}
                   </span>
                 </div>
               </div>

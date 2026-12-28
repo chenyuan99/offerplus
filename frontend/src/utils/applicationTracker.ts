@@ -1,9 +1,9 @@
 import type { ApplicationStatus } from '../types/supabase';
+import { STATUS_STYLES } from '../lib/applicationStatus';
 
-export const stages: Record<ApplicationStatus, string> = {
-  applied: 'Applied', in_progress: 'In progress', oa: 'OA', vo: 'VO',
-  interview: 'Interview', offer: 'Offer', accepted: 'Accepted', rejected: 'Rejected',
-};
+export const stages = Object.fromEntries(
+  Object.entries(STATUS_STYLES).map(([value, { label }]) => [value, label]),
+) as Record<ApplicationStatus, string>;
 
 export function today(date = new Date()) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);

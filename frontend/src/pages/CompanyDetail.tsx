@@ -5,6 +5,7 @@ import { AlertCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { CompanyLogo } from '../components/CompanyLogo';
 import { website } from '../utils/applicationTracker';
+import { getStatusStyle } from '../lib/applicationStatus';
 import { getCompanyDomain } from '../utils/companyLogo';
 
 interface ApplicationRecord {
@@ -137,15 +138,9 @@ export function CompanyDetail() {
                 <tr key={application.id} className="hover:bg-gray-50 transition-colors">
                   <td className="px-6 py-4 whitespace-nowrap">
                     <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium
-                        ${application.status === 'rejected'
-                          ? 'bg-red-100 text-red-800'
-                          : application.status === 'offer'
-                          ? 'bg-green-100 text-green-800'
-                          : 'bg-blue-100 text-blue-800'
-                        }`}
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getStatusStyle(application.status).className}`}
                     >
-                      {application.status}
+                      {getStatusStyle(application.status).label}
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">

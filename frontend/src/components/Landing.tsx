@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Owlffer } from './Owlffer';
 import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
+import { getStatusStyle } from '../lib/applicationStatus';
 import { ArrowRight, BookmarkPlus, CalendarClock, FileSearch, Globe2, MessagesSquare, Plug } from 'lucide-react';
 
 const roles = [
-  { company: 'Atlas Studio', role: 'Backend Engineer', stage: 'Offer', tone: 'bg-green-50 text-green-800' },
-  { company: 'Juniper Labs', role: 'Platform Engineer', stage: 'Interview', tone: 'bg-purple-100 text-purple-800' },
-  { company: 'Northstar', role: 'Data Engineer', stage: 'Applied', tone: 'bg-blue-50 text-blue-800' },
+  { company: 'Atlas Studio', role: 'Backend Engineer', stage: 'Offer' },
+  { company: 'Juniper Labs', role: 'Platform Engineer', stage: 'Interview' },
+  { company: 'Northstar', role: 'Data Engineer', stage: 'Applied' },
 ];
 
 const features = [
@@ -41,12 +42,12 @@ function TrackerPreview() {
       <ul className="min-h-60 divide-y divide-gray-200" aria-live="polite">
         {visible.map(row => (
           <li key={row.company} className="flex min-h-20 items-center gap-3 py-3">
-            <span aria-hidden="true" className={`hidden size-10 shrink-0 place-items-center rounded-xl font-bold sm:grid ${row.tone}`}>{row.company[0]}</span>
+            <span aria-hidden="true" className={`hidden size-10 shrink-0 place-items-center rounded-xl font-bold sm:grid ${getStatusStyle(row.stage).className}`}>{row.company[0]}</span>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold sm:text-base">{row.company}</p>
               <p className="text-sm text-gray-600">{row.role}</p>
             </div>
-            <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${row.tone}`}>{row.stage}</span>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${getStatusStyle(row.stage).className}`}>{getStatusStyle(row.stage).label}</span>
           </li>
         ))}
       </ul>
