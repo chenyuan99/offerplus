@@ -200,7 +200,7 @@ Uses Tailwind's spacing scale (4px base unit):
 
 ### Form States
 - **Default**: Gray border, white background
-- **Focus**: Blue ring, brand color border
+- **Focus**: Brand ring and border (`focus:ring-[#861F41] focus:border-[#861F41]`), which switch to the light accent in dark mode
 - **Filled**: Populated value
 - **Error**: Red border, error message
 - **Success**: Green accent, checkmark
@@ -234,7 +234,8 @@ Uses Tailwind's spacing scale (4px base unit):
 ## Icons
 
 ### Icon Library
-- **Provider**: lucide-react
+- **Provider**: lucide-react is the icon library. Use it for all new icons.
+- **Legacy**: react-icons is legacy. Only [LinkedInSignIn](src/components/auth/LinkedInSignIn.tsx) and [CheckEmail](src/pages/auth/CheckEmail.tsx) still use it. Do not add new react-icons imports.
 - **Usage**: Import specific icons only to reduce bundle size
 - **Size**: Usually 4-6 units (h-4 w-4 to h-6 w-6)
 - **Color**: Inherit from parent or explicit color class
@@ -311,16 +312,17 @@ Check new surfaces, text, borders and focus indicators in both modes. The [theme
 
 ## Status badges
 
-The [dashboard](src/pages/Dashboard.tsx) uses [ApplicationStatus](src/types/supabase.ts) values. [JobList](src/components/JobList.tsx) matches display strings. Both use gray for unrecognized values. Always include a text label so the status is clear without color.
+[applicationStatus](src/lib/applicationStatus.ts) is the single status map. It gives each [ApplicationStatus](src/types/supabase.ts) value a label and badge colors. Use `getStatusStyle` in the dashboard, [JobList](src/components/JobList.tsx), company pages, the landing preview and any new view that shows an application status. It also accepts display strings such as `In Progress`. Unrecognized values keep their own text and use gray. Always show the label so the status is clear without color.
 
-| Color | Dashboard | JobList |
+| Color | Classes | Statuses |
 | --- | --- | --- |
-| Green | `offer`, `accepted` | `Offer` |
-| Red | `rejected` | `Rejected` |
-| Yellow | `vo` | `In Progress` |
-| Blue | `oa` | `Applied` |
-| Purple | — | `Accepted` |
-| Gray | `applied`, `in_progress`, `interview` | Other values |
+| Green | `bg-green-100 text-green-800` | `offer`, `accepted` |
+| Red | `bg-red-100 text-red-800` | `rejected` |
+| Yellow | `bg-yellow-100 text-yellow-800` | `vo` |
+| Blue | `bg-blue-100 text-blue-800` | `oa` |
+| Gray | `bg-gray-100 text-gray-800` | `applied`, `in_progress`, `interview`, other values |
+
+Every pair passes WCAG AA in both themes, and each class has a dark override in [theme.css](src/styles/theme.css). If you add a color, add its dark rule there as well.
 
 ## Storybook
 

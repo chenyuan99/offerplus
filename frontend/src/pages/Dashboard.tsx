@@ -16,7 +16,8 @@ import { CompanyLogo } from '../components/CompanyLogo';
 import { companies } from '../interview/companies';
 import { applicationEmployer } from '../utils/companyLogo';
 
-import { displayDate, stages, website } from '../utils/applicationTracker';
+import { displayDate, website } from '../utils/applicationTracker';
+import { getStatusStyle } from '../lib/applicationStatus';
 import { readVersion, opportunityHref } from '../services/resumeOpportunity';
 
 type Receipt = Pick<HistoryRow, 'id' | 'file_name' | 'checksum' | 'occurred_on'>;
@@ -202,21 +203,6 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
 
   const stats = calculateStats();
 
-  const getStatusColor = (status: ApplicationStatus) => {
-    switch (status) {
-      case 'accepted':
-      case 'offer':
-        return 'bg-green-100 text-green-800';
-      case 'rejected':
-        return 'bg-red-100 text-red-800';
-      case 'vo':
-        return 'bg-yellow-100 text-yellow-800';
-      case 'oa':
-        return 'bg-blue-100 text-blue-800';
-      default:
-        return 'bg-gray-100 text-gray-800';
-    }
-  };
 
   return (
     <div className="min-h-screen bg-gray-50 py-8 sm:py-12">
@@ -307,7 +293,7 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
           {paginatedApplications.length > 0 ? (
             <ul className="divide-y divide-gray-200">
               {paginatedApplications.map(app => (
-                <ApplicationRow key={app.id} app={app} tone={getStatusColor(app.status)} resumeUnavailable={resumeUnavailable} cooldowns={cooldowns}
+                <ApplicationRow key={app.id} app={app} tone={getStatusStyle(app.status).className} resumeUnavailable={resumeUnavailable} cooldowns={cooldowns}
                   restore={archived ? () => void restore(app) : undefined} restoring={restoring}
                   edit={() => navigate(`/edit/${app.id}`)} />
               ))}
@@ -541,7 +527,7 @@ function ApplicationRow({ app, tone, edit, restore, restoring, resumeUnavailable
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 md:contents">
-        <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{stages[app.status] ?? 'Unknown'}</span>
+        <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{getStatusStyle(app.status).label}</span>
         <p className="text-sm text-gray-600"><span className="sr-only">Applied </span>{displayDate(app.date_applied)}</p>
       </div>
       <div className="col-span-full -mx-2 flex flex-wrap items-center text-sm font-medium text-[#861F41] lg:col-auto lg:mx-0 lg:text-base">
