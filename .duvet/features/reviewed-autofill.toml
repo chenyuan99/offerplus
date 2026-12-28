@@ -1,0 +1,1 @@
+tests = ["frontend/src/test/Autofill.test.mjs"]

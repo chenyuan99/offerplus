@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { application, forms, profile } from '../forms.mjs'
+
+// Browser DNS is disabled. Route only the exact fixture URL to an ephemeral
+// loopback server. Simulate toolbar access in a disposable test manifest.
+export function registerAutofill(runPanel, dir) {
+  for (const [name, { url }] of Object.entries(forms))
+    test(name + ' application in native side panel', async (t) => {
+      const directory = mkdtempSync(join(tmpdir(), 'synthetic-form-'))
+      t.after(() => rmSync(directory, { recursive: true, force: true }))
+      cpSync(dir, directory, { recursive: true })
+      const file = join(directory, 'manifest.json')
+      const manifest = JSON.parse(readFileSync(file, 'utf8'))
+      assert.deepEqual(manifest.host_permissions, ['https://pilot.test/*'])
+      manifest.host_permissions.push(new URL(url).origin + '/*')
+      writeFileSync(file, JSON.stringify(manifest))
+      const server = createServer((_, res) => {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8')
+        res.end(
+          application(name) +
+            `<script>
+        window.actions=[]
+        const controlled = document.querySelector('input[data-automation-id="jobTitle"]')
+        if(controlled) controlled.addEventListener('input',()=>{
+          setTimeout(()=>{controlled.value='';controlled.setAttribute('aria-invalid','true')},80)
+        },{once:true})
+        document.addEventListener('submit',e=>{e.preventDefault();actions.push('submit')})
+        document.addEventListener('click',e=>{if(e.target.closest('button')) actions.push('button')})
+        document.querySelector('button').onclick=()=>{
+          history.pushState({},'',location.pathname+'#experience')
+          const form=document.querySelector('form')
+          form.replaceChildren(form.querySelector('.person').closest('label').cloneNode(true))
+        }
+      </script>`,
+        )
+      })
+      server.listen(0, '127.0.0.1')
+      await once(server, 'listening')
+      t.after(() => server.close())
+      const requests = []
+      await runPanel({
+        url,
+        directory,
+        exercise: async (helpers) => exercise(name, helpers),
+        serve: async (route, uri) => {
+          requests.push(route.request().method() + ' ' + uri.href)
+          if (uri.href !== url || route.request().method() !== 'GET') return route.abort()
+          const page = await fetch('http://127.0.0.1:' + server.address().port)
+          return route.fulfill({ contentType: 'text/html; charset=utf-8', body: await page.text() })
+        },
+      })
+      assert.deepEqual(requests, ['GET ' + url])
+    })
+}
+
+async function exercise(
+  name,
+  { worker, job, popup, click, visible, evaluate, size, screenshot, session, waitFor, command },
+) {
+  const grant = (value) =>
+    worker.evaluate((v) => {
+      globalThis.grant = v
+    }, value)
+  await grant('original')
+  const pick = async () => {
+    await visible('Profile JSON')
+    await evaluate(`(()=>{
+      const input=document.querySelector('.autofill input[type=file]')
+      const files=new DataTransfer()
+      files.items.add(new File([JSON.stringify(${JSON.stringify(profile)})],'profile.json',{type:'application/json'}))
+      input.files=files.files
+      input.dispatchEvent(new Event('change',{bubbles:true}))
+    })()`)
+    await visible('Proposed answers')
+  }
+  const fill = async () => {
+    const label = await evaluate("document.querySelector('.autofill button').textContent")
+    await click(label)
+  }
+  const person = job.locator('.person')
+  const email = job.locator('input[type=email]')
+  const toggle = (index) =>
+    evaluate("document.querySelectorAll('.answer input[type=checkbox]')[" + index + '].click()')
+  //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-local-review
+  //# The side panel SHALL present editable, individually excludable proposals with their profile sources and job destination only on request.
+  await visible('Review autofill')
+  assert.equal(await evaluate("document.querySelector('.autofill')===null"), true)
+  await click('Review autofill')
+  await pick()
+  await visible('Profile · contactData.email')
+  await visible('Replace existing Email')
+  await visible(new URL(forms[name].url).hostname)
+  assert.equal(await person.inputValue(), '')
+  await size(160, 620)
+  await size(320, 2900)
+  await screenshot(name + '-review')
+  if (name === 'Lever') {
+    await command('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-color-scheme', value: 'dark' }],
+    })
+    await screenshot(name + '-dark')
+  }
+  await click('Cancel autofill')
+  assert.equal(await person.inputValue(), '')
+  await click('Review autofill')
+  await pick()
+
+  //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-bound-approval
+  //# The extension SHALL require fresh approval after a change of active tab, document, job, form, reviewed answer, grant or account.
+  await job.evaluate(() => {
+    const n = document.querySelector('.person')
+    n.replaceWith(n.cloneNode(true))
+  })
+  await fill()
+  await visible('Form or session changed')
+  assert.equal(await person.inputValue(), '')
+  await pick()
+  await email.fill('updated@example.test')
+  await fill()
+  await visible('Form or session changed')
+  assert.equal(await person.inputValue(), '')
+  await pick()
+  await grant('other')
+  await fill()
+  await visible('Form or session changed')
+  assert.equal(await person.inputValue(), '')
+  await grant('original')
+  await pick()
+  await toggle(3)
+  await evaluate(`(()=>{
+    const input=document.querySelector('.answer input:not([type=checkbox])')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'Mira P')
+    input.dispatchEvent(new Event('input',{bubbles:true}))
+  })()`)
+  await fill()
+  await visible('Autofill results')
+  await visible('Phone · Changed · check validation')
+  await visible('Email · Skipped · kept existing')
+  await visible('LinkedIn · Skipped')
+  if (name === 'Workday') {
+    await visible('Job 1 · Job title · Review · value not retained')
+    assert.equal(await job.getByLabel('Last name').inputValue(), '')
+  } else if (name === 'Greenhouse') {
+    const degrees = await job.getByLabel('Degree').evaluateAll((inputs) => inputs.map((i) => i.value))
+    assert.deepEqual(degrees, ['BS', 'MS'])
+    assert.equal(await job.getByRole('combobox').inputValue(), '')
+    await visible('Unsupported · complete manually')
+  } else assert.equal(await job.getByLabel('Previous email').inputValue(), '')
+  await screenshot(name + '-outcomes')
+  assert.equal(await person.inputValue(), 'Mira P')
+  assert.equal(await email.inputValue(), 'updated@example.test')
+  assert.equal(await job.locator('[type=url]').inputValue(), '')
+  assert.equal(await job.locator('form').last().locator('input').first().inputValue(), '')
+  assert.equal(await job.locator('input[name=disability]').inputValue(), '')
+  assert.equal(await job.locator('[type=checkbox]').isChecked(), false)
+  assert.equal(await job.locator('[type=file]').inputValue(), '')
+
+  //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-field-results
+  //# The panel SHALL identify changed, skipped and unresolved fields after each attempt without adding entries or clearing prior answers.
+  const jobs = () => job.getByLabel('Company').evaluateAll((inputs) => inputs.map((i) => i.value))
+  const expected = name === 'Lever' ? ['', ''] : ['North Studio', 'East Studio']
+  assert.deepEqual(await jobs(), expected)
+  await pick()
+  await toggle(1)
+  await fill()
+  await visible('Email · Changed')
+  if (name === 'Workday') {
+    assert.equal(await job.getByLabel('Job title').first().inputValue(), 'Designer')
+    await visible('Job 1 · Job title · Changed · check validation')
+  }
+  assert.equal(await email.inputValue(), profile.contactData.email)
+  assert.equal(await person.inputValue(), 'Mira P')
+  assert.deepEqual(await jobs(), expected)
+  assert.deepEqual(await job.evaluate(() => actions), [])
+  assert.equal(job.url(), forms[name].url)
+  const calls = await worker.evaluate(() => globalThis.calls)
+  assert.ok(
+    calls.length > 0 &&
+      calls.every((c) => c.path.endsWith('/auth/extension/panel') && Object.keys(c.body).length === 0),
+  )
+  const stored = await worker.evaluate(() =>
+    Promise.all(['session', 'local', 'sync'].map((key) => chrome.storage[key].get(null))),
+  )
+  assert.doesNotMatch(JSON.stringify(stored), /Mira|example.test|Studio|sentinel/)
+
+  await pick()
+  await job.getByText('Next').click()
+  await visible('The page changed')
+  assert.equal(await evaluate("document.querySelector('.autofill')===null"), true)
+  assert.deepEqual(await job.evaluate(() => actions), ['button'])
+  await click('Review current tab')
+  await click('Review autofill')
+  await pick()
+  await session('second')
+  await visible('Connection changed')
+  assert.equal(await evaluate("document.querySelector('.autofill')===null"), true)
+  await click('Review current tab')
+  await visible('Review autofill')
+  await click('Review autofill')
+  await pick()
+  await toggle(0)
+  await worker.evaluate(() => {
+    globalThis.hold = true
+  })
+  await fill()
+  await waitFor(() => worker.evaluate(() => typeof globalThis.resume === 'function'))
+  await popup.bringToFront()
+  await waitFor(() => evaluate("document.querySelector('.autofill')===null"))
+  await worker.evaluate(() => globalThis.resume())
+  await job.bringToFront()
+  await visible('Review current tab')
+  assert.equal(await person.inputValue(), 'Mira P')
+  assert.deepEqual(await job.evaluate(() => actions), ['button'])
+}

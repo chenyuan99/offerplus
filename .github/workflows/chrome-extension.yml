@@ -48,6 +48,7 @@ jobs:
           test "$PILOT_CALLBACK" = "$(node prepare-pilot.mjs)"
           node tests/smoke.mjs
           node tests/chromium/panel.test.mjs
+          node tests/chromium/panel.test.mjs --autofill
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: chrome-preview-${{ github.sha }}
@@ -55,6 +56,9 @@ jobs:
           path: |
             extension/.output/*-chrome.zip
             extension/.output/SHA256SUMS
+            extension/.output/gallery/Workday-*.png
+            extension/.output/gallery/Greenhouse-*.png
+            extension/.output/gallery/Lever-*.png
       - name: Exercise the packaged side panel with local ResumeGPT
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://workspace.test

@@ -1,0 +1,267 @@
+import { createElement } from 'react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Autofill } from '../../../extension/src/Autofill'
+import { afterEach, it, expect, vi } from 'vitest'
+import { application, forms, profile } from '../../../extension/tests/forms.mjs'
+import { applicationForm } from '../../../extension/src/applicationForm'
+import { proposals, approved } from '../../../extension/src/proposals'
+
+afterEach(() => {
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+function prepare(platform = 'Workday') {
+  document.body.innerHTML = application(platform)
+  const listing = { platform, externalId: '42' }
+  vi.stubGlobal('offerPlusCapture', () => listing)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}])
+  const request = { listing, token: crypto.randomUUID(), expires: Date.now() + 60000 }
+  vi.stubGlobal('getComputedStyle', () => ({ visibility: 'visible' }))
+  const fields = applicationForm(request)
+  const rows = proposals(fields, profile)
+  return { rows, listing, request, apply: () => applicationForm({ ...request, answers: approved(rows) }) }
+}
+//= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-limited-writes
+//# The extension SHALL write only explicitly approved, unambiguous application fields with separate permission for each existing answer replaced.
+for (const platform of Object.keys(forms))
+  it(platform + ' fills only exact approved matches', async () => {
+    const { rows, apply } = prepare(platform)
+    const form = document.querySelector('form')
+    const inputs = [...form.querySelectorAll('input')]
+    expect(inputs[0].value).toBe('')
+    expect(rows[1].include).toBe(false)
+    rows[0].value = 'Mira P'
+    rows[2].include = false
+    const outcomes = await apply()
+    expect(inputs.slice(0, 4).map((el) => el.value)).toEqual([
+      'Mira P',
+      'kept@example.test',
+      '',
+      profile.linkedin,
+    ])
+    expect(inputs.slice(-3).every((el) => !el.value || !el.checked)).toBe(true)
+    expect(document.querySelector('input[name=disability]').value).toBe('')
+    expect(outcomes[0]).toBe('Changed')
+    if (platform !== 'Lever') {
+      expect(inputs.slice(4, 9).map((el) => el.value)).toEqual([
+        'Example University',
+        'North Studio',
+        'Designer',
+        'East Studio',
+        'Researcher',
+      ])
+    } else expect(inputs.slice(4, 7).every((el) => !el.value)).toBe(true)
+    expect(apply()).toBeNull()
+  })
+it('stops on changed controls, values, job or expiry', async () => {
+  for (const change of [
+    () => document.querySelector('input').replaceWith(document.querySelector('input').cloneNode()),
+    () => (document.querySelector('[type=email]').value = 'another'),
+    () => (document.querySelector('form').action = '/other'),
+    () => (document.querySelector('label').firstChild.textContent = 'Signature'),
+    () => document.querySelector('form').replaceWith(document.querySelector('form').cloneNode(true)),
+    () => vi.stubGlobal('offerPlusCapture', () => ({ externalId: 'other' })),
+    () => vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 90000),
+  ]) {
+    const { apply } = prepare()
+    change()
+    expect(await apply()).toBeNull()
+    expect(document.querySelector('input').value).toBe('')
+    vi.restoreAllMocks()
+  }
+})
+it('rejects duplicate matches and sign-in forms, and skips missing data', () => {
+  const { request } = prepare()
+  const first = document.querySelector('label')
+  first.after(first.cloneNode(true))
+  const rows = proposals(applicationForm(request), {})
+  expect(approved(rows)).toEqual([])
+  expect(rows[0].reason).toMatch(/Ambiguous/)
+  expect(rows[1].reason).toMatch(/Ambiguous/)
+  expect(rows[2].reason).toMatch(/Missing/)
+  document.querySelector('form').append(document.querySelector('[type=password]'))
+  expect(applicationForm(request)).toBeNull()
+})
+it('stops a partial attempt on synchronous rerender', async () => {
+  const { apply } = prepare()
+  document.querySelector('input').oninput = () => document.querySelector('[type=tel]').remove()
+  expect((await apply())[2]).toContain('Review')
+  expect(document.querySelector('[type=url]').value).toBe('')
+})
+it('ignores hidden, disabled, conflicting and untrusted controls', () => {
+  const { request } = prepare('Greenhouse')
+  const form = document.querySelector('form')
+  form.querySelector('input').readOnly = true
+  form.querySelector('[type=email]').setAttribute('aria-label', 'Sign this application')
+  form.querySelector('[type=tel]').disabled = true
+  form.querySelector('[type=url]').hidden = true
+  const fields = applicationForm(request)
+  expect(fields.slice(0, 3).every((field) => field.reason)).toBe(true)
+  expect(fields.some((field) => field.source === 'linkedin')).toBe(false)
+  form.after(form.cloneNode(true))
+  expect(applicationForm(request)).toBeNull()
+})
+it('enforces replacement at the write boundary and rejects stale and replayed commands', async () => {
+  const { request } = prepare('Lever')
+  const answers = [{ index: 1, value: 'other@example.test', replace: false }]
+  expect((await applicationForm({ ...request, answers }))[1]).toContain('kept')
+  expect(applicationForm({ ...request, answers })).toBeNull()
+  expect(document.querySelector('[type=email]').value).toBe('kept@example.test')
+  applicationForm(request)
+  expect(applicationForm({ ...request, answers, token: 'different' })).toBeNull()
+  expect(applicationForm({ ...request, listing: { platform: 'Other' } })).toBeNull()
+})
+it('flags native limits, invalid values and source fallbacks', async () => {
+  const { request } = prepare('Lever')
+  document.querySelector('input').maxLength = 2
+  document.querySelector('input[type=tel]').setAttribute('aria-invalid', 'true')
+  const rows = proposals(applicationForm(request), {
+    first_name: 'Mira',
+    last_name: 'Park',
+    contactData: profile.contactData,
+  })
+  expect(rows[0].origin).toBe('first_name + last_name')
+  const results = await applicationForm({ ...request, answers: approved(rows) })
+  expect(results[0]).toContain('too long')
+  expect(results[2]).toContain('validation')
+})
+it('does not use ordinary contact labels as a signature or demographic answer', () => {
+  const { request } = prepare('Greenhouse')
+  const form = document.querySelector('form')
+  form.innerHTML =
+    '<fieldset><legend>Signature</legend><label>First name<input name="first_name"></label></fieldset><section><h3>Self identification</h3><label>Email<input name="email"></label></section>'
+  const fields = applicationForm(request)
+  expect(fields).toHaveLength(2)
+  expect(approved(proposals(fields, profile))).toEqual([])
+})
+it('maps numeric education ids and skips the search input even with a supported label', () => {
+  const { request } = prepare('Greenhouse')
+  const form = document.querySelector('form')
+  form.innerHTML =
+    '<label>Degree<input id="degree--1"></label><label>Degree<input id="degree--0"></label><label class="select__control">School<input id="school--1" role="combobox"></label>'
+  const fields = applicationForm(request)
+  expect(fields.map((field) => field.source)).toEqual([
+    'educationData.1.degree',
+    'educationData.0.degree',
+    undefined,
+  ])
+  expect(fields[2].reason).toContain('manual')
+})
+it('reports a delayed controlled rejection with no automatic retry', async () => {
+  const { apply } = prepare()
+  const first = document.querySelector('input')
+  let edits = 0
+  first.oninput = () => {
+    edits++
+    setTimeout(() => {
+      first.value = ''
+    }, 60)
+  }
+  expect((await apply())[0]).toBe('Review · value not retained')
+  expect(edits).toBe(1)
+})
+function panel() {
+  const job = {
+    platform: 'Lever',
+    externalId: 'r42',
+    company: 'Studio',
+    title: 'Designer',
+    link: forms.Lever.url,
+  }
+  const snapshot = {
+    job,
+    tabId: 4,
+    documentId: 'page',
+    connection: 'first',
+    key: 'verified',
+    expires: Date.now() + 60000,
+  }
+  const fixture = {
+    grantId: 'original',
+    key: snapshot.key,
+    frameId: 0,
+    documentId: 'page',
+    writes: [],
+    fields: [
+      { label: 'Email', source: 'contactData.email', existing: true },
+      { label: 'Phone', source: 'contactData.phoneNumber' },
+      { label: 'GitHub', source: 'github' },
+    ],
+  }
+  const sendMessage = vi.fn(async ({ type }) => {
+    if (type === 'panelGrant') return { value: { grantId: fixture.grantId } }
+    return { value: { key: fixture.key } }
+  })
+  const executeScript = vi.fn(async ({ target, args: [message] }) => {
+    expect(target).toEqual({ tabId: 4, documentIds: ['page'] })
+    const { frameId, documentId, fields } = fixture
+    if (message.answers) fixture.writes.push(message.answers)
+    return [{ frameId, documentId, result: message.answers ? ['Changed', 'Skipped', 'Missing'] : fields }]
+  })
+  vi.stubGlobal('chrome', { runtime: { sendMessage }, scripting: { executeScript } })
+  const view = render(createElement(Autofill, { job, snapshot }))
+  const click = (text) => fireEvent.click(screen.getByText(text))
+  click('Review autofill')
+  const pick = (data = profile) =>
+    fireEvent.change(screen.getByLabelText('Profile JSON'), {
+      target: { files: [new File([JSON.stringify(data)], 'test.json')] },
+    })
+  return { fixture, pick, click, sendMessage, view, executeScript }
+}
+it('shows local sources, requires nonempty edits, and only passes selected values to the bound document', async () => {
+  const { fixture, pick, click, sendMessage, executeScript } = panel()
+  pick()
+  await screen.findByText('Proposed answers')
+  expect(screen.getByText(/Missing from profile/)).toBeInTheDocument()
+  expect(JSON.stringify(executeScript.mock.calls)).not.toContain(profile.contactData.email)
+  click('Cancel autofill')
+  expect(fixture.writes).toHaveLength(0)
+  click('Review autofill')
+  pick()
+  await screen.findByText('Proposed answers')
+  click('Replace existing Email')
+  click('Fill Phone')
+  const input = screen.getByLabelText('Email')
+  fireEvent.change(input, { target: { value: '' } })
+  expect(screen.getByText('Fill selected (0)')).toBeDisabled()
+  fireEvent.change(input, { target: { value: 'edited@example.test' } })
+  click('Fill selected (1)')
+  await screen.findByText('Email · Changed')
+  expect(fixture.writes).toEqual([[{ index: 0, value: 'edited@example.test', replace: true }]])
+  expect(JSON.stringify(sendMessage.mock.calls)).not.toMatch(/edited|Mira|sentinel/)
+  click('Close results')
+})
+it('rejects mismatched frames, documents, invalid JSON and missing forms', async () => {
+  const { fixture, pick } = panel()
+  pick('not a profile')
+  await screen.findByText(/Check your profile JSON/)
+  for (const change of [
+    { frameId: 1 },
+    { frameId: 0, documentId: 'wrong' },
+    { documentId: 'page', fields: null },
+  ]) {
+    Object.assign(fixture, change)
+    pick()
+    await screen.findByText(/No single supported/)
+  }
+  expect(fixture.writes).toEqual([])
+})
+it('drops unverified answers on stale job, revoked grant or late reply', async () => {
+  const { fixture, pick, click, view, executeScript } = panel()
+  for (const change of [{ key: 'different' }, { grantId: 'new' }, { grantId: undefined }]) {
+    Object.assign(fixture, { key: 'verified', grantId: 'original' })
+    pick()
+    await screen.findByText('Proposed answers')
+    Object.assign(fixture, change)
+    click('Fill selected (1)')
+    await screen.findByText(/Form or session changed/)
+    expect(screen.queryByLabelText('Email')).toBeNull()
+  }
+  expect(fixture.writes).toEqual([])
+  pick()
+  view.unmount()
+  await waitFor(() => expect(executeScript).toHaveBeenCalledTimes(3))
+})
