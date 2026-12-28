@@ -276,6 +276,21 @@ function ApplicationControls({
   )
 }
 
+function workspaceTarget(result: { applicationId?: number; savedJobId?: string }) {
+  const params = new URLSearchParams()
+  if (
+    result.applicationId &&
+    !result.savedJobId &&
+    Number.isSafeInteger(result.applicationId) &&
+    result.applicationId > 0
+  )
+    params.set('applicationId', String(result.applicationId))
+  else if (!result.applicationId && result.savedJobId && /^[0-9a-f-]{36}$/i.test(result.savedJobId))
+    params.set('savedJobId', result.savedJobId)
+  else throw new Error('Review the listing again.')
+  return params
+}
+
 function eligibility(
   panel: boolean,
   job: Listing | undefined,
@@ -522,20 +537,6 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
     reset()
     if (panel) await workspace.open(params)
     else await chrome.tabs.create({ url: web + '/resumegpt?' + params })
-  }
-  function workspaceTarget(result: { applicationId?: number; savedJobId?: string }) {
-    const params = new URLSearchParams()
-    if (
-      result.applicationId &&
-      !result.savedJobId &&
-      Number.isSafeInteger(result.applicationId) &&
-      result.applicationId > 0
-    )
-      params.set('applicationId', String(result.applicationId))
-    else if (!result.applicationId && result.savedJobId && /^[0-9a-f-]{36}$/i.test(result.savedJobId))
-      params.set('savedJobId', result.savedJobId)
-    else throw new Error('Review the listing again.')
-    return params
   }
   function presentChecks(result: Checks) {
     intent.current =

@@ -1,3 +1,4 @@
+import { test } from 'node:test'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:https'
@@ -78,7 +79,18 @@ function serveBuild(path, res) {
 }
 
 // Serve the built app on loopback. Only auth, PostgREST and extension API data are synthetic.
-export async function workspaceServer() {
+export function registerWorkspace(runPanel) {
+  test('Native Chrome panel and local ResumeGPT preserve edits, evidence and exact submission identity', async () => {
+    const fixture = await workspaceServer()
+    try {
+      await runPanel(fixture)
+    } finally {
+      fixture.close()
+    }
+  })
+}
+
+async function workspaceServer() {
   const dir = mkdtempSync(join(tmpdir(), 'offerplus-fixture-'))
   const key = join(dir, 'key.pem')
   const cert = join(dir, 'cert.pem')

@@ -1,12 +1,13 @@
-import { supabase } from '../src/lib/supabase'
+import userEvent from '@testing-library/user-event'
+import { supabase } from '../lib/supabase'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createElement, useState } from 'react'
 import { createHash } from 'node:crypto'
-import { ResumeVersions } from '../src/components/ResumeVersions'
+import { ResumeVersions } from '../components/ResumeVersions'
 import { afterEach, expect, it, vi } from 'vitest'
-import { JobReview } from '../../extension/src/JobReview'
-import { startWorker } from '../../extension/src/worker'
-import { PanelWorkspace } from '../src/components/PanelWorkspace'
+import { JobReview } from '../../../extension/src/JobReview'
+import { startWorker } from '../../../extension/src/worker'
+import { PanelWorkspace } from '../components/PanelWorkspace'
 
 const web = 'https://www.offerplus.io'
 const id = 'a'.repeat(32)
@@ -197,7 +198,7 @@ afterEach(() => {
 const click = async (name) => {
   const button = await screen.findByRole('button', { name })
   await waitFor(() => expect(button).toBeEnabled())
-  await act(async () => fireEvent.click(button))
+  await userEvent.click(button)
 }
 async function openPanel() {
   const fixture = browser()
@@ -226,8 +227,13 @@ const props = {
   revision: 0,
   inspect: vi.fn(),
 }
-const share = () => click('Share summary and return to job')
+const share = async () => {
+  await click('Share summary and return to job')
+  await waitFor(() => expect(screen.queryByText(/Checking the job and your account/)).toBeNull())
+}
 
+//= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-explicit-panel-access
+//# The extension SHALL offer an explicitly opened side panel with keyboard-accessible job checks and saving while retaining the toolbar popup.
 it('checks, saves, cancels submission by keyboard and records only after confirmation', async () => {
   const { state } = await openPanel()
   await click('Check job')
@@ -285,6 +291,8 @@ it('rejects a stale job, edited identity, revoked session and unapproved descrip
   expect(state.requests.every((x) => x.name === 'check')).toBe(true)
 })
 
+//= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-consented-workspace-return
+//# The panel SHALL accept a summary only from the paired ResumeGPT tab after explicit consent and a fresh grant, owner and opportunity check.
 it('hands off one popup launch, pairs only the correct frame, and rejects failed consent or changed returns', async () => {
   const { state, runtime, sidePanel, tabs } = browser()
   state.actor = 'popup'
@@ -402,7 +410,7 @@ it('keeps unsaved text, verifies the exact event and inspects it in the mounted 
   render(createElement(Versions))
   const selector = await screen.findByLabelText('Load a saved resume')
   await waitFor(() => expect(selector).toBeEnabled())
-  const choose = () => act(async () => fireEvent.change(selector, { target: { value: version.id } }))
+  const choose = () => userEvent.selectOptions(selector, version.id)
   await choose()
   await click(/Restore unsaved draft/)
   expect(screen.getByText('Unsaved')).toBeInTheDocument()
@@ -412,9 +420,9 @@ it('keeps unsaved text, verifies the exact event and inspects it in the mounted 
   expect(await screen.findByText(/Confirmed sent file · Original.pdf/)).toBeVisible()
   expect(screen.queryByText(/Confirm I submitted this file/)).toBeNull()
   await share()
-  expect(screen.getByText(/Design · 2025-01-02/)).toBeVisible()
+  expect(await screen.findByText(/Design · 2025-01-02/)).toBeVisible()
   await click('Inspect confirmed file')
-  expect(document.activeElement.id).toBe('event-' + state.event.id)
+  await waitFor(() => expect(document.activeElement.id).toBe('event-' + state.event.id))
   expect(JSON.stringify(state.messages)).not.toMatch(/Original.pdf|Unsaved|Java/)
 })
 

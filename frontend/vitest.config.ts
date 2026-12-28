@@ -13,7 +13,7 @@ export default defineConfig({
     globals: true,
     environment: 'happy-dom',
     setupFiles: ['./src/test/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}', 'scripts/chrome-panel.test.mjs'],
+    include: ['src/**/*.test.{ts,tsx,mjs}'],
     coverage: {
       provider: 'v8',
       allowExternal: true,

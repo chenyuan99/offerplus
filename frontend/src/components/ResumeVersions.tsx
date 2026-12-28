@@ -62,7 +62,7 @@ function ResumeVersionsPanel({
 }: Readonly<ResumeVersionsProps>) {
   const client = panelClient(job);
   const [keptDrafts, setKeptDrafts] = useState<{ text: string; yaml?: string }[]>([]);
-  const [inspection, inspect] = useState<{event:string}>();
+  const [inspection, setInspection] = useState<{event:string}>();
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState(EMPTY_DATA);
   const [name, setName] = useState('');
@@ -177,7 +177,7 @@ function ResumeVersionsPanel({
         </div>
         <p className="mt-1 text-sm text-gray-600">Save a named snapshot of your resume text, then use it for future job comparisons.</p>
       </div>
-      {client && job && !loading && <PanelWorkspace inspect={inspect} client={client} job={job} owner={userId} text={resumeText}
+      {client && job && !loading && <PanelWorkspace inspect={setInspection} client={client} job={job} owner={userId} text={resumeText}
         yaml={yaml} selected={currentSnapshot ? current : undefined} description={jobDescription}
         linked={existingLink?.resume_version_id ?? null} versions={data.versions} confirmation={confirmedId} revision={revision} />}
       {keptDrafts.length > 0 && <button type="button" className={buttonClass} onClick={() => {
