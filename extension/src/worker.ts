@@ -128,7 +128,7 @@ async function capture(expectedKey?: string): Promise<Snapshot> {
 }
 async function verify(key: string, link: string) {
   const snapshot = await capture(key)
-  if (key !== snapshot.key || link !== snapshot.listing.link)
+  if (snapshot.listing.waiting || key !== snapshot.key || link !== snapshot.listing.link)
     throw new Error('Listing changed. Review the active tab again.')
   if (!snapshot.connected) throw new Error('Session expired. Reconnect OfferPlus.')
   return snapshot

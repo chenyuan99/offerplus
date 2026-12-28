@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { launch } from './toolbar.test.mjs'
 
 // Rebuild the submitted 0.1.0 revision for the same synthetic API origin.
-// Only the disposable upgrade copy needs a higher version to trigger onInstalled.
+// Use the real candidate version and preserve the unpacked path as its ID.
 export async function upgrade(candidate, args) {
   const dir = mkdtempSync(join(tmpdir(), 'upgrade-'))
   cpSync(resolve(process.env.LEGACY_DIRECTORY), dir, { recursive: true })
@@ -31,7 +31,7 @@ export async function upgrade(candidate, args) {
     const manifest = JSON.parse(readFileSync(file))
     assert.deepEqual(old.host_permissions, manifest.host_permissions)
     delete manifest.key
-    manifest.version = '0.1.0.1'
+    assert.equal(manifest.version, '0.2.0')
     writeFileSync(file, JSON.stringify(manifest))
     await previous.evaluate(() => {
       setTimeout(() => chrome.runtime.reload(), 0)

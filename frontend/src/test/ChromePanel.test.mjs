@@ -753,3 +753,77 @@ it('uses section letters only on tabs and never intercepts modified browser keys
   await userEvent.keyboard('j')
   expect(tab('Job')).toHaveFocus()
 })
+
+//= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-toolbar-access
+//# The toolbar action SHALL open or refresh the side panel for the clicked tab without additional site permissions.
+it('blocks an old capture even when the user refreshes, then reviews the rendered listing', async () => {
+  const { state, runtime, tabs } = await openPanel()
+  const next = { ...listing, link: listing.link + '2', externalId: 'R12', title: 'Engineer' }
+  state.listing = { ...next, waiting: true, title: '', company: '', externalId: '' }
+  const update = () => act(() => {
+    tabs.onUpdated.emit(1, { url: next.link }, { active: true, windowId: 3 })
+  })
+  update()
+  await screen.findByText(/Waiting for updated job details/)
+  expect(screen.queryByText('Confirm this job')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Check job' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Save job' })).toBeDisabled()
+  const { value } = await runtime.sendMessage({ type: 'capture' })
+  for (const type of ['save', 'check']) {
+    const result = await runtime.sendMessage({ type, key: value.key, job: { ...listing, link: next.link } })
+    expect(result.error).toMatch(/Listing changed/)
+  }
+  expect(state.requests).toEqual([])
+  state.listing = next
+  update()
+  await screen.findByText(next.title)
+  await click('Confirm this job')
+  await click('Check job')
+  expect(state.requests[0].body).toMatchObject({ title: next.title, link: next.link })
+})
+
+//= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-upgrade-recovery
+//# The panel SHALL prompt previous installations to reconnect and retain the verified section after connecting.
+it('keeps uncertainty local to a session and listing until an explicit retry', async () => {
+  const { state, tabs, storage } = await openPanel()
+  expect(screen.getByText(/Press F6/)).toBeVisible()
+  const activate = (id) => act(() => {
+    state.active = id
+    tabs.onActivated.emit({ tabId: id, windowId: 3 })
+  })
+  const lose = async () => {
+    state.drop = true
+    await click('Save job')
+    await screen.findByText(/Connection lost/, { selector: '#review-error' })
+  }
+  await lose()
+  activate(2)
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/can’t read/))
+  state.listing = { ...listing, externalId: 'R2', title: 'Another role' }
+  activate(1)
+  await screen.findByText('Another role')
+  expect(screen.queryByText(/Save unconfirmed/)).toBeNull()
+  state.listing = listing
+  activate(1)
+  await screen.findByText(/Save unconfirmed/)
+  expect(state.requests).toHaveLength(1)
+  state.history = { saved_id: bookmark }
+  state.readback = [{ id: bookmark, job_title: listing.title, company_name: listing.company, job_url: listing.link }]
+  await click('Check job')
+  expect(screen.queryByText('Saved ✓')).toBeNull()
+  await click('Save job')
+  await screen.findByText('Saved ✓')
+  expect(state.requests.filter((r) => r.name === 'saved-jobs' && r.body)).toHaveLength(1)
+
+  activate(1)
+  await waitFor(() => expect(screen.queryByText('Saved ✓')).toBeNull())
+  await lose()
+  state.session = { ...state.session, access: 'another', identity: 'second' }
+  act(() => { storage.onChanged.emit({ session: {} }, 'session') })
+  await screen.findByText(listing.title)
+  expect(screen.queryByText(/Save unconfirmed|Connection lost|Saved ✓/)).toBeNull()
+  const count = state.requests.length
+  await click('Save job')
+  await screen.findByText('Saved ✓')
+  expect(state.requests.slice(count)).toEqual([expect.objectContaining({ name: 'saved-jobs', body: expect.any(Object) })])
+})

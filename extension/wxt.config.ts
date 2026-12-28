@@ -33,7 +33,7 @@ export default defineConfig({
   },
   manifest: {
     name: 'OfferPlus – Job Application Tracker',
-    description: 'Save jobs, check past applications, review reapplication restrictions and see historical H-1B filings as you browse job listings.',
+    description: 'Check a listing, save a job, review your résumé and choose which answers to fill from one Chrome side panel.',
     icons,
     action: { default_icon: icons },
     minimum_chrome_version: '116',

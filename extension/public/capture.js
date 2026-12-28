@@ -1,5 +1,5 @@
 // Runs in Chrome's isolated world only on request. Never read form values.
-function offerPlusCapture(review) {
+globalThis.offerPlusCapture = function offerPlusCapture(review) {
   const controls = 'form, input, textarea, select, [contenteditable], [role="textbox"]'
   const text = (selector) => {
     const node = document.querySelector(selector)
@@ -211,12 +211,28 @@ function offerPlusCapture(review) {
       })
     : {}
   const company = choose(listing.company || fallback.company, posting?.hiringOrganization?.name)
-  return {
+  const result = {
     title: choose(listing.title || fallback.title, posting?.title),
     company: listing.platform === 'Workday' ? workdayEmployer(company) : company,
     platform: listing.platform,
     link: canonicalLink(url, structuredId),
     externalId: clean(listing.externalId || structuredId),
     sponsorship: sponsorship(listing.description || String(posting?.description || '')),
+  }
+
+  // Keep the last rendered identity in this document's isolated world. A new
+  // URL (including a provider ID derived from it) is not evidence of a render.
+  const key = Symbol.for('offerplus.rendered')
+  const prior = document[key]
+  if (prior && prior.link !== result.link && !rendered(prior, result, structuredId)) {
+    return { waiting: true, link: result.link, title: '', company: '', externalId: '', platform: '', sponsorship: '' }
+  }
+  if (result.title && result.company) document[key] = { ...result, structuredId }
+  return result
+
+  function rendered(previous, next, id) {
+    if (!next.title || !next.company) return false
+    if (previous.structuredId) return Boolean(id) && id !== previous.structuredId
+    return next.title !== previous.title || next.company !== previous.company
   }
 }

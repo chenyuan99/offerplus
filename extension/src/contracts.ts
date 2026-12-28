@@ -9,7 +9,7 @@ export function apiOrigin() {
 }
 
 export type Job = { title: string; company: string; link: string; platform: string }
-export type Listing = Job & { externalId: string; sponsorship: string }
+export type Listing = Job & { externalId: string; sponsorship: string; waiting?: boolean }
 export type Snapshot = {
   listing: Listing
   key: string
