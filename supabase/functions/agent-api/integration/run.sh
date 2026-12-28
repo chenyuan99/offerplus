@@ -84,6 +84,10 @@ for pass in 1 2; do
   psql < "$MIGRATIONS/20261227000000_confirm_resume_submissions.sql"
 done
 psql < career.sql
+for pass in 1 2; do
+  psql < "$MIGRATIONS/20261229010000_reviewed_panel_transfer.sql"
+done
+psql < panel.sql
 psql < legacy_replay.sql
 for pass in 1 2; do
   psql < "$MIGRATIONS/20261225010000_store_account_deletion.sql"

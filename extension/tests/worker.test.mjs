@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { startWorker, validateCallback } from '../src/worker.ts'
+import { samePosting } from '../src/usePanel.ts'
 const redirect = 'https://' + 'a'.repeat(32) + '.chromiumapp.org/offerplus'
 test('redirect and state validation', () => {
   assert.equal(validateCallback(redirect + '?state=s&code=x', redirect, 's'), 'x')
@@ -48,7 +49,7 @@ function setup() {
       documentId = 'second'
     },
     reject: (msg, from) => listener(msg, from, () => assert.fail()),
-    send: (msg) => new Promise((resolve) => listener(msg, popup, resolve)),
+    send: (msg, sender = popup) => new Promise((resolve) => listener(msg, sender, resolve)),
   }
 }
 //= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-user-initiated-capture
@@ -215,4 +216,49 @@ test('review stays local and only explicit approval transfers the description', 
   worker.change()
   assert.match((await worker.send({ ...message, confirmed:true })).error,/changed/)
   assert.equal(sent.length,1)
+})
+
+const panel = { ...popup, url: 'chrome-extension://abc/sidepanel.html' }
+test('carry corrections only into a matching application step in the same tab and connection', () => {
+  const listing = { ...job, externalId: 'R123' }
+  const start = { listing, tabId: 1, windowId: 2, connection: 'A', documentId: 'listing' }
+  const step = { ...start, documentId: 'apply', listing: { ...listing, title: '', company: '' } }
+  assert.equal(samePosting(start, step), true)
+  for (const changed of [{ tabId: 2 }, { windowId: 3 }, { connection: 'B' }])
+    assert.equal(samePosting(start, { ...step, ...changed }), false)
+  for (const changed of [{ externalId: 'R124' }, { externalId: '' }, { title: 'Manager' },
+    { company: 'Other' }, { link: 'https://example.test/other' }])
+    assert.equal(samePosting(start, { ...step, listing: { ...listing, ...changed } }), false)
+})
+test('only an approved panel transfer with a checked destination uses the guarded route', async () => {
+  const worker = setup()
+  const { key } = (await worker.send({ type: 'capture' }, panel)).value
+  const msg = { type: 'tailor', key, job, reviewed: 'Reviewed', confirmed: true }
+  assert.equal(worker.reject(msg, panel), false)
+  const expected = { saved_id: null, application_id: null, possible_id: null }
+  const reviewed = { ...msg, expected }
+  assert.equal(worker.reject({ ...reviewed, confirmed: false }, panel), false)
+  assert.equal(worker.reject(reviewed, { ...panel, frameId: 3 }), false)
+  assert.equal(worker.reject(reviewed, { ...panel, url: panel.url + '?job=123' }), false)
+  let writes = 0
+  globalThis.fetch = async (url, options) => {
+    writes++
+    assert.match(url, /\/saved-jobs\/tailor-reviewed$/)
+    assert.deepEqual(JSON.parse(options.body), { ...job, reviewed: 'Reviewed', confirmed: true, expected })
+    return new Response('', { status: 409 })
+  }
+  assert.match((await worker.send(reviewed, panel)).error, /multiple applications/)
+  chrome.tabs.query = async () => [{id: 2}]
+  const count = worker.calls
+  assert.match((await worker.send(reviewed, panel)).error, /tab changed/)
+  assert.equal(worker.calls, count)
+  assert.equal(writes, 1)
+})
+
+test('losing temporary tab access gives recovery instructions and no page URL', async () => {
+  const worker = setup()
+  chrome.scripting.executeScript = async () => { throw new Error('Cannot access https://example.test/private') }
+  const reply = await worker.send({ type: 'capture' }, panel)
+  assert.match(reply.error, /toolbar popup/)
+  assert.doesNotMatch(reply.error, /private/)
 })

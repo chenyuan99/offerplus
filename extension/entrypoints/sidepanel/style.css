@@ -1,0 +1,114 @@
+body {
+  width: auto;
+  overflow-wrap: anywhere;
+}
+.panel {
+  padding: 16px;
+}
+.panel header {
+  flex-wrap: wrap;
+}
+@media (max-width: 200px) {
+  .panel { padding: 8px; }
+  .panel header .brand { gap: 4px; }
+  .panel strong { font-size: 17px; }
+  .panel button { padding-inline: 6px; }
+}
+.panel summary {
+  cursor: pointer;
+  padding: 6px 0;
+  font-weight: 600;
+}
+.panel .details label {
+  margin-top: 8px;
+}
+.panel .job-heading {
+  margin: 18px 0;
+}
+.panel h1 {
+  font-size: 22px;
+  line-height: 1.2;
+  margin: 6px 0;
+}
+.panel h2 {
+  margin: 18px 0 8px;
+  font-size: 16px;
+}
+.panel p {
+  font-size: 13px;
+  display: block;
+}
+.panel p.url {
+  white-space: normal;
+}
+.panel button,
+.panel input {
+  min-height: 42px;
+}
+.panel button {
+  margin-bottom: 8px;
+}
+.panel .notice {
+  border-left: 3px solid #861f41;
+  padding: 2px 12px;
+  background: #faf6f7;
+  margin: 16px 0;
+}
+.panel .notice h2 {
+  margin-top: 8px;
+}
+.panel :focus-visible {
+  outline: 2px solid #861f41;
+  outline-offset: 2px;
+}
+.panel h1:focus {
+  outline: none;
+}
+.panel :disabled {
+  opacity: 0.65;
+}
+.panel textarea {
+  resize: vertical;
+}
+.panel dl div {
+  flex-wrap: wrap;
+}
+.panel [role='alert'] {
+  border-radius: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  body {
+    color-scheme: dark;
+    background: #201b1d;
+    color: #fff7fa;
+  }
+  .panel p,
+  .panel dt,
+  .panel .quiet {
+    color: #e1d3d8;
+  }
+  .panel small,
+  .panel b,
+  .panel span,
+  .panel a {
+    color: #ffadc9;
+  }
+  .panel :focus-visible {
+    outline-color: #ffadc9;
+  }
+  .panel dl,
+  .panel .notice,
+  .panel button,
+  .panel textarea,
+  .panel input {
+    background: #362a30;
+    border-color: #917f87;
+  }
+  .panel button:first-of-type {
+    background: #95294e;
+  }
+  .panel [role='alert'] {
+    color: #ffd5c7;
+    background: #542c23;
+  }
+}

@@ -8,7 +8,8 @@ const unpacked = process.argv.includes('--packaged') ? '.output/tested' : '.outp
 const dir = resolve(process.env.PILOT_DIRECTORY || unpacked)
 const manifest = JSON.parse(readFileSync(dir + '/manifest.json', 'utf8'))
 assert.equal(manifest.manifest_version, 3)
-assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'identity', 'scripting', 'storage'])
+assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'identity', 'scripting', 'sidePanel', 'storage'])
+assert.equal(manifest.side_panel.default_path, 'sidepanel.html')
 assert.deepEqual(manifest.host_permissions, [
   (process.env.OFFERPLUS_API_ORIGIN || 'https://preview.invalid') + '/*',
 ])

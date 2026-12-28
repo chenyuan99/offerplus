@@ -25,14 +25,15 @@ assert.equal(manifest.manifest_version, 3)
 assert.equal(manifest.name, 'OfferPlus – Job Application Tracker')
 assert.ok(manifest.description.length <= 132)
 assert.deepEqual(manifest.host_permissions, [api + '/*'])
-assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'identity', 'scripting', 'storage'])
+assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'identity', 'scripting', 'sidePanel', 'storage'])
+assert.equal(manifest.side_panel.default_path, 'sidepanel.html')
 for (const key of ['key', 'update_url', 'content_scripts', 'optional_permissions', 'optional_host_permissions'])
   assert.ok(!(key in manifest), key)
-const required = ['manifest.json', 'popup.html', 'background.js', 'capture.js', 'preview.js', 'review.js',
+const required = ['manifest.json', 'popup.html', 'sidepanel.html', 'background.js', 'capture.js', 'preview.js', 'review.js',
   ...[16, 20, 24, 32, 48, 128].map(size => `icons/owlffer-${size}.png`)]
 for (const file of required) assert.ok(files.includes(file), file)
 for (const file of files) {
-  assert.ok(required.includes(file) || /^(chunks\/popup-[\w-]+\.js|assets\/popup-[\w-]+\.css)$/.test(file), file)
+  assert.ok(required.includes(file) || /^(chunks\/(popup|sidepanel|style)-[\w-]+\.js|assets\/(sidepanel|style)-[\w-]+\.css)$/.test(file), file)
   if (!file.endsWith('.png')) {
     const text = unzip('-p', zip, file)
     assert.doesNotMatch(text, /preview\.invalid|pilot\.test|sb_secret_|service_role|BEGIN PRIVATE KEY|eyJhbGciOi/)

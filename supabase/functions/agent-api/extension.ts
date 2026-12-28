@@ -197,14 +197,23 @@ export async function extensionRequest(req: Request, rest: Rest, path: string, c
           `/saved_jobs?user_id=eq.${owner_id}&select=id,job_title,company_name,job_url,application_id&order=created_at.desc`,
         ),
       )
+    case 'POST /saved-jobs/tailor-reviewed':
     case 'POST /saved-jobs/tailor': {
       requireScopes(allowed, 'saved_jobs:write', 'applications:read', 'resume_description:write')
       const body = await parse(req, 130000)
       if (body.confirmed !== true || typeof body.reviewed !== 'string' || body.reviewed.length > 20000)
         throw new ApiError(400, 'Review the description first')
-      return rpc(rest, 'tailor_posting', {
-        owner_id, ...jobFields(body), platform: field(body.platform, 40), reviewed: body.reviewed,
+      const args = { owner_id, ...jobFields(body), platform: field(body.platform, 40), reviewed: body.reviewed }
+      if (path === '/saved-jobs/tailor') return rpc(rest, 'tailor_posting', args)
+      requireScopes(allowed, 'saved_jobs:read')
+      if (!body.expected || typeof body.expected !== 'object') throw new ApiError(400, 'Check the job first')
+      const response = await rest.request('/rpc/tailor_reviewed_posting', {
+        method: 'POST',
+        body: { ...args, expected: body.expected },
+        headers: { 'x-offerplus-source': 'chrome-extension' },
       })
+      if (response.status === 409) throw new ApiError(409, 'Review the destination again')
+      return data(response)
     }
     case 'POST /saved-jobs': {
       requireScopes(allowed, 'saved_jobs:write')

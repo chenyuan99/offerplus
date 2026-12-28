@@ -4,6 +4,16 @@ This Manifest V3 pilot reads the active HTTPS listing when you open the popup. R
 
 The Chrome toolbar and extension manager use the same Owl’ffer portrait as the OfferPlus browser tab. WXT generates PNGs from `../frontend/public/icons/owlffer.svg` at build time. Run the build from the repository checkout. The ZIP includes the icons and works without a separate frontend installation.
 
+## Keep a job open
+
+Open the toolbar popup on an HTTPS listing and choose **Open side panel**. The popup keeps its quick checks and save action. Chrome grants temporary access to the active tab. The panel adds only the `sidePanel` permission. Opening the panel directly from Chrome starts with **Review current tab**.
+
+The panel pauses when you switch tabs or navigate. It does not scan the next page automatically. Review the current tab to continue. Reopen the popup if Chrome needs a fresh grant. Confirm the employer, role and requisition after a change. A similar application needs a separate decision. On an unrecognized application step, return to the public listing for checks or saving.
+
+**Check job** verifies the destination before **Tailor in ResumeGPT**. Review or paste the description locally. Escape cancels. Approval can save the posting and replace its description. Leaving the review blank keeps existing text. The panel opens the owned workspace by ID and keeps private documents there. The dated **Mark as applied** action records a past application only. It does not confirm a résumé file.
+
+Connected builds require the `20261229010000_reviewed_panel_transfer.sql` migration and updated Agent API before using the guarded panel transfer. Older servers fail closed. The popup still uses its existing route.
+
 ## Preview locally
 
 Use Node 24 in this directory. Run these commands with no production credentials.
@@ -15,9 +25,13 @@ npm test
 npm run zip
 ./node_modules/.bin/playwright install chromium
 npm run smoke
+unzip -q .output/*-chrome.zip -d .output/tested
+node tests/panel.mjs
+OFFERPLUS_API_ORIGIN=https://pilot.test node prepare-pilot.mjs
+PILOT_DIRECTORY=.output/pilot node tests/panel.mjs
 ```
 
-Load `.output/chrome-mv3` as an unpacked extension. The popup identifies offline builds and omits sign-in and account links. The default preview uses the reserved `preview.invalid` host for the intercepted Chrome test fixture. Capture and editing work offline. Account operations require a configured pilot build. CI tests the contents of the generated ZIP and saves its checksum alongside it.
+Load `.output/chrome-mv3` as an unpacked extension. The popup identifies offline builds and omits sign-in and account links. The default preview uses the reserved `preview.invalid` host for the intercepted Chrome test fixture. Capture and editing work offline. Account operations require a configured pilot build. CI tests the contents of the generated ZIP and saves its checksum alongside it. Panel tests target Chromium’s native side panel and save screenshots under `.output/gallery`. Use a clean output directory for these synthetic tests to avoid mixing pilot keys.
 
 ## Connect a private pilot
 

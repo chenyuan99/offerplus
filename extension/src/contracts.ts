@@ -10,7 +10,17 @@ export function apiOrigin() {
 
 export type Job = { title: string; company: string; link: string; platform: string }
 export type Listing = Job & { externalId: string; sponsorship: string }
-export type Snapshot = { listing: Listing; key: string; connected: boolean }
+export type Snapshot = {
+  listing: Listing
+  key: string
+  connected: boolean
+  tabId: number
+  windowId: number
+  documentId: string
+  connection?: string
+  expires?: number
+}
+export type Destination = { application_id: number | null; saved_id: string | null; possible_id: number | null }
 export type Checks = {
   history: { state?: string; application_id?: number; possible_id?: number; saved_id?: string }
   cooldown: { state: string }
@@ -20,7 +30,7 @@ export type Message =
   | { type: 'capture' | 'connect' | 'disconnect' }
   | { type: 'check' | 'save'; key: string; job: Job }
   | { type: 'review'; key: string; job: Job }
-  | { type: 'tailor'; key: string; job: Job; reviewed: string; confirmed: true }
+  | { type: 'tailor'; key: string; job: Job; reviewed: string; confirmed: true; expected?: Destination }
   | { type: 'record'; key: string; job: Job; id: string; submitted: string; confirmed: true }
 
 export function validMessage(input: Message) {
@@ -28,19 +38,23 @@ export function validMessage(input: Message) {
   if (input.type === 'capture' || input.type === 'connect' || input.type === 'disconnect') return true
   if (!('job' in input) || !input.job || typeof input.key !== 'string') return false
   const { title, company, link, platform } = input.job
-  if (![title, company, platform].every((x) => typeof x === 'string' && x.trim() && x.length <= 300))
-    return false
+  if (![title, company, platform].every((x) => typeof x === 'string' && x.trim() && x.length <= 300)) return false
   if (typeof link !== 'string' || link.length > 2000 || !link.startsWith('https://')) return false
   if (input.type === 'review') return true
-  if (input.type === 'tailor') return input.confirmed === true && typeof input.reviewed === 'string' && input.reviewed.length <= 20000
+  if (input.type === 'tailor')
+    return input.confirmed === true && typeof input.reviewed === 'string' && input.reviewed.length <= 20000
   if (input.type === 'record')
-    return (
-      input.confirmed === true &&
-      /^[0-9a-f-]{36}$/.test(input.id) &&
-      Number.isFinite(Date.parse(input.submitted))
-    )
+    return input.confirmed === true && /^[0-9a-f-]{36}$/.test(input.id) && Number.isFinite(Date.parse(input.submitted))
   return input.type === 'save' || input.type === 'check'
 }
 export function fields({ title, company, link, platform }: Job): Job {
   return { title: title.trim(), company: company.trim(), link, platform }
+}
+
+export function destination(history: Checks['history']): Destination {
+  return {
+    application_id: history.application_id ?? null,
+    saved_id: history.saved_id ?? null,
+    possible_id: history.possible_id ?? null,
+  }
 }

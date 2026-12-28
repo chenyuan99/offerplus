@@ -25,6 +25,8 @@ async function request(path: string, body: unknown, access?: string) {
   })
   if (access && (await current())?.access !== access) throw new Error('Account changed. Reopen OfferPlus.')
   if (response.status === 401 && access) await forget(access)
+  if (response.status === 409 && path === '/saved-jobs/tailor-reviewed')
+    throw new Error('Job changed or multiple applications match. Check the job again in OfferPlus.')
   if (!response.ok)
     throw new Error(
       response.status === 401
@@ -61,28 +63,43 @@ async function connect() {
   const expires = Date.parse(session?.expires_at)
   if (!/^ext_[a-f0-9]{64}$/.test(session?.access) || !Number.isFinite(expires) || expires <= Date.now())
     throw new Error('OfferPlus did not return a valid session. Try connecting again.')
-  await store().set({ session: { identity: crypto.randomUUID(), access: session.access, expires_at: session.expires_at } })
+  await store().set({
+    session: { identity: crypto.randomUUID(), access: session.access, expires_at: session.expires_at },
+  })
 }
 
-async function capture(): Promise<Snapshot> {
+async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   if (tab?.id === undefined) throw new Error('Open an HTTPS job listing.')
+  return { tabId: tab.id, windowId: tab.windowId }
+}
+async function capture(expectedKey?: string): Promise<Snapshot> {
+  const { tabId, windowId } = await activeTab()
+  const scope = windowId + '/' + tabId + '/'
+  if (expectedKey !== undefined && !expectedKey.startsWith(scope))
+    throw new Error('Active tab changed. Review the job again.')
   const [injection] = await chrome.scripting.executeScript({
-    target: { tabId: tab.id },
+    target: { tabId },
     files: ['capture.js', 'preview.js'],
   })
   const listing = injection?.result
   if (!listing) throw new Error('Open an HTTPS job listing.')
   const session = await current()
-  const connected = Boolean(session && Date.parse(session.expires_at) > Date.now())
+  const expires = session ? Date.parse(session.expires_at) : undefined
+  const connected = expires !== undefined && expires > Date.now()
   if (session && !connected) await forget(session.access)
-  const key = JSON.stringify([tab.id, injection.documentId, listing, connected ? [session?.identity,session?.expires_at] : null])
-  return { listing, key, connected }
+  if ((await activeTab()).tabId !== tabId) throw new Error('Active tab changed. Review the job again.')
+  const connection = connected ? session?.identity : undefined
+  const documentId = injection.documentId
+  const key = scope + JSON.stringify([documentId, listing, connection, connected ? expires : null])
+  return { listing, key, connected, tabId, windowId, documentId, connection, expires: connected ? expires : undefined }
 }
 async function verify(key: string, link: string) {
-  const snapshot = await capture()
-  if (!snapshot.connected || key !== snapshot.key || link !== snapshot.listing.link)
-    throw new Error('Listing or account changed. Reopen OfferPlus.')
+  const snapshot = await capture(key)
+  if (key !== snapshot.key || link !== snapshot.listing.link)
+    throw new Error('Listing changed. Review the active tab again.')
+  if (!snapshot.connected) throw new Error('Session expired. Reconnect OfferPlus.')
+  return snapshot
 }
 
 //= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-data-minimization-and-recovery
@@ -101,21 +118,25 @@ async function run(msg: Message) {
     return
   }
   if (!('job' in msg)) throw new Error('Unknown action')
-  await verify(msg.key, msg.job.link)
+  const snapshot = await verify(msg.key, msg.job.link)
+  if (session.access !== (await current())?.access) throw new Error('Account changed. Review again.')
   const job = fields(msg.job)
   if (msg.type === 'review') {
-    const [tab] = await chrome.tabs.query({ active:true, currentWindow:true })
-    if (tab?.id === undefined) throw new Error('Open a job first.')
     const [capture] = await chrome.scripting.executeScript({
-      target: { tabId:tab.id },
+      target: { tabId: snapshot.tabId, documentIds: [snapshot.documentId] },
       files: ['capture.js', 'review.js'],
     })
-    await verify(msg.key,job.link)
+    await verify(msg.key, job.link)
     return capture.result ?? ''
   }
   if (msg.type === 'tailor') {
-    const target = await request('/saved-jobs/tailor', { ...job, reviewed:msg.reviewed, confirmed:true }, session.access)
-    await verify(msg.key,job.link)
+    const endpoint = msg.expected ? '/saved-jobs/tailor-reviewed' : '/saved-jobs/tailor'
+    const target = await request(
+      endpoint,
+      { ...job, reviewed: msg.reviewed, confirmed: true, expected: msg.expected },
+      session.access,
+    )
+    await verify(msg.key, job.link)
     return target
   }
   if (msg.type === 'record') {
@@ -139,20 +160,56 @@ async function run(msg: Message) {
 //= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-user-initiated-capture
 //# The extension SHALL read the active listing only on user invocation and accept record changes only from trusted extension UI.
 export function startWorker() {
+  // A one-shot handoff is only for a cold panel. Never cache a description or account response.
+  const launches = new Map<number, { snapshot: Snapshot; title: string; company: string; until: number }>()
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-    if (
-      sender.id !== chrome.runtime.id ||
-      sender.url !== chrome.runtime.getURL('popup.html') ||
-      !validMessage(msg)
-    )
+    const popup = sender.url === chrome.runtime.getURL('popup.html')
+    const panel = sender.url === chrome.runtime.getURL('sidepanel.html')
+    if (sender.id !== chrome.runtime.id || !(popup || panel) || (sender.frameId ?? 0) !== 0) return false
+    if (popup && msg?.type === 'launch') {
+      const { snapshot, title, company } = msg
+      if (!Number.isInteger(snapshot?.windowId) || !Number.isInteger(snapshot?.tabId)) return false
+      const entry = { snapshot, title, company, until: Date.now() + 5000 }
+      launches.set(snapshot.windowId, entry)
+      setTimeout(() => {
+        if (launches.get(snapshot.windowId) === entry) launches.delete(snapshot.windowId)
+      }, 5000)
+      reply(true)
       return false
+    }
+    if (panel && msg?.type === 'claim') {
+      const entry = launches.get(msg.windowId)
+      launches.delete(msg.windowId)
+      if (!entry || entry.until < Date.now()) {
+        reply(null)
+        return false
+      }
+      Promise.all([activeTab(), current()])
+        .then(([tab, session]) => {
+          const { snapshot } = entry
+          const active = session && Date.parse(session.expires_at) > Date.now() ? session : undefined
+          reply(
+            tab.windowId === snapshot.windowId &&
+              tab.tabId === snapshot.tabId &&
+              active?.identity === snapshot.connection &&
+              Boolean(active) === snapshot.connected
+              ? entry
+              : null,
+          )
+        })
+        .catch(() => reply(null))
+      return true
+    }
+    if (!validMessage(msg) || (panel && msg.type === 'tailor' && !msg.expected)) return false
     run(msg)
       .then((value) => reply({ value }))
       .catch(async (error) => {
         const message =
           error instanceof TypeError || error?.name === 'TimeoutError'
             ? 'Connection lost. Result unconfirmed. Retry safely.'
-            : error.message
+            : error.message.includes('Cannot access')
+              ? 'Open the toolbar popup on this listing to allow access.'
+              : error.message
         reply({ error: message, disconnected: !(await current()) })
       })
     return true

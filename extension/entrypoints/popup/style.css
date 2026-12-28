@@ -1,6 +1,7 @@
 * {
   box-sizing: border-box;
 }
+.popup .details > summary { display: none; }
 body {
   width: 380px;
   margin: 0;

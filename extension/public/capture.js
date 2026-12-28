@@ -1,12 +1,18 @@
-// Runs in Chrome's isolated world only after a popup request. Never read form values.
+// Runs in Chrome's isolated world only on request. Never read form values.
 function offerPlusCapture(review) {
-  const text = (selector) => document.querySelector(selector)?.textContent?.trim() || ''
+  const controls = 'form, input, textarea, select, [contenteditable], [role="textbox"]'
+  const text = (selector) => {
+    const node = document.querySelector(selector)
+    if (!node || node.closest(controls) || node.querySelector(controls)) return ''
+    return node.textContent.trim()
+  }
   const clean = (value) =>
     typeof value === 'string' && value.length <= 300 ? value.trim().replace(/\s+/g, ' ') : ''
 
   function structuredPosting() {
     const postings = []
     for (const tag of document.querySelectorAll('script[type="application/ld+json"]')) {
+      if (tag.closest(controls)) continue
       if (tag.textContent.length > 500000) continue
       try {
         const data = JSON.parse(tag.textContent)
@@ -54,7 +60,7 @@ function offerPlusCapture(review) {
     if (headings.length !== 1) return ''
     const body = headings[0].parentElement.nextElementSibling
     if (!body?.matches('div') || body.children.length !== 1 || !body.firstElementChild.matches('span')) return ''
-    if (body.querySelector('form, input, textarea, [contenteditable]')) return ''
+    if (body.closest(controls) || body.querySelector(controls)) return ''
     return body.firstElementChild.innerText.trim()
   }
 
@@ -73,6 +79,8 @@ function offerPlusCapture(review) {
 
   function greenhouse(url, path, posting) {
     const externalId = path[1] === 'jobs' ? path[2] : url.searchParams.get('gh_jid')
+    if (path[1] === 'jobs' && /^\d+$/.test(externalId) && path[3] === 'apply')
+      url.pathname = '/' + path.slice(0, 3).join('/')
     const title = clean(text('.app-title, .job__title h1, h1'))
     let company = text('.company-name, .job__company').replace(/^at\s+/i, '')
     // Some boards show only a logo. Match the entire heading because roles can contain " at ".
@@ -119,6 +127,11 @@ function offerPlusCapture(review) {
       }
     }
     if (host.endsWith('.myworkdayjobs.com')) {
+      const step = path.indexOf('apply')
+      if (path.includes('job') && step > path.indexOf('job') && /_[\w-]+$/.test(path[step - 1])) {
+        path.splice(step)
+        url.pathname = '/' + path.join('/')
+      }
       return {
         platform: 'Workday',
         externalId: path.at(-1)?.split('_').at(-1),
@@ -138,6 +151,7 @@ function offerPlusCapture(review) {
     const query = new URLSearchParams()
     for (const [key, value] of url.searchParams) {
       if (privateKey.test(key)) continue
+      if (!/^[a-z0-9._-]{1,160}$/i.test(value)) continue
       if (allowed.test(key) || (structuredId && value === structuredId)) query.append(key, value)
     }
     query.sort()
@@ -179,6 +193,8 @@ function offerPlusCapture(review) {
   if (url.protocol !== 'https:' || url.username || url.password) return null
   const posting = review ? null : structuredPosting()
   const listing = readListing(url, posting)
+  // Never use an application step, invite or applicant-specific URL as a bookmark.
+  if (/\/(apply|application|applications|candidate|login|signin|profile|invite)(\/|$)|%40|@/i.test(url.pathname)) return null
   if (review) {
     const description = listing.description ??
       text('#job-details, .description__text, .job__description, .posting-page .content, .posting-description, [data-automation-id="jobPostingDescription"], main #content')

@@ -32,6 +32,7 @@ jobs:
         run: |
           unzip -q .output/*-chrome.zip -d .output/tested
           node tests/smoke.mjs --packaged
+          node tests/panel.mjs
           sha256sum .output/*-chrome.zip > .output/SHA256SUMS
       - name: Check the connected build and its stable Chrome callback
         env:
@@ -42,6 +43,7 @@ jobs:
           export PILOT_CALLBACK
           test "$PILOT_CALLBACK" = "$(node prepare-pilot.mjs)"
           node tests/smoke.mjs
+          node tests/panel.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: chrome-preview-${{ github.sha }}
