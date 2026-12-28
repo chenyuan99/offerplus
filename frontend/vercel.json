@@ -11,6 +11,34 @@
   ],
   "routes": [
     {
+      "src": "/swelist/?$",
+      "headers": {
+        "cache-control": "public, max-age=0, must-revalidate",
+        "cross-origin-embedder-policy": "credentialless",
+        "referrer-policy": "no-referrer",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://yuanchen.io/swelist/favicon.ico https://yuanchen.io/swelist/favicon-16.png https://yuanchen.io/swelist/favicon-32.png https://yuanchen.io/swelist/apple-touch-icon.png https://yuanchen.io/swelist/demo/which-resume.jpg; media-src 'self' https://yuanchen.io/swelist/demo/which-resume.mp4; base-uri 'none'; form-action 'none'"
+      },
+      "dest": "/swelist/index.html"
+    },
+    {
+      "src": "/swelist/demo/which-resume\\.en\\.vtt$",
+      "headers": { "content-type": "text/vtt; charset=utf-8", "cache-control": "public, max-age=600" },
+      "dest": "/swelist/demo/which-resume.en.vtt"
+    },
+    {
+      "src": "/swelist/(owlffer\\.svg|site\\.css|commands\\.js|demo/transcript\\.txt)$",
+      "headers": {
+        "cache-control": "public, max-age=600",
+        "x-content-type-options": "nosniff"
+      },
+      "dest": "/swelist/$1"
+    },
+    {
+      "src": "/swelist/.*$",
+      "status": 404
+    },
+    {
       "src": "/sw\\.js$",
       "headers": {
         "content-type": "application/javascript",

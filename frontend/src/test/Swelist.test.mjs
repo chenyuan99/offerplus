@@ -1,0 +1,56 @@
+import { guideFiles } from '../../scripts/export-swelist.mjs';
+import { afterEach, expect, it, vi } from 'vitest';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  document.body.replaceChildren();
+});
+
+it('opens and closes the section menu and announces clipboard success or fallback', async () => {
+  vi.useFakeTimers();
+  document.body.innerHTML = '<nav><button hidden>Menu</button><div id="sections"><a href="#demo">Demo</a></div></nav>'
+    + '<section id="demo"><div class="command"><code>pip install swelist</code></div></section>';
+  const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Denied'));
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  await import('../../public/swelist/commands.js');
+  const menu = document.querySelector('nav button');
+  expect(menu.hidden).toBe(false);
+  menu.click();
+  expect(menu.getAttribute('aria-expanded')).toBe('true');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  expect(document.activeElement).toBe(menu);
+  expect(menu.getAttribute('aria-expanded')).toBe('false');
+  menu.click();
+  document.querySelector('nav a').click();
+  globalThis.dispatchEvent(new Event('hashchange'));
+  expect(menu.getAttribute('aria-expanded')).toBe('false');
+  expect(document.activeElement.id).toBe('demo');
+
+  const button = document.querySelector('.command button');
+  const feedback = document.querySelector('[role=status]');
+  button.click();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(writeText).toHaveBeenCalledWith('pip install swelist');
+  expect(feedback.textContent).toBe('Command copied');
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(button.textContent).toBe('Copy');
+  button.click();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(feedback.textContent).toMatch(/selected/);
+  expect(globalThis.getSelection().toString()).toBe('pip install swelist');
+});
+
+it('exports only public files and rejects an unrecognized forwarding block', () => {
+  const marker = '<!-- Pages only -->\n<script src="./forward.js"></script>\n<!-- End Pages only -->\n';
+  const source = marker + '<a href="https://www.offerplus.io/profile"><img src="./owlffer.svg"></a>';
+  const output = guideFiles(path => path === 'docs/index.html' ? source : path);
+  expect(output.get('public/swelist/index.html')).toBe('<a href="/profile"><img src="/swelist/owlffer.svg"></a>');
+  expect(output.has('public/swelist/demo/which-resume.mp4')).toBe(false);
+  expect(output.get('public/swelist/demo/which-resume.en.vtt')).toBe('docs/demo/which-resume.en.vtt');
+  expect(output.has('public/swelist/forward.js')).toBe(false);
+  expect(output.size).toBe(7);
+  expect(() => guideFiles(() => '<main/>')).toThrow(/boundary/);
+  expect(() => guideFiles(() => marker + '<script src="./forward.js"></script>')).toThrow(/Unexpected/);
+});

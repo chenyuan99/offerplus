@@ -341,3 +341,7 @@ When adding a new form or employer search control, include stories for keyboard 
 ### Structured résumé editing
 
 Use a labeled file picker and a review step before replacing a draft. Group short fields in a scrollable panel and keep full source in a labeled, expandable monospace editor. Show which actions send data to the renderer. Keep native exports and plain text layout controls separate.
+
+## Swelist guide
+
+The standalone guide at `/swelist` uses the Swelist header, owl, navy and mint palette in both system themes. Keep the skip link and keyboard destinations visible. Private actions label the sign-in requirement and open a separate tab so the guide keeps its place. Make content and style changes in Swelist’s `docs/`, then refresh the reviewed export with `frontend/scripts/export-swelist.mjs`.
