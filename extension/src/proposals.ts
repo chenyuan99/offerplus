@@ -57,13 +57,13 @@ function manualGroups(fields: Field[], profile: Profile) {
   return manual
 }
 
-function sourceName(source:string,label:string){
-  if(source==='fullName')return 'Name › First and last name'
-  if(source.startsWith('nameData.'))return 'Name › '+label
-  if(source.startsWith('contactData.'))return 'Contact › '+label
-  if(source.startsWith('jobData.'))return label.replace('Job ','Work history ').replace(' · ',' › ')
-  if(source.startsWith('educationData.'))return label.replace(' · ',' › ')
-  return 'Professional links › '+label
+function sourceName(source: string, label: string) {
+  if (source === 'fullName') return 'Name › First and last name'
+  if (source.startsWith('nameData.')) return 'Name › ' + label
+  if (source.startsWith('contactData.')) return 'Contact › ' + label
+  if (source.startsWith('jobData.')) return label.replace('Job ', 'Work history ').replace(' · ', ' › ')
+  if (source.startsWith('educationData.')) return label.replace(' · ', ' › ')
+  return 'Professional links › ' + label
 }
 
 export function proposals(fields: Field[], profile: Profile): Row[] {
@@ -75,7 +75,7 @@ export function proposals(fields: Field[], profile: Profile): Row[] {
     fullName: [first, last],
   }
   const manual = manualGroups(fields, profile)
-  return fields.map(({ label, source: fieldSource, existing, reason: issue,currentValue }) => {
+  return fields.map(({ label, source: fieldSource, existing, reason: issue, currentValue }) => {
     const key = fieldSource?.split('.').slice(0, 2).join('.') ?? ''
     const field = {
       label,
@@ -88,8 +88,16 @@ export function proposals(fields: Field[], profile: Profile): Row[] {
     const parts = paths.map((path) => read(profile, path))
     const value = field.reason || !parts.every(Boolean) ? '' : parts.join(' ')
     const reason = field.reason || (!value ? 'Missing from profile · complete manually' : undefined)
-    const origin = sourceName(source,label)
-    return { ...field, currentValue:reason?undefined:currentValue,id: crypto.randomUUID(), reason, value, origin, include: !reason && !field.existing }
+    const origin = sourceName(source, label)
+    return {
+      ...field,
+      currentValue: reason ? undefined : currentValue,
+      id: crypto.randomUUID(),
+      reason,
+      value,
+      origin,
+      include: !reason && !field.existing,
+    }
   })
 }
 export function approved(rows: Row[]): Answer[] {

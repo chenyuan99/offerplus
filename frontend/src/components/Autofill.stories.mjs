@@ -7,14 +7,16 @@ import panel from '../../../extension/entrypoints/sidepanel/style.css?inline'
 const idle = () => undefined
 const review = {
   token: 'example',
+  filename: 'sample.json',
   rows: [
-    { id: 'name', label: 'First name', value: 'Mira', origin: 'nameData.firstName', include: true },
+    { id: 'name', label: 'First name', value: 'Mira', origin: 'Name › First name', include: true },
     {
       id: 'email',
       label: 'Email',
       value: 'mira@example.test',
-      origin: 'contactData.email',
+      origin: 'Contact › Email',
       existing: true,
+      currentValue: 'original@example.test',
       include: false,
     },
     { id: 'employer', label: 'Job 1 · Company', reason: 'Check row order · complete manually' },
@@ -42,11 +44,13 @@ export default {
     close: idle,
     fill: idle,
     start: idle,
+    show: idle,
   },
 }
 export const Empty = {}
 export const Loading = { args: { busy: true } }
 export const ErrorState = { args: { error: 'Form or session changed. Check the page and review again.' } }
+export const Review = { args: { review } }
 export const Focused = {
   args: { review },
   play: async ({ canvasElement }) => {
@@ -56,8 +60,8 @@ export const Focused = {
 export const Outcomes = {
   args: {
     results: [
-      { id: 'phone', text: 'Phone · Changed · check validation' },
-      { id: 'email', text: 'Email · Skipped · kept existing' },
+      { id: 'phone', index: 0, group: 'Needs attention', text: 'Phone · Changed · check validation' },
+      { id: 'email', index: 1, group: 'Skipped', text: 'Email · Skipped · kept existing' },
     ],
   },
 }

@@ -47,6 +47,22 @@ The adapter SHALL exclude ordinary inputs inside protected sections at every nes
 - **WHEN** a first name field sits inside a neutral section under an attestation legend or disclosure heading
 - **THEN** it receives no proposal, unrelated contact fields remain available and later changes to the protected context invalidate review
 
+### Requirement: Safe field location
+
+The panel SHALL scroll only to the original unchanged control in the verified job and document without writing or triggering an action.
+
+#### Scenario: Replaced result
+- **WHEN** a result control is replaced after a successful fill
+- **THEN** Show on page refuses the replacement and requires fresh review
+
+### Requirement: Actionable review
+
+The panel SHALL announce grouped outcomes with errors first and support keyboard dismissal back to the review button.
+
+#### Scenario: Results navigation
+- **WHEN** the applicant checks results and presses Escape
+- **THEN** counts distinguish validation, manual, changed and skipped answers and focus returns to Review autofill
+
 ### Requirement: Field results
 
 The panel SHALL identify changed, skipped and unresolved fields after each attempt without adding entries or clearing prior answers.

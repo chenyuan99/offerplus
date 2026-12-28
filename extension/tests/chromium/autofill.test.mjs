@@ -94,7 +94,10 @@ async function exercise(
   await click('Review autofill')
   await visible('Profile JSON format')
   await pick()
-  await visible('Profile · contactData.email')
+  await visible('From Contact › Email')
+  await visible('profile.json')
+  await visible('On the page · kept@example.test')
+  await visible('Protected · always manual')
   await visible('Replace existing Email')
   await visible(new URL(forms[name].url).hostname)
   assert.equal(await person.inputValue(), '')
@@ -107,7 +110,13 @@ async function exercise(
     })
     await screenshot(name + '-dark')
   }
-  await click('Cancel autofill')
+  await command('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    key: 'Escape',
+    code: 'Escape',
+    windowsVirtualKeyCode: 27,
+  })
+  await waitFor(() => evaluate("document.activeElement.textContent==='Review autofill'"))
   assert.equal(await person.inputValue(), '')
   await click('Review autofill')
   await pick()
@@ -169,7 +178,19 @@ async function exercise(
     assert.equal(await job.getByRole('combobox').inputValue(), '')
     await visible('Unsupported · complete manually')
   } else assert.equal(await job.getByLabel('Previous email').inputValue(), '')
+  await visible('Needs attention')
+  await size(160, 620)
+  await size(320, 2900)
   await screenshot(name + '-outcomes')
+  await evaluate("document.querySelector('.locate').click()")
+  await waitFor(() => evaluate("!document.querySelector('.locate').disabled"))
+  assert.equal(await evaluate("document.querySelector('.autofill [role=alert]')===null"), true)
+  await job.evaluate(() => {
+    const node = document.querySelector('.person')
+    node.replaceWith(node.cloneNode(true))
+  })
+  await evaluate("document.querySelector('.locate').click()")
+  await visible('Review the page again to locate fields')
   assert.equal(await person.inputValue(), 'Mira P')
   assert.equal(await email.inputValue(), 'updated@example.test')
   assert.equal(await job.locator('[type=url]').inputValue(), '')

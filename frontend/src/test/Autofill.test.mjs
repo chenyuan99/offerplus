@@ -123,10 +123,51 @@ it('flags native limits, invalid values and source fallbacks', async () => {
     last_name: 'Park',
     contactData: profile.contactData,
   })
-  expect(rows[0].origin).toBe('first_name + last_name')
+  expect(rows[0].origin).toBe('Name › First and last name')
   const results = await applicationForm({ ...request, answers: approved(rows) })
   expect(results[0]).toContain('too long')
   expect(results[2]).toContain('validation')
+})
+//= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-safe-field-location
+//# The panel SHALL scroll only to the original unchanged control in the verified job and document without writing or triggering an action.
+it('scrolls only to the original field after a fill and refuses stale references', async () => {
+  const { request, apply } = prepare()
+  const node = document.querySelector('input')
+  const scroll = vi.spyOn(node, 'scrollIntoView')
+  const show = () => applicationForm({ ...request, show: 0 })
+  expect(show()).toBe(false)
+  await apply()
+  expect(show()).toBe(true)
+  expect(node.value).toBe('Mira')
+  node.replaceWith(node.cloneNode())
+  expect(show()).toBe(false)
+  expect(scroll).toHaveBeenCalledTimes(1)
+})
+it('distinguishes sensitive topics without matching fragments of unrelated words', () => {
+  const { request } = prepare('Greenhouse')
+  const form = document.querySelector('form')
+  for (const title of [
+    'Salary',
+    'Compensation',
+    'Criminal record',
+    'Background check',
+    'Date of birth',
+    'Age',
+    'Pronouns',
+    'Work authorisation',
+    'EEO',
+  ]) {
+    form.innerHTML =
+      '<fieldset><legend>' +
+      title +
+      '</legend><label>Email<input name=email value=private></label></fieldset>'
+    const fields = applicationForm(request)
+    expect(fields[0].reason).toContain('Protected')
+    expect(JSON.stringify(fields)).not.toContain('private')
+  }
+  form.innerHTML =
+    '<section aria-label="Managed preferences"><label>Email<input name=email></label></section>'
+  expect(applicationForm(request)[0].source).toBe('contactData.email')
 })
 it('does not use ordinary contact labels as a signature or demographic answer', () => {
   const { request } = prepare('Greenhouse')
@@ -293,6 +334,8 @@ function panel() {
     })
   return { fixture, pick, click, sendMessage, view, executeScript }
 }
+//= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-actionable-review
+//# The panel SHALL announce grouped outcomes with errors first and support keyboard dismissal back to the review button.
 it('shows local sources, requires nonempty edits, and only passes selected values to the bound document', async () => {
   const { fixture, pick, click, sendMessage, executeScript } = panel()
   pick()
@@ -314,12 +357,30 @@ it('shows local sources, requires nonempty edits, and only passes selected value
   await screen.findByText('Email · Changed')
   expect(fixture.writes).toEqual([[{ index: 0, value: 'edited@example.test', replace: true }]])
   expect(JSON.stringify(sendMessage.mock.calls)).not.toMatch(/edited|Mira|sentinel/)
-  click('Close results')
+  expect(screen.getByText(/Do it yourself 1/)).toHaveAttribute('class', 'summary')
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.getByText('Review autofill')).toHaveFocus()
 })
 it('rejects mismatched frames, documents, invalid JSON and missing forms', async () => {
   const { fixture, pick } = panel()
+  const file = (item) =>
+    fireEvent.change(screen.getByLabelText('Profile JSON'), { target: { files: [item] } })
+  file({ size: 10000001 })
+  await screen.findByText(/larger than 10 MB/)
+  file({
+    text: async () => {
+      throw new Error('private')
+    },
+  })
+  await screen.findByText(/Could not read/)
+  file(new File(['{'], 'invalid.json'))
+  await screen.findByText(/Invalid JSON/)
+  pick({})
+  await screen.findByText(/No matching answers/)
+  fireEvent.keyDown(document, { key: 'Escape' })
+  fireEvent.click(screen.getByText('Review autofill'))
   pick('not a profile')
-  await screen.findByText(/Check your profile JSON/)
+  await screen.findByText(/Use one JSON object/)
   for (const change of [
     { frameId: 1 },
     { frameId: 0, documentId: 'wrong' },
