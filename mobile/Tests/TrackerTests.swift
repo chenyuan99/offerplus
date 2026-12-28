@@ -122,7 +122,64 @@ struct TrackerTests {
         precondition(archive.filtered.isEmpty && current.stats.active == 1 && current.filtered.first?.notes == "Keep")
     }
 
-    static func main() async {
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-owned-submission
+    //# The iOS tracker SHALL submit an application with the authenticated owner's UUID, status, selected date and notes.
+    static func applicationPayload() throws {
+        let owner = UUID()
+        let payload = ApplicationInsert(user_id: owner, job_title: "Engineer", company_name: "Synthetic",
+                                        status: .applied, date_applied: "2026-12-23", notes: "Synthetic notes")
+        let data = try JSONEncoder().encode(payload)
+        let fields = try JSONDecoder().decode([String: String].self, from: data)
+        precondition(fields["user_id"] == owner.uuidString, "Missing or incorrect application owner")
+        precondition(fields["status"] == "applied" && fields["date_applied"] == "2026-12-23")
+        precondition(fields["notes"] == "Synthetic notes")
+    }
+
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-account-continuity
+    //# The iOS tracker SHALL submit and acknowledge a new application only for the account that opened the form.
+    static func applicationSession() async throws {
+        let owner = UUID()
+        let other = UUID()
+        let draft = ApplicationInsert(user_id: owner, job_title: "Engineer", status: .applied,
+                                      date_applied: "2026-12-23", notes: "Keep on retry")
+        var session: UUID?
+        var attempts = 0
+        func save(returning rowOwner: UUID?, switchTo next: UUID? = nil, fail: Bool = false) async throws -> Application {
+            try await draft.submit(sessionOwner: {
+                guard let session else { throw URLError(.userAuthenticationRequired) }
+                return session
+            }) { request in
+                attempts += 1
+                precondition(request.user_id == owner && request.notes == "Keep on retry")
+                if fail { throw URLError(.notConnectedToInternet) }
+                if let next { session = next }
+                return Application(id: 1, user_id: rowOwner?.uuidString.lowercased(), job_title: request.job_title,
+                                   status: request.status, date_applied: request.date_applied, notes: request.notes,
+                                   created_at: "", updated_at: "")
+            }
+        }
+
+        let signedOut = try? await save(returning: owner)
+        session = other
+        let switched = try? await save(returning: owner)
+        precondition(signedOut == nil && switched == nil && attempts == 0)
+
+        session = owner
+        let stale = try? await save(returning: owner, switchTo: other)
+        session = owner
+        let foreign = try? await save(returning: other)
+        let missing = try? await save(returning: nil)
+        precondition(stale == nil && foreign == nil && missing == nil && attempts == 3)
+
+        let failed = try? await save(returning: owner, fail: true)
+        precondition(failed == nil && attempts == 4)
+        let saved = try await save(returning: owner)
+        precondition(saved.notes == draft.notes && saved.status == .applied && attempts == 5)
+    }
+
+    static func main() async throws {
+        try applicationPayload()
+        try await applicationSession()
         snapshotIsolation()
         accountControls()
         filtersAndLogos()

@@ -12,6 +12,7 @@ struct AddApplicationView: View {
     @State private var isSaving = false
     @State private var error: String?
 
+    let owner: UUID
     let onAdd: (Application) -> Void
 
     var body: some View {
@@ -75,6 +76,7 @@ struct AddApplicationView: View {
         formatter.timeZone = .current
         formatter.formatOptions = [.withFullDate]
         let payload = ApplicationInsert(
+            user_id: owner,
             job_title: jobTitle,
             company_name: companyName.isEmpty ? nil : companyName,
             job_link: jobLink.isEmpty ? nil : jobLink,
@@ -88,7 +90,7 @@ struct AddApplicationView: View {
             onAdd(created)
             dismiss()
         } catch {
-            self.error = error.localizedDescription
+            self.error = "Couldn’t confirm the save. Check your account and applications before trying again."
         }
         isSaving = false
     }

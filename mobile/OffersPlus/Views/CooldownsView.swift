@@ -10,7 +10,7 @@ struct TrackerTabs: View {
 
     var body: some View {
         TabView {
-            DashboardView()
+            DashboardView(owner: cooldowns.owner)
                 .tabItem { Label("Applications", systemImage: "briefcase") }
             SavedJobsView(owner: cooldowns.owner)
                 .tabItem { Label("Saved", systemImage: "bookmark") }

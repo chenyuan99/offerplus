@@ -6,6 +6,7 @@ import UIKit
 //= openspec/changes/integrate-owlffer-milestones/specs/transition-feedback/spec.md#requirement-ios-transitions
 //# The iOS tracker SHALL show acceptance once on a confirmed edit to accepted, keep encouragement inside the rejection undo bar and reserve success haptics for offers.
 struct DashboardView: View {
+    let owner: UUID
     @EnvironmentObject private var authState: AuthState
     @State private var showingArchive = false
     @State private var showingSettings = false
@@ -164,7 +165,7 @@ struct DashboardView: View {
             }
             .sheet(isPresented: $showingSettings) { SettingsView().environmentObject(authState) }
             .sheet(isPresented: $showingAddSheet) {
-                AddApplicationView { newApp in
+                AddApplicationView(owner: owner) { newApp in
                     vm.didAdd(newApp)
                 }
             }

@@ -80,7 +80,10 @@ struct Application: Codable, Identifiable {
     }
 }
 
+//= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-owned-submission
+//# The iOS tracker SHALL submit an application with the authenticated owner's UUID, status, selected date and notes.
 struct ApplicationInsert: Encodable {
+    let user_id: UUID
     var job_title: String
     var company_name: String?
     var job_link: String?
@@ -88,6 +91,19 @@ struct ApplicationInsert: Encodable {
     var status: ApplicationStatus
     var date_applied: String
     var notes: String?
+
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-account-continuity
+    //# The iOS tracker SHALL submit and acknowledge a new application only for the account that opened the form.
+    func submit(
+        sessionOwner: () async throws -> UUID,
+        send: (Self) async throws -> Application
+    ) async throws -> Application {
+        guard try await sessionOwner() == user_id else { throw URLError(.userAuthenticationRequired) }
+        let row = try await send(self)
+        guard row.user_id.flatMap(UUID.init(uuidString:)) == user_id,
+              try await sessionOwner() == user_id else { throw URLError(.userAuthenticationRequired) }
+        return row
+    }
 }
 
 struct ApplicationUpdate: Encodable {
