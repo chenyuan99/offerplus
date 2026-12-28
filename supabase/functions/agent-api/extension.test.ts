@@ -113,7 +113,9 @@ Deno.test('consent, callback, PKCE, replay, expiration, scopes and logout', asyn
   assert.ok(!JSON.stringify(db.grant).includes(access))
   assert.equal((await exchange(verifier)).status, 401)
   assert.equal((await db.call('/applications', job, access)).status, 401)
+  assert.deepEqual(await (await db.call('/auth/extension/panel', {}, access)).json(), { grantId: 'key' })
   db.grant.scopes = []
+  assert.equal((await db.call('/auth/extension/panel', {}, access)).status, 403)
   assert.equal((await db.call('/saved-jobs', job, access)).status, 403)
   db.grant.expires_at = '2001-01-01'
   assert.equal((await db.call('/saved-jobs', job, access)).status, 401)

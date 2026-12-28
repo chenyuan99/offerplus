@@ -86,6 +86,7 @@ done
 psql < career.sql
 for pass in 1 2; do
   psql < "$MIGRATIONS/20261229010000_reviewed_panel_transfer.sql"
+  psql < "$MIGRATIONS/20261229020000_panel_workspace.sql"
 done
 psql < panel.sql
 psql < legacy_replay.sql

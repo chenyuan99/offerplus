@@ -14,6 +14,7 @@ const scopes = [
   'saved_jobs:read',
   'saved_jobs:write',
   'resume_description:write',
+  'resume_panel:read',
   'cooldowns:read',
   'h1b:read',
 ]
@@ -181,6 +182,9 @@ export async function extensionRequest(req: Request, rest: Rest, path: string, c
   if (!grant || !config.redirects.includes(grant.redirect_uri)) throw invalid()
   const { user_id: owner_id, scopes: allowed } = grant
   switch (op) {
+    case 'POST /auth/extension/panel':
+      requireScopes(allowed, 'resume_panel:read', 'applications:read', 'saved_jobs:read')
+      return { grantId: grant.id }
     case 'POST /auth/extension/revoke':
       await data(await rest.request(query, { method: 'DELETE' }))
       return { revoked: true }

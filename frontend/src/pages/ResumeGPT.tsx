@@ -477,7 +477,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
             {review && jobDirty && <p className="text-sm text-gray-600">
               {job ? 'Save your job changes below before switching.' : 'Freeform descriptions can only be kept for this session.'}
             </p>}
-            {job && <OpportunityActions job={job} userId={userId} description={jobDescription} versionId={selectedVersionId}
+            {job && <OpportunityActions confirmedId={confirmedId} job={job} userId={userId} description={jobDescription} versionId={selectedVersionId}
               onSaved={(text, id) => { setSavedDescription(text); setSavedBookmarkVersion(id); }} onConfirmed={setConfirmedId} />}
           </div>
         </div>
@@ -499,7 +499,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
         <CareerLibrary owner={userId} analysis={analysis} resume={resumeText} job={jobDescription} role={roleProfile} dirty={resumeDirty} replace={useEvidence}/>
       </Panel>
       {review && resumeDirty && <p className="text-sm text-gray-600">Save your draft as a named version before switching jobs.</p>}
-      <ResumeVersions yaml={yaml} job={job} roleProfile={roleProfile} ref={versions} userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
+      <ResumeVersions onFileConfirmed={setConfirmedId} yaml={yaml} job={job} roleProfile={roleProfile} ref={versions} userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
         jobDescription={jobDescription} targetApplicationId={job?.applicationId} confirmedId={confirmedId} dirty={resumeDirty}
         onSelect={updateResume} onEdit={editResume} match={analysis} />
       <div className={analysis ? 'grid items-start gap-5 md:grid-cols-2' : undefined}>

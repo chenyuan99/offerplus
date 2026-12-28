@@ -12,7 +12,11 @@ The panel pauses when you switch tabs or navigate. It does not scan the next pag
 
 **Check job** verifies the destination before **Tailor in ResumeGPT**. Review or paste the description locally. Escape cancels. Approval can save the posting and replace its description. Leaving the review blank keeps existing text. The panel opens the owned workspace by ID and keeps private documents there. The dated **Mark as applied** action records a past application only. It does not confirm a résumé file.
 
-Connected builds require the `20261229010000_reviewed_panel_transfer.sql` migration and updated Agent API before using the guarded panel transfer. Older servers fail closed. The popup still uses its existing route.
+In the signed-in tab, use **Share summary and return to job** under Resume versions. Only the paired tab on the configured OfferPlus origin can connect. Each return checks the account, grant, job and active listing before showing version identifiers, the selected name and keyword counts. The summary lives in panel memory. Use **Preview résumé**, **Switch version**, **Tailor in ResumeGPT** and **Requirements and evidence** to return to the same editor. Keep unsaved edits in the tab when switching versions. Under **Review submission history**, check the date, version and checksum before confirming the original file. A version-only confirmation does not identify a file.
+
+Connected builds require migrations `20261229010000_reviewed_panel_transfer.sql` and `20261229020000_panel_workspace.sql`, the updated Agent API and the web app configured with the registered Chrome callback. Reconnect older grants for the new summary scope. The manifest allows web connections only from the configured HTTPS site. Older servers fail closed. The popup still uses its existing route.
+
+For a local end-to-end run follow the final step in `.github/workflows/chrome-extension.yml` from a clean tested preview. It builds the real web app against synthetic data, serves it on loopback with a short-lived test certificate and uses a fresh Chromium profile with external DNS blocked. The workspace fixture is for automated tests only.
 
 ## Preview locally
 

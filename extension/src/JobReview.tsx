@@ -1,3 +1,4 @@
+import { useWorkspace } from './useWorkspace'
 import React, { useEffect, useRef, useState } from 'react'
 import { openPanel, samePosting, usePanel } from './usePanel'
 import {
@@ -99,7 +100,21 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
   const [confirming, setConfirming] = useState(false)
   const [date, setDate] = useState(dateInput)
   const revision = useRef(0)
+  const workspace = useWorkspace(
+    panel,
+    snapshot,
+    job,
+    (pair, fresh) => {
+      receive({ snapshot: pair.snapshot, title: pair.job.title, company: pair.job.company })
+      setNeedsConfirmation(false)
+      setChecks(fresh)
+      setSaved(fresh.history.saved_id ?? '')
+    },
+    (message) => pause(message),
+  )
+  const summary = workspace.summary
   function reset() {
+    workspace.invalidate()
     setReview(undefined)
     setSimilarReviewed(false)
     setChecks(undefined)
@@ -139,7 +154,10 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
   }
   function pause(message: string, forget = false) {
     revision.current++
-    if (forget) previous.current = undefined
+    if (forget) {
+      previous.current = undefined
+      workspace.clear()
+    }
     reset()
     setSnapshot(undefined)
     setJob(undefined)
@@ -169,6 +187,7 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
         !next.listing.externalId ||
         listing.title !== next.listing.title ||
         listing.company !== next.listing.company)
+    workspace.review(next, listing)
     setNeedsConfirmation(confirm)
     setSnapshot(next)
     setJob(listing)
@@ -220,12 +239,14 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
       params.set('savedJobId', result.savedJobId)
     else throw new Error('Review the listing again.')
     reset()
-    await chrome.tabs.create({ url: web + '/resumegpt?' + params })
+    if (panel) await workspace.open(params)
+    else await chrome.tabs.create({ url: web + '/resumegpt?' + params })
   }
   async function execute(type: 'check' | 'save' | 'record') {
     if (!job || !valid || needsConfirmation) return
     const payload = { job: fields(job), key }
     const rev = revision.current
+    workspace.invalidate()
     if (type === 'check') {
       setChecks(undefined)
       setSimilarReviewed(false)
@@ -244,8 +265,10 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
     } else {
       const submitted = new Date(date + 'T00:00:00').toISOString()
       const result = await send<{ id: number }>({ type, ...payload, id: saved, submitted, confirmed: true })
-      if (!Number.isSafeInteger(result.id) || result.id <= 0) throw new Error('Application unconfirmed. Check again.')
+      if (!Number.isSafeInteger(result.id) || result.id <= 0)
+        throw new Error('Application unconfirmed. Check again.')
       setReview(undefined)
+      workspace.clear()
       setChecks((prev) => prev && { ...prev, history: { application_id: result.id, saved_id: saved } })
       setConfirming(false)
     }
@@ -268,13 +291,22 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
           Open side panel
         </button>
       )}
-      {panel && !snapshot && (
+      {panel && !snapshot && workspace.inWorkspace && (
+        <section>
+          <h1>Review in ResumeGPT</h1>
+          <p>
+            Choose a version or edit your draft. Use “Share summary and return to job” under Resume versions to
+            come back.
+          </p>
+        </section>
+      )}
+      {panel && !snapshot && !workspace.inWorkspace && (
         <section>
           <h1>Review the active tab</h1>
           {previous.current && <p>Previous job · {jobName(previous.current.job)}</p>}
           <p>
-            Open a job listing, then review it here. If access is unavailable, open the OfferPlus toolbar popup on that
-            tab.
+            Open a job listing, then review it here. If access is unavailable, open the OfferPlus toolbar popup on
+            that tab.
           </p>
           <button disabled={busy} onClick={() => act(refresh)}>
             Review current tab
@@ -314,6 +346,7 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
                     revision.current++
                     reset()
                     setError('')
+                    workspace.clear()
                     if (panel) setNeedsConfirmation(true)
                     setJob({ ...job, [field]: e.target.value })
                   }}
@@ -372,9 +405,69 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
               {!similar && (
                 <>
                   {panel && <h2>Résumé</h2>}
-                  {panel && !checks && <p>Check this job before opening its private workspace.</p>}
+                  {panel && !checks && !workspace.available && (
+                    <p>Check this job before opening its private workspace.</p>
+                  )}
                   {panel && checks?.history.state && <p>Refresh checks to verify the destination.</p>}
-                  {review === undefined ? (
+                  {workspace.available ? (
+                    <>
+                      {summary ? (
+                        <>
+                          <dl>
+                            <div>
+                              <dt>Selected</dt>
+                              <dd>
+                                {summary.label} {summary.selected && ' · ' + summary.selected.slice(0, 8)}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt>Linked</dt>
+                              <dd>{summary.linked?.slice(0, 8) ?? 'No version linked'}</dd>
+                            </div>
+                            <div>
+                              <dt>Confirmed file</dt>
+                              <dd>
+                                {summary.confirmed
+                                  ? 'Event ' +
+                                    summary.confirmed.slice(0, 8) +
+                                    ' · version ' +
+                                    summary.confirmedVersion?.slice(0, 8)
+                                  : 'No verified file'}
+                              </dd>
+                            </div>
+                          </dl>
+                          <h2>
+                            Keyword coverage · {summary.coverage === null ? 'Unavailable' : summary.coverage + '%'}
+                          </h2>
+                          {summary.groups.map((group) => (
+                            <p key={group.category}>
+                              <b>{group.category}</b> · {group.matched} matched · {group.missing} missing
+                              {group.library > 0 && ' · ' + group.library + ' with library evidence'}
+                            </p>
+                          ))}
+                        </>
+                      ) : (
+                        <p>Share a fresh summary from ResumeGPT to see the selected version here.</p>
+                      )}
+                      <button disabled={busy} onClick={() => act(() => workspace.focus('preview'))}>
+                        Preview résumé
+                      </button>
+                      <button disabled={busy} onClick={() => act(() => workspace.focus('switch'))}>
+                        Switch version
+                      </button>
+                      <button disabled={busy} onClick={() => act(() => workspace.focus('tailor'))}>
+                        Tailor in ResumeGPT
+                      </button>
+                      <button disabled={busy} onClick={() => act(() => workspace.focus('evidence'))}>
+                        Requirements and evidence
+                      </button>
+                      {checks?.history.application_id && (
+                        <button disabled={busy} onClick={() => act(() => workspace.focus('history'))}>
+                          Review submission history
+                        </button>
+                      )}
+                    </>
+                  ) : review === undefined ? (
                     <button
                       ref={reviewButton}
                       disabled={busy || !canReview}
@@ -468,8 +561,8 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
           {!needsConfirmation && !snapshot.connected && apiOrigin() && (
             <>
               <p>
-                Check or save shares the title, employer, site and link with OfferPlus. A description is sent only if
-                you review and approve it.
+                Check or save shares the title, employer, site and link with OfferPlus. A description is sent only
+                if you review and approve it.
               </p>
               <button disabled={busy} onClick={() => act(connect)}>
                 Connect OfferPlus
@@ -480,7 +573,7 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
       )}
       {feedback === 'wink' && <output>OfferPlus connected.</output>}
       {busy && <output>Working…</output>}
-      {error && <p role="alert">{error}</p>}
+      {error && !workspace.inWorkspace && <p role="alert">{error}</p>}
       {!panel && !job && !busy && <button onClick={() => act(refresh)}>Try again</button>}
     </main>
   )

@@ -109,6 +109,11 @@ async function run(msg: Message) {
   if (msg.type === 'connect') return connect()
   const session = await current()
   if (!session) throw new Error('Connect OfferPlus first.')
+  if (msg.type === 'panelGrant') {
+    if (msg.connection !== session.identity || !(Date.parse(session.expires_at) > Date.now()))
+      throw new Error('Account changed. Reconnect OfferPlus.')
+    return request('/auth/extension/panel', {}, session.access)
+  }
   if (msg.type === 'disconnect') {
     try {
       await request('/auth/extension/revoke', {}, session.access)
@@ -200,6 +205,7 @@ export function startWorker() {
         .catch(() => reply(null))
       return true
     }
+    if (popup && msg?.type === 'panelGrant') return false
     if (!validMessage(msg) || (panel && msg.type === 'tailor' && !msg.expected)) return false
     run(msg)
       .then((value) => reply({ value }))

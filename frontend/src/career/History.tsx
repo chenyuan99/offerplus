@@ -1,3 +1,4 @@
+import { confirmFile } from './confirmedFile';
 import { useCallback, useState } from 'react';
 import type { ResumeVersion } from '../services/resumeVersions';
 import { readVersion, type Opportunity } from '../services/resumeOpportunity';
@@ -7,13 +8,14 @@ import { amend, history, original, record, summarize, type HistoryRow } from './
 import { button, input, primary, card, download, useRead } from './ui';
 import { Export } from './Export';
 
-type Task = () => Promise<void | 'conflict' | 'download'>;
+type Task = () => Promise<void | 'conflict' | 'unchanged' | 'confirmed'>;
 type Run = (fn: Task) => void;
 interface Props {
   owner: string;
   job: Opportunity;
   version?: ResumeVersion;
   draft: string;
+  onFileConfirmed?: (version: string) => void;
 }
 function Recorder({ job, version, owner, run }: Readonly<Props & { version: ResumeVersion; run: Run }>) {
   const [conflict, setConflict] = useState(false);
@@ -218,7 +220,9 @@ function EventActions({ row, owner, run }: Readonly<{ row: HistoryRow; owner: st
   );
 }
 
-function EventCard({ row, owner, run, draft }: Readonly<{ row: HistoryRow; owner: string; run: Run; draft: string }>) {
+function EventCard({ row, owner, run, draft, recording }: Readonly<{
+  row: HistoryRow; owner: string; run: Run; draft: string; recording?: Props;
+}>) {
   const [compare, setCompare] = useState(false);
   return (
     <article className={card}>
@@ -241,13 +245,21 @@ function EventCard({ row, owner, run, draft }: Readonly<{ row: HistoryRow; owner
             onClick={() =>
               run(async () => {
                 download(await original(owner, row), row.file_name!);
-                return 'download';
+                return 'unchanged';
               })
             }
           >
             Download original · {row.file_name}
           </button>
-          <p>SHA-256 · {row.checksum}</p>
+          <p>Event {row.id.slice(0, 8)} · SHA-256 · {row.checksum}</p>
+          {recording?.onFileConfirmed && recording.job.applicationId === row.application_id &&
+            row.kind === 'employer' && row.version_id && row.checksum && row.occurred_on && (
+            <button className={button} onClick={() => run(async () => {
+              if (!await confirmFile(owner, row.application_id, row)) return 'unchanged';
+              recording.onFileConfirmed?.(row.version_id!);
+              return 'confirmed';
+            })}>Confirm I submitted this file · {row.file_name}</button>
+          )}
         </>
       ) : (
         <p>Text only · No file on record</p>
@@ -290,7 +302,11 @@ export function Timeline({
     setBusy(true);
     try {
       const result = await task();
-      if (result === 'download') return;
+      if (result === 'unchanged') return;
+      if (result === 'confirmed') {
+        setMessage('Submitted file verified and confirmed.');
+        return;
+      }
       if (result !== 'conflict') setMessage('History updated.');
       setValue(await read());
     } catch (cause) {
@@ -310,7 +326,7 @@ export function Timeline({
       {linked.error && <p>Linked draft unavailable for comparison.</p>}
       {!value.length && <p>No recorded submissions.</p>}
       {value.map((row) => (
-        <EventCard key={row.id} row={row} draft={draft ?? linked.value ?? ''} owner={owner} run={run} />
+        <EventCard recording={recording} key={row.id} row={row} draft={draft ?? linked.value ?? ''} owner={owner} run={run} />
       ))}
     </fieldset>
   );

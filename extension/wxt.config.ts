@@ -38,6 +38,7 @@ export default defineConfig({
     action: { default_icon: icons },
     minimum_chrome_version: '116',
     permissions: ['activeTab', 'scripting', 'identity', 'sidePanel', 'storage'],
+    externally_connectable: { matches: [site.origin + '/*'] },
     host_permissions: [api.origin + '/*'],
   },
   vite: () => ({

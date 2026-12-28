@@ -1,3 +1,4 @@
+import { PanelWorkspace } from './PanelWorkspace';
 import { Export } from '../career/Export';
 import { Timeline } from '../career/History';
 import { Panel } from '../career/ui';
@@ -17,6 +18,17 @@ import {
   type ResumeVersion,
 } from '../services/resumeVersions';
 
+function panelClient(job?: Opportunity) {
+  const runtime = (globalThis as typeof globalThis & { chrome?: { runtime?: { connect?: unknown } } }).chrome?.runtime;
+  const params = new URLSearchParams(location.search);
+  const id = params.get('panel');
+  if (!job || !runtime?.connect || !id || !/^[a-p]{32}$/.test(id) ||
+    params.get('applicationId') !== (job.applicationId?.toString() ?? null) ||
+    params.get('savedJobId') !== job.savedJobId) return;
+  const allowed = (import.meta.env.NEXT_PUBLIC_CHROME_REDIRECTS ?? '').split(',').map((s: string) => s.trim());
+  if (allowed.includes('https://' + id + '.chromiumapp.org/offerplus')) return id;
+}
+
 interface ResumeVersionsProps {
   ref?: React.Ref<HTMLElement>;
   userId: string;
@@ -30,6 +42,7 @@ interface ResumeVersionsProps {
   dirty?: boolean;
   job?: Opportunity;
   roleProfile?: string;
+  onFileConfirmed?: (id: string) => void;
   confirmedId?: string | null;
   targetApplicationId?: number | null;
 }
@@ -45,8 +58,11 @@ export function ResumeVersions(props: Readonly<ResumeVersionsProps>) {
 }
 
 function ResumeVersionsPanel({
-  ref, userId, resumeText, yaml, selectedVersionId, onSelect, onEdit, match, jobDescription = '', targetApplicationId, confirmedId, dirty, job, roleProfile,
+  ref, userId, resumeText, yaml, selectedVersionId, onSelect, onEdit, match, jobDescription = '', targetApplicationId, confirmedId, onFileConfirmed, dirty, job, roleProfile,
 }: Readonly<ResumeVersionsProps>) {
+  const client = panelClient(job);
+  const [keptDrafts, setKeptDrafts] = useState<{ text: string; yaml?: string }[]>([]);
+  const [revision, setRevision] = useState(0);
   const [data, setData] = useState(EMPTY_DATA);
   const [name, setName] = useState('');
   const [applicationId, setApplicationId] = useState(targetApplicationId?.toString() ?? '');
@@ -136,7 +152,10 @@ function ResumeVersionsPanel({
   }
 
   function loadVersion(version: ResumeVersion, copy = false) {
-    if (dirty && (version.resume_text !== resumeText || (version.rendercv_yaml ?? undefined) !== yaml) && !window.confirm('Replace your unsaved resume edits?')) return;
+    if (dirty && (version.resume_text !== resumeText || (version.rendercv_yaml ?? undefined) !== yaml)) {
+      if (!window.confirm(client ? 'Keep these unsaved edits in this tab and switch versions?' : 'Replace your unsaved resume edits?')) return;
+      if (client) setKeptDrafts(prior => [...prior, { text: resumeText, yaml }]);
+    }
     select(version.resume_text, copy ? null : version.id, version.rendercv_yaml);
     if (copy) onEdit?.();
   }
@@ -157,6 +176,14 @@ function ResumeVersionsPanel({
         </div>
         <p className="mt-1 text-sm text-gray-600">Save a named snapshot of your resume text, then use it for future job comparisons.</p>
       </div>
+      {client && job && !loading && <PanelWorkspace client={client} job={job} owner={userId} text={resumeText}
+        yaml={yaml} selected={currentSnapshot ? current : undefined} description={jobDescription}
+        linked={existingLink?.resume_version_id ?? null} revision={revision} />}
+      {keptDrafts.length > 0 && <button type="button" className={buttonClass} onClick={() => {
+        const last = keptDrafts[keptDrafts.length - 1];
+        setKeptDrafts(previous => [...previous.slice(0, -1), ...(dirty ? [{ text: resumeText, yaml }] : [])]);
+        select(last.text, null, last.yaml);
+      }}>Restore unsaved draft ({keptDrafts.length})</button>}
       {loading && <output className="block text-sm text-gray-600">Loading resume versions…</output>}
       {best && description === jobDescription && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -166,9 +193,12 @@ function ResumeVersionsPanel({
               onClick={() => loadVersion(best.version)}>Use recommended version</button>}
         </div>
       )}
-      {job?.applicationId ? <Panel title="Submission history and exports">
-        <Timeline key={confirmedId ?? 'unconfirmed'} owner={userId} application={job.applicationId} draft={resumeText}
-          recording={{ owner: userId, job: { ...job, description: jobDescription }, draft: resumeText, version: currentSnapshot ? current : undefined }} />
+      {job?.applicationId ? <Panel triggerId="resume-history" title="Submission history and exports">
+        <Timeline owner={userId} application={job.applicationId} draft={resumeText}
+          recording={{ onFileConfirmed: onFileConfirmed && ((id) => {
+            setRevision(value => value + 1);
+            onFileConfirmed(id);
+          }), owner: userId, job: { ...job, description: jobDescription }, draft: resumeText, version: currentSnapshot ? current : undefined }} />
         {!currentSnapshot && <p>Select or save a version to export or record a past event.</p>}
       </Panel> : current && currentSnapshot && <Panel title="Preview and export"><Export key={current.id} version={current} owner={userId}/></Panel>}
       <VersionReview yaml={yaml} data={data} draft={resumeText} applicationId={targetApplicationId}

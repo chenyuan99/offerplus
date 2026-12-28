@@ -42,4 +42,61 @@ BEGIN
   IF NOT EXISTS (SELECT FROM public.resume_opportunities WHERE application_id=app AND description='Current')
     THEN RAISE EXCEPTION 'Overwrote an ambiguous match'; END IF;
 END $$;
+INSERT INTO public.extension_grants(id,user_id,redirect_uri,challenge,token_hash,scopes,expires_at)
+VALUES('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111','callback','test','example',ARRAY['resume_panel:read'],now()+interval '1 minute');
+SET LOCAL ROLE authenticated;
+--= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-confirmed-original
+--# The workspace SHALL confirm only an explicitly chosen owned employer event with verified original bytes independently of version selection, linking and application tracking.
+DO $$
+DECLARE
+  alice CONSTANT uuid := '11111111-1111-1111-1111-111111111111';
+  bob CONSTANT uuid := '22222222-2222-2222-2222-222222222222';
+  token CONSTANT uuid := 'aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+  app bigint;
+  v uuid;
+  a uuid;
+  b uuid;
+  checksum_a text;
+  checksum_b text;
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub',alice::text,true);
+  INSERT INTO public.applications(user_id,job_link) VALUES(alice,'https://example.test/private') RETURNING id INTO app;
+  IF NOT public.verify_chrome_panel(alice,token,'callback',app,NULL)
+    OR public.verify_chrome_panel(alice,token,'other',app,NULL)
+    OR public.verify_chrome_panel(alice,token,'callback',app,gen_random_uuid())
+    THEN RAISE EXCEPTION 'Wrong pairing'; END IF;
+  INSERT INTO public.resume_versions(user_id,name,resume_text) VALUES(alice,'Test','Java') RETURNING id INTO v;
+  INSERT INTO public.resume_events(user_id,application_id,kind,method,occurred_on,employer,role,description,version_id,version_name,resume_text,file_name,document)
+    VALUES(alice,app,'employer','Portal',current_date-1,'Example','Engineer','Original',v,'Test','Java','same.pdf','%PDF-1.4 one endobj %%EOF'::bytea)
+    RETURNING id,checksum INTO a,checksum_a;
+  INSERT INTO public.resume_events(user_id,application_id,kind,method,occurred_on,employer,role,description,version_id,version_name,resume_text,file_name,document)
+    VALUES(alice,app,'employer','Portal',current_date,'Example','Engineer','Original',v,'Test','Java','same.pdf','%PDF-1.4 two endobj %%EOF'::bytea)
+    RETURNING id,checksum INTO b,checksum_b;
+  INSERT INTO public.resume_confirmations(application_id,user_id,resume_version_id) VALUES(app,alice,v);
+  IF EXISTS (SELECT FROM public.resume_confirmations WHERE application_id=app AND confirmed_file_event IS NOT NULL)
+    THEN RAISE EXCEPTION 'Inferred original'; END IF;
+  BEGIN
+    PERFORM public.confirm_original_event(alice,app,a,v,checksum_b,b);
+    RAISE EXCEPTION 'Accepted wrong bytes';
+  EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'Original unavailable' THEN RAISE; END IF; END;
+  PERFORM public.confirm_original_event(alice,app,a,v,checksum_a,b);
+  PERFORM public.confirm_original_event(alice,app,a,v,checksum_a,b);
+  BEGIN
+    PERFORM public.confirm_original_event(alice,app,b,v,checksum_b,b);
+    RAISE EXCEPTION 'Replaced newer confirmation';
+  EXCEPTION WHEN unique_violation THEN NULL; END;
+  IF NOT EXISTS (SELECT FROM public.resume_confirmations WHERE application_id=app AND event_id=a AND confirmed_file_event=a)
+    OR EXISTS (SELECT FROM public.application_resume_versions WHERE application_id=app)
+    THEN RAISE EXCEPTION 'Wrong file or link'; END IF;
+  INSERT INTO public.applications(user_id,job_link) VALUES(alice,'https://example.test/private');
+  IF public.verify_chrome_panel(alice,token,'callback',app,NULL)
+    THEN RAISE EXCEPTION 'Accepted duplicate job on return'; END IF;
+  PERFORM set_config('request.jwt.claim.sub',bob::text,true);
+  IF public.verify_chrome_panel(alice,token,'callback',app,NULL) OR public.verify_chrome_panel(bob,token,'callback',app,NULL)
+    THEN RAISE EXCEPTION 'Foreign grant'; END IF;
+  BEGIN
+    PERFORM public.confirm_original_event(alice,app,b,v,checksum_b,a);
+    RAISE EXCEPTION 'Foreign confirmation';
+  EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+END $$;
 ROLLBACK;

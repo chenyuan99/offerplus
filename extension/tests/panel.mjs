@@ -1,3 +1,4 @@
+import { workspaceServer, testWorkspace } from './workspace.mjs'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
@@ -6,13 +7,14 @@ import { chromium } from 'playwright'
 import { schema } from './listings.mjs'
 
 const dir = resolve(process.env.PILOT_DIRECTORY || '.output/tested')
+const fixture = process.argv.includes('--workspace') ? await workspaceServer() : undefined
 const context = await chromium.launchPersistentContext('', {
   channel: 'chromium',
   headless: true,
   viewport: null,
   args: [
     '--window-size=1300,1450',
-    '--host-resolver-rules=MAP * ~NOTFOUND',
+    ...(fixture?.args ?? ['--host-resolver-rules=MAP * ~NOTFOUND']),
     '--disable-extensions-except=' + dir,
     '--load-extension=' + dir,
   ],
@@ -25,6 +27,7 @@ try {
   assert.ok(['https://preview.invalid/', 'https://pilot.test/'].includes(host))
   await context.route(/^https?:/, (route) => {
     const url = new URL(route.request().url())
+    if (fixture && url.origin === 'https://workspace.test') return route.continue()
     if (url.origin + '/' !== host) return route.abort()
     return route.fulfill({
       contentType: 'text/html',
@@ -63,11 +66,18 @@ try {
         if (globalThis.failure) return new Response('', { status: globalThis.failure })
         if (path.endsWith('/jobs/check'))
           return Response.json({
-            history: globalThis.similar ? { possible_id: 8 } : {},
+            history: globalThis.application
+              ? { application_id: 42 }
+              : globalThis.similar
+                ? { possible_id: 8 }
+                : {},
             cooldown: { state: 'untracked' },
             filings: { state: 'none' },
           })
         if (path.endsWith('/saved-jobs')) return Response.json({ id: '11111111-1111-4111-8111-111111111111' })
+        if (path.endsWith('/auth/extension/panel')) return Response.json({ grantId: globalThis.grant })
+        if (globalThis.application && path.endsWith('/tailor-reviewed'))
+          return Response.json({ applicationId: 42 })
         if (path.endsWith('/tailor-reviewed'))
           return Response.json({ savedJobId: '11111111-1111-4111-8111-111111111111' })
         throw new Error('Unexpected request')
@@ -95,7 +105,9 @@ try {
   const panel = await waitFor(async () =>
     (await cdp.send('Target.getTargets')).targetInfos.find((t) => t.url.endsWith('/sidepanel.html')),
   )
-  assert.ok((await worker.evaluate(() => chrome.runtime.getContexts({}))).some((c) => c.contextType === 'SIDE_PANEL'))
+  assert.ok(
+    (await worker.evaluate(() => chrome.runtime.getContexts({}))).some((c) => c.contextType === 'SIDE_PANEL'),
+  )
   const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: panel.targetId })
   let next = 0
   function command(method, params = {}) {
@@ -273,22 +285,36 @@ try {
       globalThis.failure = 0
       globalThis.similar = false
     })
+    await worker.evaluate((active) => {
+      globalThis.application = active
+    }, Boolean(fixture))
     await click('Check job')
     await visible('Refresh checks')
     await click('Tailor in ResumeGPT')
     await visible('Review description')
     await command('Input.insertText', { text: 'Reviewed requirements' })
-    // Stop at the trusted web boundary. Never contact or sign in to a web workspace.
-    await evaluate('window.opened = []; chrome.tabs.create = async ({url}) => { window.opened.push(url) }; true')
-    await click('Approve and open ResumeGPT')
-    await waitFor(() => evaluate('window.opened.length'))
-    assert.deepEqual(await evaluate('window.opened'), [
-      'https://www.offerplus.io/resumegpt?savedJobId=11111111-1111-4111-8111-111111111111',
-    ])
+    if (fixture) {
+      fixture.description = await evaluate('document.querySelector("textarea").value')
+      assert.equal(fixture.description, 'Reviewed requirements')
+      await testWorkspace({
+        context,
+        worker,
+        fixture,
+        click,
+        visible,
+        text,
+        size,
+        screenshot,
+        output,
+        jobPage: job,
+        session,
+      })
+    } else await click('Cancel transfer')
     const calls = await worker.evaluate(() => globalThis.calls)
     assert.doesNotMatch(JSON.stringify(calls), /Local text only|private sentinel|\/apply/)
-    assert.equal(calls.filter((c) => c.path.endsWith('tailor-reviewed')).length, 1)
-    assert.equal(calls.at(-1).body.reviewed, 'Reviewed requirements')
+    assert.equal(calls.filter((c) => c.path.endsWith('tailor-reviewed')).length, fixture ? 1 : 0)
+    if (fixture)
+      assert.equal(calls.find((c) => c.path.endsWith('tailor-reviewed')).body.reviewed, fixture.description)
     assert.equal(await job.locator('textarea').inputValue(), 'private sentinel')
     assert.doesNotMatch(
       JSON.stringify(await worker.evaluate(() => chrome.storage.session.get(null))),
@@ -297,5 +323,6 @@ try {
   }
   console.log('Native side panel passed', host, await worker.evaluate(() => navigator.userAgent))
 } finally {
+  fixture?.close()
   await context.close()
 }

@@ -27,6 +27,7 @@ export type Checks = {
   filings: { state?: string; employer?: string; filings?: number; first_date?: string; last_date?: string }
 }
 export type Message =
+  | { type: 'panelGrant'; connection: string }
   | { type: 'capture' | 'connect' | 'disconnect' }
   | { type: 'check' | 'save'; key: string; job: Job }
   | { type: 'review'; key: string; job: Job }
@@ -35,6 +36,7 @@ export type Message =
 
 export function validMessage(input: Message) {
   if (!input || typeof input !== 'object') return false
+  if (input.type === 'panelGrant') return typeof input.connection === 'string' && Boolean(input.connection)
   if (input.type === 'capture' || input.type === 'connect' || input.type === 'disconnect') return true
   if (!('job' in input) || !input.job || typeof input.key !== 'string') return false
   const { title, company, link, platform } = input.job

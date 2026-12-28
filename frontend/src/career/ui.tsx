@@ -4,13 +4,14 @@ export const button =
 export const input = 'block mt-1 w-full min-w-0 rounded-md border border-gray-300 bg-white p-2 text-sm text-gray-900';
 export const card = 'space-y-3 rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-800 wrap-anywhere';
 export const primary = 'rounded-md bg-[#861F41] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
-export function Panel({ title, children }: Readonly<{ title: string; children: ReactNode }>) {
+export function Panel({ title, children, triggerId }: Readonly<{ title: string; children: ReactNode; triggerId?: string }>) {
   const [open, setOpen] = useState(false);
   return (
     <section className={card}>
       <button
         type="button"
         className="flex w-full items-center justify-between gap-3 text-left font-semibold"
+        id={triggerId}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >

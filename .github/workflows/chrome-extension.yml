@@ -8,6 +8,10 @@ on:
       - '.github/workflows/chrome-extension.yml'
       - 'supabase/functions/agent-api/**'
       - 'frontend/src/pages/Extension.tsx'
+      - 'frontend/src/components/PanelWorkspace.tsx'
+      - 'frontend/src/services/panelSummary.ts'
+      - 'frontend/src/career/panelEvidence.ts'
+      - 'frontend/src/career/confirmedFile.ts'
   workflow_dispatch:
 permissions:
   contents: read
@@ -51,3 +55,16 @@ jobs:
           path: |
             extension/.output/*-chrome.zip
             extension/.output/SHA256SUMS
+      - name: Exercise the packaged side panel with local ResumeGPT
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://workspace.test
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: example
+          PILOT_DIRECTORY: .output/pilot
+        run: |
+          mv .output/tested .output/offline
+          OFFERPLUS_WEB_ORIGIN=https://workspace.test npm run zip
+          unzip -q .output/*-chrome.zip -d .output/tested
+          export NEXT_PUBLIC_CHROME_REDIRECTS=$(OFFERPLUS_API_ORIGIN=https://pilot.test node prepare-pilot.mjs)
+          npm --prefix ../frontend ci --ignore-scripts --no-audit --no-fund
+          npm --prefix ../frontend run build
+          node tests/panel.mjs --workspace
