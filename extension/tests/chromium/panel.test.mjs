@@ -1,3 +1,4 @@
+import { registerAutofill } from './autofill.test.mjs'
 import { test } from 'node:test'
 import { registerWorkspace, testWorkspace } from './workspace.test.mjs'
 import { writeFileSync, mkdirSync } from 'node:fs'
@@ -8,19 +9,21 @@ import { chromium } from 'playwright'
 import { schema } from '../listings.mjs'
 
 const dir = resolve(process.env.PILOT_DIRECTORY || '.output/tested')
-if (process.argv.includes('--workspace')) registerWorkspace(runPanel)
+if (process.argv.includes('--autofill')) registerAutofill(runPanel, dir)
+else if (process.argv.includes('--workspace')) registerWorkspace(runPanel)
 else test('Chrome popup and native side panel keep the active job and confirmation scoped', () => runPanel())
 
 async function runPanel(fixture) {
+  const extension = fixture?.directory ?? dir
   const context = await chromium.launchPersistentContext('', {
     channel: 'chromium',
     headless: true,
     viewport: null,
     args: [
-      '--window-size=1300,1450',
+      fixture?.exercise ? '--window-size=1300,3200' : '--window-size=1300,1450',
       ...(fixture?.args ?? ['--host-resolver-rules=MAP * ~NOTFOUND']),
-      '--disable-extensions-except=' + dir,
-      '--load-extension=' + dir,
+      '--disable-extensions-except=' + extension,
+      '--load-extension=' + extension,
     ],
   })
   context.setDefaultTimeout(5000)
@@ -31,6 +34,7 @@ async function runPanel(fixture) {
     assert.ok(['https://preview.invalid/', 'https://pilot.test/'].includes(host))
     await context.route(/^https?:/, (route) => {
       const url = new URL(route.request().url())
+      if (fixture?.serve) return fixture.serve(route, url)
       if (fixture && url.origin === 'https://workspace.test') return route.continue()
       if (url.origin + '/' !== host) return route.abort()
       return route.fulfill({
@@ -87,7 +91,7 @@ async function runPanel(fixture) {
     }
     const popup = await context.newPage()
     const job = await context.newPage()
-    await job.goto(host + 'R123')
+    await job.goto(fixture?.url ?? host + 'R123')
     await popup.goto(base)
     await job.bringToFront()
     await popup.reload()
@@ -177,6 +181,10 @@ async function runPanel(fixture) {
       await waitFor(() => evaluate('innerWidth === ' + width))
       assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true)
     }
+    if (fixture?.exercise)
+      return await fixture.exercise({
+        worker, job, popup, click, visible, evaluate, size, screenshot, session, waitFor, command,
+      })
     //= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-explicit-panel-access
     //# The extension SHALL offer an explicitly opened side panel with keyboard-accessible job checks and saving while retaining the toolbar popup.
     await visible('R123')

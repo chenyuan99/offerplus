@@ -18,6 +18,24 @@ Connected builds require migrations `20261229010000_reviewed_panel_transfer.sql`
 
 For a local end-to-end run follow the final step in `.github/workflows/chrome-extension.yml` from a clean tested preview. It builds the real web app against synthetic data, serves it on loopback with a short-lived test certificate and uses a fresh Chromium profile with external DNS blocked. The workspace fixture is for automated tests only.
 
+## Review autofill
+
+In the connected side panel, confirm the job on a Workday, Greenhouse or Lever application and choose **Review autofill**. Select a local JSON file in the Profile import format. For example, a file can contain just these sections.
+
+```json
+{
+  "nameData": {"firstName": "Mira", "lastName": "Park"},
+  "contactData": {"email": "mira@example.test", "phoneNumber": "5550100000"},
+  "linkedin": "https://example.test/mira",
+  "educationData": [{"school": "Example University", "degree": "BS", "fieldOfStudy": "Design"}],
+  "jobData": [{"company": "North Studio", "jobTitle": "Designer"}]
+}
+```
+
+The panel also accepts first_name and last_name as fallbacks, plus github and website. It uses only mapped strings, ignores documents and sensitive sections, and keeps no copy in storage. Job 1 uses jobData[0]. The panel compares existing mapped work and education fields with the local file in memory. It skips a row if the company or school does not match uniquely or a related answer disagrees. It also skips empty rows that could duplicate a displaced record. Check the row order and source for each answer. Edit or uncheck fields. Existing answers require a separate **Replace existing** check. **Fill selected** shares the approved values with the site, which may autosave them. Review results and site errors before continuing yourself.
+
+Review expires after two minutes. Select the file again after any step, job, account or form change or to retry. The adapter handles a single recognized top-level form with labeled text inputs. Workday and Greenhouse support indexed experience and education. Lever supports standard name, contact and link fields only. Complete custom questions, embedded forms, account steps, sensitive fields, attestations and uploads manually. Autofill never adds rows, navigates or submits.
+
 ## Preview locally
 
 Use Node 24 in this directory. Run these commands with no production credentials.
@@ -33,9 +51,10 @@ unzip -q .output/*-chrome.zip -d .output/tested
 node tests/chromium/panel.test.mjs
 OFFERPLUS_API_ORIGIN=https://pilot.test node prepare-pilot.mjs
 PILOT_DIRECTORY=.output/pilot node tests/chromium/panel.test.mjs
+PILOT_DIRECTORY=.output/pilot node tests/chromium/panel.test.mjs --autofill
 ```
 
-Load `.output/chrome-mv3` as an unpacked extension. The popup identifies offline builds and omits sign-in and account links. The default preview uses the reserved `preview.invalid` host for the intercepted Chrome test fixture. Capture and editing work offline. Account operations require a configured pilot build. CI tests the contents of the generated ZIP and saves its checksum alongside it. Panel tests target Chromium’s native side panel and save screenshots under `.output/gallery`. Use a clean output directory for these synthetic tests to avoid mixing pilot keys.
+Load `.output/chrome-mv3` as an unpacked extension. The popup identifies offline builds and omits sign-in and account links. The default preview uses the reserved `preview.invalid` host for the intercepted Chrome test fixture. Capture and editing work offline. Account operations require a configured pilot build. CI tests the contents of the generated ZIP and saves its checksum alongside it. The autofill test blocks external DNS and maps exact fixture URLs to loopback. It adds fixture host access only to temporary test copies to simulate toolbar access. Panel tests target Chromium’s native side panel and save screenshots under `.output/gallery`. Use a clean output directory for these synthetic tests to avoid mixing pilot keys.
 
 ## Connect a private pilot
 

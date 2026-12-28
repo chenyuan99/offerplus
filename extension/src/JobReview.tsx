@@ -1,4 +1,5 @@
 import type { PanelSummary, WorkspaceAction } from '../../frontend/src/services/panelSummary.ts'
+import { Autofill } from './Autofill'
 import { useWorkspace } from './useWorkspace'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { openPanel, samePosting, usePanel } from './usePanel'
@@ -746,6 +747,15 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
                       cancel={cancelReview}
                     />
                   )}
+                  {panel &&
+                    !confirming &&
+                    review === undefined &&
+                    valid &&
+                    snapshot.connection &&
+                    job.externalId &&
+                    ['Lever', 'Greenhouse', 'Workday'].includes(job.platform) && (
+                      <Autofill key={snapshot.key} snapshot={snapshot} job={job} paused={busy} />
+                    )}
                   <ApplicationControls
                     saved={saved}
                     checks={checks}

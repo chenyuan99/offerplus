@@ -19,6 +19,22 @@ body {
   padding: 6px 0;
   font-weight: 600;
 }
+.autofill { margin-block: 16px; border-block: 1px solid #987684; padding-bottom: 8px; }
+.autofill fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
+.autofill legend { font-weight: 600; padding: 0; }
+.autofill .answer { padding-block: 10px; border-bottom: 1px solid #987684; }
+.autofill .answer label { display: flex; gap: 8px; align-items: center; font-size: 14px; }
+.autofill input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; margin: 5px 0; accent-color: #861F41; }
+.autofill input[type="file"] { font-size: 12px; }
+.autofill code { display: block; white-space: pre-wrap; font-size: 12px; margin-bottom: 12px; }
+.autofill .summary { display: block; margin: 12px 0; padding: 10px; border-left: 3px solid currentColor; font-size: 13px; }
+.autofill ul { list-style: none; padding: 0; }
+.autofill li { border-bottom: 1px solid #987684; padding: 6px 0; }
+.autofill h3 { font-size: 14px; margin: 16px 0 8px; }
+.panel .autofill li span { color: inherit; }
+.panel .autofill button.locate { color: inherit; background: transparent; font-size: 12px; text-decoration: underline; border: 0; padding: 4px 0; min-height: 32px; text-align: left; margin: 0; }
+.autofill input { min-width: 0; }
+.autofill .answer p { margin-block: 4px; }
 .panel .details label {
   margin-top: 8px;
 }
