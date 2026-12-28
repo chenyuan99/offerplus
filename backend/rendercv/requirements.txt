@@ -1,0 +1,4 @@
+rendercv[full]==2.8
+typst==0.15.2
+rendercv-fonts==0.5.1
+ruamel.yaml==0.19.1

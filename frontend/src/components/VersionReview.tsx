@@ -6,6 +6,7 @@ import type { ResumeVersion, SavedResumeData } from '../services/resumeVersions'
 interface Props {
   data: SavedResumeData;
   draft: string;
+  yaml?: string;
   applicationId?: number | null;
   confirmedId?: string | null;
   restore: (version: ResumeVersion) => void;
@@ -87,6 +88,7 @@ export function VersionReview(props: Readonly<Props>) {
   const versions = props.data.versions;
   const original = versions.find(item => item.id === (left ?? props.confirmedId)) ?? versions[0];
   const compared = versions.find(item => item.id === right);
+  const otherSource = compared ? compared.rendercv_yaml : props.yaml;
   if (!original) return null;
   return (
     <div className="space-y-3 text-sm">
@@ -97,6 +99,10 @@ export function VersionReview(props: Readonly<Props>) {
           <VersionChoice props={props} label="Compare with" value={compared} select={setRight} allowDraft />
         </div>
         <Differences before={original.resume_text} after={compared?.resume_text ?? props.draft} />
+        {original.rendercv_yaml && otherSource && <details>
+          <summary>Compare YAML source</summary>
+          <Differences before={original.rendercv_yaml} after={otherSource} />
+        </details>}
       </section>}
     </div>
   );

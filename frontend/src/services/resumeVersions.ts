@@ -7,6 +7,7 @@ export interface ResumeVersion {
   id: string;
   name: string;
   resume_text: string;
+  rendercv_yaml?: string | null;
   created_at: string;
   role_profile?: string | null;
 }
@@ -38,7 +39,7 @@ export interface SavedResumeData {
   links: ApplicationResumeLink[];
 }
 
-const VERSION_COLUMNS = 'id,name,resume_text,created_at,role_profile';
+const VERSION_COLUMNS = 'id,name,resume_text,created_at,role_profile,rendercv_yaml';
 const LINK_COLUMNS = 'application_id,resume_version_id,similarity_score,keyword_coverage,linked_at';
 
 async function assertOwner(expectedUserId: string): Promise<void> {
@@ -69,7 +70,9 @@ export async function loadSavedResumes(userId: string): Promise<SavedResumeData>
   return { versions: versions.data ?? [], applications: applications.data ?? [], links: links.data ?? [] };
 }
 
-export async function saveResumeVersion(userId: string, name: string, resumeText: string, roleProfile?: string): Promise<ResumeVersion> {
+//= openspec/changes/support-rendercv-yaml/specs/rendercv-workspace/spec.md#requirement-version-fidelity
+//# ResumeGPT SHALL save owner-scoped YAML snapshots with readable matching text and restore and download the selected source without altering plain versions or submitted files.
+export async function saveResumeVersion(userId: string, name: string, resumeText: string, roleProfile?: string, yaml?: string): Promise<ResumeVersion> {
   const cleanName = name.trim();
   if (!cleanName || cleanName.length > MAX_RESUME_VERSION_NAME_LENGTH) {
     throw new Error('Enter a version name of 1–120 characters.');
@@ -79,7 +82,7 @@ export async function saveResumeVersion(userId: string, name: string, resumeText
   }
   await assertOwner(userId);
   const { data, error } = await supabase.from('resume_versions')
-    .insert({ user_id: userId, name: cleanName, resume_text: resumeText, ...(roleProfile && { role_profile: roleProfile }) })
+    .insert({ user_id: userId, name: cleanName, resume_text: resumeText, ...(yaml && { rendercv_yaml: yaml }), ...(roleProfile && { role_profile: roleProfile }) })
     .select(VERSION_COLUMNS).single();
   if (error || !data) throw new Error('Could not save the resume version.');
   await assertOwner(userId);

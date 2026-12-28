@@ -1,0 +1,4 @@
+Dockerfile
+*
+!job.py
+!requirements.txt

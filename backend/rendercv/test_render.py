@@ -1,0 +1,80 @@
+from io import BytesIO
+from pathlib import Path
+from unittest.mock import patch
+
+import pymupdf
+import pytest
+
+import gateway
+import job
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+#= openspec/changes/support-rendercv-yaml/specs/rendercv-workspace/spec.md#requirement-isolated-rendering
+## OfferPlus SHALL authenticate rendering requests and run the pinned RenderCV CLI in a bounded offline container that rejects unsafe inputs and returns only a successful PDF or a safe diagnostic.
+@pytest.mark.parametrize("name,expected", [
+    ("rich.yml", ["Alex Example", "Montréal", "Python", "Zürich", "Bogotá"]),
+    ("simple.yaml", ["Alex Example", "Software developer"]),
+])
+def test_first_render(name, expected):
+    status, body = gateway.render((FIXTURES / name).read_bytes())
+    assert status == "200 OK"
+    with pymupdf.open(stream=body, filetype="pdf") as pdf:
+        assert len(pdf) == 1
+        assert all(word in pdf[0].get_text() for word in expected)
+
+
+@pytest.mark.parametrize("name", ["invalid-schema.yaml", "invalid-yaml.yaml"])
+def test_invalid(name):
+    status, body = gateway.render((FIXTURES / name).read_bytes())
+    assert status.startswith("422")
+    assert body in (b"schema", b"unsafe")
+
+
+@pytest.mark.parametrize("content", [
+    "cv: {photo: https://example.com/image.png}",
+    "cv: {photo: ../photo.jpg}",
+    "cv: {}\ndesign: {theme: custom}",
+    "cv: {}\nsettings: {render_command: {pdf_path: ../elsewhere}}",
+    "cv: {name: '#read(1)'}",
+    "cv: {name: '![example](local.png)'}",
+    "cv: {name: 'javascript:alert(1)'}",
+    "cv: &x [*x]",
+    "cv: !!python/object/apply:os.system []",
+    "cv: {name: First, name: Second}",
+    "cv: " + "[" * 40 + "]" * 40,
+])
+def test_unsafe(content):
+    with pytest.raises((SystemExit, job.YAMLError)):
+        job.validate(content)
+
+
+def test_auth_before_render():
+    env = dict(REQUEST_METHOD="POST", PATH_INFO="/api/rendercv", CONTENT_LENGTH="6")
+    with patch.object(gateway, "render") as render:
+        assert gateway.handle(env)[0].startswith("401")
+        assert gateway.handle(dict(env, CONTENT_LENGTH="65537"))[0].startswith("413")
+        render.assert_not_called()
+        env.update(HTTP_AUTHORIZATION="Bearer example")
+        env["wsgi.input"] = BytesIO(b"cv: {}")
+        with patch.object(gateway.httpx, "get") as get, patch.dict("os.environ", {
+            "SUPABASE_URL": "https://example.com", "SUPABASE_ANON_KEY": "example",
+        }):
+            get.return_value.status_code = 401
+            assert gateway.handle(env)[0].startswith("401")
+            render.assert_not_called()
+            get.return_value.status_code = 200
+            get.return_value.json.return_value = {"id": "owner"}
+            gateway.handle(env)
+            render.assert_called_once_with(b"cv: {}")
+
+
+def test_timeout_cleans_up():
+    with patch.object(gateway.subprocess, "run", side_effect=[
+        gateway.subprocess.TimeoutExpired("docker", 25), None,
+    ]) as run:
+        assert gateway.render(b"example") == gateway.UNAVAILABLE
+        command = run.call_args_list[0].args[0]
+        assert "--network=none" in command and "--read-only" in command
+        assert run.call_args.args[0] == ["docker", "rm", "-f", command[command.index("--name") + 1]]
