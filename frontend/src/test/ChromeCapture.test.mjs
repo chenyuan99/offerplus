@@ -46,7 +46,7 @@ it('retains the last coherent posting across ID-first, details-first and URL-las
   expect(show('J105', 'Accountant', 'Elm').title).toBe('Accountant')
   expect(show('J106', 'Accountant', 'Elm').waiting).toBe(true)
   expect(show('J106', 'Designer', 'Pine').waiting).toBe(true)
-  navigate('https://oak.test/J106')
+  navigate('https://oak.test/J106/')
   expect(show('J106', 'Designer', 'Pine').title).toBe('Designer')
 })
 

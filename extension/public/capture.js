@@ -8,7 +8,7 @@ function offerPlusDestination(listing, id) {
   if (listing.platform !== 'JobPosting') return id === listing.externalId
   const selected = [...url.searchParams].filter(([key]) => /^(?:id|job|jid|gh_jid|currentJobId|(?:job|posting|requisition|req|vacancy|position)[_-]?(?:id|code|number|ref))$/i.test(key))
   if (selected.length) return selected.every(([, value]) => value === id)
-  return url.pathname.split('/').filter(Boolean).at(-1) === id ||
+  return url.pathname.split('/').findLast(Boolean) === id ||
     [...url.searchParams.values()].includes(id)
 }
 
