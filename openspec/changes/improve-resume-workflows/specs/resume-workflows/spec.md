@@ -21,6 +21,21 @@ ResumeGPT SHALL open owner-scoped opportunities by ID and let users retain, save
 - **WHEN** a user selects a different role and returns using browser history
 - **THEN** restore the correct job and retained draft without transferring other roles or accounts
 
+#### Scenario: Retain a saved version by identity
+- **WHEN** a user selects version B in an application linked to A, edits only the description, keeps edits while switching jobs and goes Back
+- **THEN** restore B by ID with its matching text, any native RenderCV source and the edited description, even if A and B have identical text
+- **AND** leave the application link and confirmed submission unchanged
+
+#### Scenario: Navigate between independent drafts
+- **WHEN** a user navigates Back and Forward between applications and saved jobs
+- **THEN** restore each workspace’s own selection even without text edits, and clear retained drafts on account change
+
+#### Scenario: Cancel or discard
+- **WHEN** the user closes the switch prompt
+- **THEN** keep the current workspace and edits in place
+- **WHEN** the user discards edits and switches, then returns
+- **THEN** show the saved description and saved version
+
 ### Requirement: Version review
 ResumeGPT SHALL compare owned versions and drafts, distinguish submission and link usage and restore copies without updating saved records.
 

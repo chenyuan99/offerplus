@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom/vitest';
+import { createContext, useContext } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -7,8 +8,9 @@ import { Dashboard } from '../pages/Dashboard';
 import { SavedJobs } from '../pages/Extension';
 import { loadOpportunity, recommendVersion } from '../services/resumeOpportunity';
 
+const Owner = createContext('owner');
 const api = vi.hoisted(() => ({ from: vi.fn(), invoke: vi.fn(), saved: vi.fn() }));
-vi.mock('../hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'owner' }, loading: false }) }));
+vi.mock('../hooks/useAuth', () => ({ useAuth: () => ({ user: { id: useContext(Owner) }, loading: false }) }));
 vi.mock('../lib/supabase', () => ({ supabase: { from: api.from, functions: { invoke: api.invoke } } }));
 vi.mock('../services/resumeVersions', async importOriginal => ({
   ...await importOriginal<typeof import('../services/resumeVersions')>(), loadSavedResumes: api.saved,
@@ -389,4 +391,97 @@ it('retrieves only the confirmed event on demand and fails closed on corrupt byt
   expect(bytes.eq).toHaveBeenCalledWith('user_id', app.user_id);
   expect(bytes.eq).toHaveBeenCalledWith('id', receipt.id);
   expect(api.invoke).not.toHaveBeenCalled();
+});
+
+function openApplication(choice: typeof other & { rendercv_yaml?: string }) {
+  const link = { resume_version_id: version.id };
+  const applications = result({ ...app, application_resume_versions: link, resume_confirmations: link });
+  applications.range.mockReturnValue(result([app]));
+  const jobs = result(bookmark);
+  jobs.range.mockReturnValue(result([{ ...bookmark, created_at: '2026-02-01' }]));
+  const versions = result(version);
+  versions.eq.mockImplementation((key, value) => {
+    if (key === 'id') return result(value === choice.id ? choice : version);
+    return versions;
+  });
+  const tables = new Map(Object.entries({
+    applications, saved_jobs: jobs, resume_versions: versions, profiles: result({ resume_text: 'Profile' }),
+    resume_opportunities: result({ description: 'Original', draft_version_id: version.id }),
+    application_resume_versions: result(null), resume_confirmations: result(null),
+  }));
+  api.from.mockImplementation((table: string) => tables.get(table));
+  api.saved.mockResolvedValue({ versions: [choice, version], applications: [app], links: [{ ...link, application_id: app.id }] });
+  const router = createMemoryRouter([{ path: '/resumegpt', element: <OpportunityRoute tool="resumegpt" /> }],
+    { initialEntries: ['/resumegpt?applicationId=42'] });
+  const workspace = (owner: string) => <Owner.Provider value={owner}><RouterProvider router={router} /></Owner.Provider>;
+  const view = render(workspace('owner'));
+  return { router, tables, switchOwner: () => view.rerender(workspace('another-owner')) };
+}
+
+async function chooseSavedJob() {
+  fireEvent.click(screen.getByText('Switch job'));
+  fireEvent.click(await screen.findByText(/Saved job · 2026/));
+}
+
+//= openspec/changes/improve-resume-workflows/specs/resume-workflows/spec.md#requirement-job-selection
+//# ResumeGPT SHALL open owner-scoped opportunities by ID and let users retain, save or discard edits before switching.
+it.each([
+  { ...other, rendercv_yaml: undefined },
+  { ...other, resume_text: version.resume_text, rendercv_yaml: undefined },
+  { ...other, rendercv_yaml: 'cv:\n  name: React\n' },
+])('keeps the application selection with the description across saved job navigation ($resume_text, $rendercv_yaml)', async choice => {
+  const { router, tables } = openApplication(choice);
+  await screen.findByDisplayValue(version.name);
+  fireEvent.change(screen.getByLabelText('Load a saved resume'), { target: { value: choice.id } });
+  fireEvent.change(screen.getByLabelText('Job description'), { target: { value: 'Edited' } });
+  await chooseSavedJob();
+  fireEvent.click(screen.getByLabelText('Close job picker'));
+  expect(router.state.location.search).toBe('?applicationId=42');
+  expect(screen.getByLabelText('Load a saved resume')).toHaveValue(choice.id);
+  expect(screen.getByLabelText('Job description')).toHaveValue('Edited');
+  await chooseSavedJob();
+  fireEvent.click(screen.getByText('Keep edits and switch'));
+  await screen.findByDisplayValue(version.name);
+  expect(screen.getByLabelText('Job description')).toHaveValue('Original');
+  expect(router.state.location.search).toBe('?savedJobId=' + bookmark.id);
+  expect(screen.getByLabelText('Load a saved resume')).toHaveValue(version.id);
+  await act(() => router.navigate(-1));
+  await screen.findByDisplayValue(choice.name);
+  expect(screen.getByLabelText('Job description')).toHaveValue('Edited');
+  expect(screen.getByLabelText('Load a saved resume')).toHaveValue(choice.id);
+  expect(screen.getByText(/Another version is confirmed/)).toBeVisible();
+  expect(screen.getByText(/Currently linked to Server/)).toBeVisible();
+  if (choice.rendercv_yaml) {
+    expect(screen.getByLabelText('RenderCV YAML source')).toHaveValue(choice.rendercv_yaml);
+  } else {
+    expect(screen.getByLabelText('Resume text')).toHaveValue(choice.resume_text);
+  }
+  await chooseSavedJob();
+  fireEvent.click(screen.getByText('Discard and switch'));
+  await screen.findByDisplayValue('Original');
+  expect(router.state.location.search).toBe('?savedJobId=' + bookmark.id);
+  await act(() => router.navigate(-1));
+  await screen.findByDisplayValue(version.name);
+  expect(screen.getByLabelText('Job description')).toHaveValue('Original');
+  expect(screen.getByLabelText('Resume text')).toHaveValue(version.resume_text);
+  for (const query of tables.values()) expect(query.upsert).not.toHaveBeenCalled();
+});
+
+it('retains a selection alone across history but clears it and the description when accounts change', async () => {
+  const { router, switchOwner, tables } = openApplication(other);
+  await screen.findByDisplayValue(version.name);
+  fireEvent.change(screen.getByLabelText('Load a saved resume'), { target: { value: other.id } });
+  await act(() => router.navigate('/resumegpt?savedJobId=' + bookmark.id));
+  await screen.findByDisplayValue(version.name);
+  await act(() => router.navigate(-1));
+  await screen.findByDisplayValue(other.name);
+  fireEvent.change(screen.getByLabelText('Job description'), { target: { value: 'Private' } });
+  await act(() => router.navigate(1));
+  await screen.findByDisplayValue(version.name);
+  switchOwner();
+  await waitFor(() => expect(tables.get('saved_jobs')?.eq).toHaveBeenCalledWith('user_id', 'another-owner'));
+  await act(() => router.navigate(-1));
+  await screen.findByDisplayValue(version.name);
+  expect(screen.getByLabelText('Job description')).toHaveValue('Original');
+  expect(screen.getByLabelText('Resume text')).toHaveValue(version.resume_text);
 });
