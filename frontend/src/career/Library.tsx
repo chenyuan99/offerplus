@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
-import { countTerms, type ResumeMatch } from '../../../supabase/functions/_shared/resume-match';
+import { evidenceIndex } from './panelEvidence';
+import type { ResumeMatch } from '../../../supabase/functions/_shared/resume-match';
 import {
   assemble,
   categories,
@@ -351,23 +352,6 @@ function Profiles({ library, save, replace }: Readonly<Changes & Pick<DraftProps
 
 //= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-evidence-review
 //# ResumeGPT SHALL distinguish draft, library and unsupported requirements and allow reviewed additions and undo locally.
-function evidenceIndex(resume: string, entries: Achievement[]) {
-  const draft = new Map<string, string>();
-  for (const line of resume.split('\n')) {
-    for (const term of countTerms(line).keys()) if (!draft.has(term)) draft.set(term, line);
-  }
-  const approved = new Map<string, Achievement[]>();
-  for (const item of entries) {
-    const words = countTerms([item.wording, ...item.skills, item.impact].join(' '));
-    for (const term of words.keys()) {
-      const matches = approved.get(term) ?? [];
-      matches.push(item);
-      approved.set(term, matches);
-    }
-  }
-  return { draft, approved };
-}
-
 function Evidence({ library, resume, job, analysis, replace, role }: Readonly<DraftProps & { library: Library }>) {
   const [pending, setPending] = useState('');
   useLayoutEffect(() => {

@@ -8,6 +8,10 @@ on:
       - '.github/workflows/chrome-extension.yml'
       - 'supabase/functions/agent-api/**'
       - 'frontend/src/pages/Extension.tsx'
+      - 'frontend/src/components/PanelWorkspace.tsx'
+      - 'frontend/src/services/panelSummary.ts'
+      - 'frontend/src/career/panelEvidence.ts'
+      - 'frontend/src/career/confirmedFile.ts'
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,6 +36,7 @@ jobs:
         run: |
           unzip -q .output/*-chrome.zip -d .output/tested
           node tests/smoke.mjs --packaged
+          node tests/chromium/panel.test.mjs
           sha256sum .output/*-chrome.zip > .output/SHA256SUMS
       - name: Check the connected build and its stable Chrome callback
         env:
@@ -42,6 +47,7 @@ jobs:
           export PILOT_CALLBACK
           test "$PILOT_CALLBACK" = "$(node prepare-pilot.mjs)"
           node tests/smoke.mjs
+          node tests/chromium/panel.test.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: chrome-preview-${{ github.sha }}
@@ -49,3 +55,16 @@ jobs:
           path: |
             extension/.output/*-chrome.zip
             extension/.output/SHA256SUMS
+      - name: Exercise the packaged side panel with local ResumeGPT
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://workspace.test
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: example
+          PILOT_DIRECTORY: .output/pilot
+        run: |
+          mv .output/tested .output/offline
+          OFFERPLUS_WEB_ORIGIN=https://workspace.test npm run zip
+          unzip -q .output/*-chrome.zip -d .output/tested
+          export NEXT_PUBLIC_CHROME_REDIRECTS=$(OFFERPLUS_API_ORIGIN=https://pilot.test node prepare-pilot.mjs)
+          npm --prefix ../frontend ci --ignore-scripts --no-audit --no-fund
+          npm --prefix ../frontend run build
+          node tests/chromium/panel.test.mjs --workspace

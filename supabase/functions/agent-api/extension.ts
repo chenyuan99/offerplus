@@ -14,6 +14,7 @@ const scopes = [
   'saved_jobs:read',
   'saved_jobs:write',
   'resume_description:write',
+  'resume_panel:read',
   'cooldowns:read',
   'h1b:read',
 ]
@@ -163,6 +164,23 @@ async function checks(rest: Rest, caller: { userId: string; keyId: string }, bod
   return { history, cooldown, filings }
 }
 
+async function transfer(req: Request, rest: Rest, path: string, owner_id: string, allowed: string[]) {
+  const body = await parse(req, 130000)
+  if (body.confirmed !== true || typeof body.reviewed !== 'string' || body.reviewed.length > 20000)
+    throw new ApiError(400, 'Review the description first')
+  const args = { owner_id, ...jobFields(body), platform: field(body.platform, 40), reviewed: body.reviewed }
+  if (path === '/saved-jobs/tailor') return rpc(rest, 'tailor_posting', args)
+  requireScopes(allowed, 'saved_jobs:read')
+  if (!body.expected || typeof body.expected !== 'object') throw new ApiError(400, 'Check the job first')
+  const response = await rest.request('/rpc/tailor_reviewed_posting', {
+    method: 'POST',
+    body: { ...args, expected: body.expected },
+    headers: { 'x-offerplus-source': 'chrome-extension' },
+  })
+  if (response.status === 409) throw new ApiError(409, 'Review the destination again')
+  return data(response)
+}
+
 function requireScopes(granted: string[], ...needed: string[]) {
   if (!needed.every((s) => granted.includes(s))) throw new ApiError(403, 'Insufficient scope')
 }
@@ -181,6 +199,9 @@ export async function extensionRequest(req: Request, rest: Rest, path: string, c
   if (!grant || !config.redirects.includes(grant.redirect_uri)) throw invalid()
   const { user_id: owner_id, scopes: allowed } = grant
   switch (op) {
+    case 'POST /auth/extension/panel':
+      requireScopes(allowed, 'resume_panel:read', 'applications:read', 'saved_jobs:read')
+      return { grantId: grant.id }
     case 'POST /auth/extension/revoke':
       await data(await rest.request(query, { method: 'DELETE' }))
       return { revoked: true }
@@ -197,14 +218,10 @@ export async function extensionRequest(req: Request, rest: Rest, path: string, c
           `/saved_jobs?user_id=eq.${owner_id}&select=id,job_title,company_name,job_url,application_id&order=created_at.desc`,
         ),
       )
+    case 'POST /saved-jobs/tailor-reviewed':
     case 'POST /saved-jobs/tailor': {
       requireScopes(allowed, 'saved_jobs:write', 'applications:read', 'resume_description:write')
-      const body = await parse(req, 130000)
-      if (body.confirmed !== true || typeof body.reviewed !== 'string' || body.reviewed.length > 20000)
-        throw new ApiError(400, 'Review the description first')
-      return rpc(rest, 'tailor_posting', {
-        owner_id, ...jobFields(body), platform: field(body.platform, 40), reviewed: body.reviewed,
-      })
+      return transfer(req, rest, path, owner_id, allowed)
     }
     case 'POST /saved-jobs': {
       requireScopes(allowed, 'saved_jobs:write')

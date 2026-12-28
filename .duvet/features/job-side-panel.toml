@@ -1,0 +1,2 @@
+sources = ["extension/src/**/*.tsx"]
+tests = ["frontend/src/test/ChromePanel.test.mjs"]

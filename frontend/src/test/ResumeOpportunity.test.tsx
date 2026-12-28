@@ -450,7 +450,7 @@ it.each([
   expect(screen.getByLabelText('Job description')).toHaveValue('Edited');
   expect(screen.getByLabelText('Load a saved resume')).toHaveValue(choice.id);
   expect(screen.getByText(/Another version is confirmed/)).toBeVisible();
-  expect(screen.getByText(/Currently linked to Server/)).toBeVisible();
+  expect(screen.getByText(/Linked to application · Server/)).toBeVisible();
   if (choice.rendercv_yaml) {
     expect(screen.getByLabelText('RenderCV YAML source')).toHaveValue(choice.rendercv_yaml);
   } else {

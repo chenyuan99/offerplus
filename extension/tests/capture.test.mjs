@@ -186,3 +186,19 @@ test('LinkedIn ignores stale, ambiguous and generic page titles', () => {
   assert.equal(job.title, 'Different')
   assert.equal(job.company, 'Example')
 })
+
+test('application steps retain the public requisition and skip form and editable content', () => {
+  const listing = 'https://example.wd1.myworkdayjobs.com/en-US/job/NY/Designer_R123'
+  const html = '<h1 data-automation-id="jobPostingHeader">Designer</h1>' +
+    '<div data-automation-id="jobPostingDescription"><form><textarea>Private answer</textarea></form></div>'
+  const step = listing + '/apply/autofillWithResume?token=private'
+  assert.equal(capture(step, html).link, listing)
+  assert.equal(capture(step, html).externalId, 'R123')
+  assert.equal(capture(step, html, true), '')
+  const greenhouse = 'https://job-boards.greenhouse.io/example/jobs/123'
+  assert.equal(capture(greenhouse + '/apply/details?token=private', '').link, greenhouse)
+  assert.equal(capture('https://example.test/apply/private', html), null)
+  assert.equal(capture('https://example.test/job?id=alice%40example.test', schema()).link, 'https://example.test/job')
+  assert.equal(capture('https://example.test/jobs/1', '<main><div id="content" contenteditable>private</div></main>', true), '')
+  assert.equal(capture('https://jobs.lever.co/example/123/apply', '<form><section class="posting-description">private</section></form>', true), '')
+})

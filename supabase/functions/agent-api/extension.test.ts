@@ -46,6 +46,8 @@ function fixture(redirects = config.redirects) {
       if (path.endsWith('/posting_history')) return rows({ possible_id: 8 })
       if (path.endsWith('/record_posting')) return rows(null)
       if (path.endsWith('/tailor_posting')) return rows({ applicationId: 42 })
+      if (path.endsWith('/tailor_reviewed_posting'))
+        return state === 'conflict' ? new Response('', { status: 409 }) : rows({ applicationId: 42 })
       if (path.endsWith('/save_posting')) return rows({ id: 'saved' })
       throw new Error('unexpected route')
     },
@@ -111,7 +113,9 @@ Deno.test('consent, callback, PKCE, replay, expiration, scopes and logout', asyn
   assert.ok(!JSON.stringify(db.grant).includes(access))
   assert.equal((await exchange(verifier)).status, 401)
   assert.equal((await db.call('/applications', job, access)).status, 401)
+  assert.deepEqual(await (await db.call('/auth/extension/panel', {}, access)).json(), { grantId: 'key' })
   db.grant.scopes = []
+  assert.equal((await db.call('/auth/extension/panel', {}, access)).status, 403)
   assert.equal((await db.call('/saved-jobs', job, access)).status, 403)
   db.grant.expires_at = '2001-01-01'
   assert.equal((await db.call('/saved-jobs', job, access)).status, 401)
@@ -180,4 +184,20 @@ Deno.test('description transfer binds the grant owner and requires review', asyn
   assert.deepEqual(db.lastBody,{...job,owner_id:userId,reviewed:input.reviewed})
   db.grant.expires_at='2001-01-01'
   assert.equal((await db.call(path,{...input,confirmed:true},access)).status,401)
+})
+
+Deno.test('panel transfer requires review and checked IDs, keeps the grant owner and surfaces a conflict', async () => {
+  const db = fixture()
+  const access = await db.login()
+  const input = { ...job, reviewed: 'Approved', confirmed: true }
+  const path = '/saved-jobs/tailor-reviewed'
+  const expected = { application_id: 42, possible_id: null, saved_id: null }
+  assert.equal((await db.call(path, input, access)).status, 400)
+  assert.equal((await db.call(path, { ...input, expected, confirmed: false }, access)).status, 400)
+  assert.equal((await db.call(path, { ...input, expected, owner_id: 'foreign' }, access)).status, 200)
+  assert.deepEqual(db.lastBody, { ...job, owner_id: userId, reviewed: input.reviewed, expected })
+  db.mode('conflict')
+  assert.equal((await db.call(path, { ...input, expected }, access)).status, 409)
+  db.grant.scopes = ['saved_jobs:write', 'applications:read', 'resume_description:write']
+  assert.equal((await db.call(path, { ...input, expected }, access)).status, 403)
 })

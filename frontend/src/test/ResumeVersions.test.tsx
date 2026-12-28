@@ -133,7 +133,7 @@ describe('resume versions', () => {
     expect(onSelect).toHaveBeenCalledWith(version.resume_text, version.id);
     rerender(<ResumeVersions userId={user} resumeText={version.resume_text} selectedVersionId={version.id} onSelect={onSelect} match={match} />);
     fireEvent.change(screen.getByLabelText('Link to an application'), { target: { value: '1' } });
-    expect(screen.getByText(/Currently linked to Backend/)).toBeInTheDocument();
+    expect(screen.getByText(/Linked to application · Backend/)).toBeInTheDocument();
     from.mockReturnValueOnce(query(version)).mockReturnValueOnce(query(link));
     fireEvent.click(screen.getByRole('button', { name: 'Update application link' }));
     await waitFor(() => expect(screen.getByText('Resume version linked to application.')).toBeInTheDocument());
