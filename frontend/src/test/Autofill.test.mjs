@@ -1,4 +1,5 @@
 import { createElement } from 'react'
+import userEvent from '@testing-library/user-event'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Autofill } from '../../../extension/src/Autofill'
 import { afterEach, it, expect, vi } from 'vitest'
@@ -419,8 +420,8 @@ it('shows local sources, requires nonempty edits, and only passes selected value
   expect(fixture.writes).toEqual([[{ index: 0, value: 'edited@example.test', replace: true }]])
   expect(JSON.stringify(sendMessage.mock.calls)).not.toMatch(/edited|Mira|sentinel/)
   expect(screen.getByText(/Do it yourself 1/)).toHaveAttribute('class', 'summary')
-  fireEvent.keyDown(document, { key: 'Escape' })
-  expect(screen.getByText('Review autofill')).toHaveFocus()
+  await userEvent.keyboard('{Escape}')
+  expect(await screen.findByText('Review autofill')).toHaveFocus()
 })
 it('rejects mismatched frames, documents, invalid JSON and missing forms', async () => {
   const { fixture, pick } = panel()

@@ -30,7 +30,7 @@ export function useListingChanges(snapshot: Snapshot | undefined, changed: (id: 
         })
         .catch(() => [])
       if (!live) return
-      if (!result || result.result !== false) notify.current(tabId)
+      if (result?.result !== false) notify.current(tabId)
       else timer = setTimeout(probe, 350)
     }
     timer = setTimeout(probe, 350)

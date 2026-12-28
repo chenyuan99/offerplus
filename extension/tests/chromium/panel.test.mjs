@@ -371,7 +371,7 @@ async function runPanel(fixture) {
         ['POST', 'GET'],
       )
       console.log('Lost response recovered by saved ID, title, employer and URL', saves[0].body)
-      return
+      return await worker.evaluate(() => chrome.storage.local.get(null))
     }
     if (!connected) {
       assert.match(await text(), /Offline preview/)

@@ -293,11 +293,7 @@ type Section = (typeof sections)[number]
 //# The panel SHALL expose keyboard tabs for Job, Résumé and Autofill with visible Job actions disabled until safe.
 function Tabs({ selected, select }: Readonly<{ selected: Section; select: (name: Section) => void }>) {
   return (
-    <div
-      role="tablist"
-      aria-label="OfferPlus sections"
-      aria-description="Switch with arrow keys or J, R and A"
-    >
+    <div role="tablist" aria-label="OfferPlus sections" aria-describedby="section-keys">
       {sections.map((section, i) => (
         <button
           key={section}
@@ -355,7 +351,7 @@ function Account({
     return (
       <button
         className="connect-link"
-        aria-description="Go to the connection details and consent button"
+        aria-describedby="connection-details"
         disabled={!canConnect || busy}
         onClick={() => document.getElementById('connect')?.focus()}
       >
@@ -726,6 +722,12 @@ export function JobReview() {
             </button>
           </div>
         )}
+        <span hidden id="section-keys">
+          Switch with arrow keys or J, R and A.
+        </span>
+        <span hidden id="connection-details">
+          Go to the connection details and consent button.
+        </span>
         <Tabs selected={section} select={select} />
         <div
           ref={notice}

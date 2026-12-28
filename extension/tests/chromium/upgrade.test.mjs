@@ -50,5 +50,8 @@ export async function upgrade(candidate, args) {
 }
 
 export function registerUpgrade(runPanel) {
-  test('A previous 0.1.0 user can reconnect once and retry safely', () => runPanel())
+  test('A previous 0.1.0 user can reconnect once and retry safely', async () => {
+    const settings = await runPanel()
+    assert.deepEqual(settings, {}, 'Reconnect must remove the persistent upgrade notice')
+  })
 }

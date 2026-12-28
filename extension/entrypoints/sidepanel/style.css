@@ -413,7 +413,7 @@ dd {
 .panel [role='tablist'],
 .panel footer {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 1.1fr);
   gap: 4px;
   padding: 4px 12px;
   border-bottom: 1px solid #987684;
