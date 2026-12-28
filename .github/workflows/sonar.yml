@@ -60,7 +60,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tracker-coverage
-          path: ${{ runner.temp }}/tracker.coverage
+          path: ${{ runner.temp }}/tracker.xml
           if-no-files-found: error
           retention-days: 1
 
@@ -111,4 +111,4 @@ jobs:
             -Dsonar.host.url=https://sonarcloud.io
             -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/reports/frontend/coverage/lcov.info
             -Dsonar.python.coverage.reportPaths=${{ runner.temp }}/reports/coverage/python.xml
-            -Dsonar.swift.coverage.reportPaths=${{ runner.temp }}/swift/tracker.coverage
+            -Dsonar.coverageReportPaths=${{ runner.temp }}/swift/tracker.xml

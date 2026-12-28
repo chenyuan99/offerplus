@@ -84,17 +84,38 @@ struct Application: Codable, Identifiable {
 //# The iOS tracker SHALL submit an application with the authenticated owner's UUID, status, selected date and notes.
 struct ApplicationInsert: Encodable {
     let owner: UUID
-    var job_title: String
-    var company_name: String?
-    var job_link: String?
-    var company_link: String?
-    var status: ApplicationStatus
-    var date_applied: String
-    var notes: String?
+    let jobTitle: String
+    let companyName: String
+    let jobLink: String?
+    let companyLink: String?
+    let status: ApplicationStatus
+    let dateApplied: String
+    let notes: String?
 
     private enum CodingKeys: String, CodingKey {
         case owner = "user_id"
-        case job_title, company_name, job_link, company_link, status, date_applied, notes
+        case jobTitle = "job_title"
+        case companyName = "company_name"
+        case jobLink = "job_link"
+        case companyLink = "company_link"
+        case dateApplied = "date_applied"
+        case status, notes
+    }
+
+    init(owner: UUID, jobTitle: String, companyName: String, jobLink: String, companyLink: String,
+         status: ApplicationStatus, dateApplied: Date, notes: String) {
+        self.owner = owner
+        self.jobTitle = jobTitle
+        self.companyName = companyName
+        self.jobLink = jobLink.isEmpty ? nil : jobLink
+        self.companyLink = companyLink.isEmpty ? nil : companyLink
+        self.status = status
+        self.notes = notes.isEmpty ? nil : notes
+
+        let formatter = ISO8601DateFormatter()
+        formatter.timeZone = .current
+        formatter.formatOptions = [.withFullDate]
+        self.dateApplied = formatter.string(from: dateApplied)
     }
 
     //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-account-continuity

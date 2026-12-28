@@ -72,18 +72,15 @@ struct AddApplicationView: View {
         guard !isSaving else { return }
         isSaving = true
         error = nil
-        let formatter = ISO8601DateFormatter()
-        formatter.timeZone = .current
-        formatter.formatOptions = [.withFullDate]
         let payload = ApplicationInsert(
             owner: owner,
-            job_title: jobTitle,
-            company_name: companyName.isEmpty ? nil : companyName,
-            job_link: jobLink.isEmpty ? nil : jobLink,
-            company_link: companyLink.isEmpty ? nil : companyLink,
+            jobTitle: jobTitle,
+            companyName: companyName,
+            jobLink: jobLink,
+            companyLink: companyLink,
             status: status,
-            date_applied: formatter.string(from: dateApplied),
-            notes: notes.isEmpty ? nil : notes
+            dateApplied: dateApplied,
+            notes: notes
         )
         do {
             let created = try await ApplicationService.shared.insert(payload)

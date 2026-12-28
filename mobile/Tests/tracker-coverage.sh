@@ -10,7 +10,19 @@ swiftc -profile-generate -profile-coverage-mapping \
 LLVM_PROFILE_FILE="$tracker.profraw" "$tracker"
 xcrun llvm-profdata merge -sparse "$tracker.profraw" -o "$tracker.profdata"
 
-# The Linux scanner checks out the same commit at a different absolute path.
-xcrun llvm-cov show "$tracker" -instr-profile="$tracker.profdata" |
-  sed 's|^/.*/mobile/|mobile/|' > "$tracker.coverage"
-grep -Fxq 'mobile/OffersPlus/Models/Application.swift:' "$tracker.coverage"
+# Convert LLVM line counts to Sonar generic coverage with repository-relative paths.
+xcrun llvm-cov export "$tracker" -instr-profile="$tracker.profdata" -format=lcov |
+  awk -F '[:,]' '
+    BEGIN { print "<coverage version=\"1\">" }
+    /^SF:/ {
+      sub(/^.*\/mobile\//, "mobile/", $2)
+      print "<file path=\"" $2 "\">"
+    }
+    /^DA:/ {
+      printf "<lineToCover lineNumber=\"%d\" covered=\"%s\"/>\n", $2, ($3 > 0 ? "true" : "false")
+    }
+    /^end_of_record/ { print "</file>" }
+    END { print "</coverage>" }
+  ' > "$tracker.xml"
+grep -Fq 'mobile/OffersPlus/Models/Application.swift' "$tracker.xml"
+grep -Fq 'covered="true"' "$tracker.xml"

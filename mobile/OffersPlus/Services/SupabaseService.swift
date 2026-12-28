@@ -182,15 +182,17 @@ class ApplicationService {
     }
 
     func insert(_ payload: ApplicationInsert) async throws -> Application {
-        try await payload.submit(sessionOwner: { try await supabase.auth.session.user.id }) { request in
-            try await supabase
-                .from("applications")
-                .insert(request)
-                .select("*,is_archived")
-                .single()
-                .execute()
-                .value
-        }
+        try await payload.submit(sessionOwner: { try await supabase.auth.session.user.id }, send: insertRow)
+    }
+
+    private func insertRow(_ payload: ApplicationInsert) async throws -> Application {
+        try await supabase
+            .from("applications")
+            .insert(payload)
+            .select("*,is_archived")
+            .single()
+            .execute()
+            .value
     }
 
     func update(id: Int, from status: ApplicationStatus, _ payload: ApplicationUpdate) async throws -> Application {

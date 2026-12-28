@@ -126,13 +126,25 @@ struct TrackerTests {
     //# The iOS tracker SHALL submit an application with the authenticated owner's UUID, status, selected date and notes.
     static func applicationPayload() throws {
         let owner = UUID()
-        let payload = ApplicationInsert(owner: owner, job_title: "Engineer", company_name: "Synthetic",
-                                        status: .applied, date_applied: "2026-12-23", notes: "Synthetic notes")
+        guard let day = DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .current,
+                                 year: 2026, month: 12, day: 23).date else { preconditionFailure("Invalid test date") }
+        let payload = ApplicationInsert(owner: owner, jobTitle: "Engineer", companyName: "Synthetic",
+                                        jobLink: "", companyLink: "", status: .applied,
+                                        dateApplied: day, notes: "Synthetic notes")
         let data = try JSONEncoder().encode(payload)
         let fields = try JSONDecoder().decode([String: String].self, from: data)
         precondition(fields["user_id"] == owner.uuidString, "Missing or incorrect application owner")
         precondition(fields["status"] == "applied" && fields["date_applied"] == "2026-12-23")
         precondition(fields["notes"] == "Synthetic notes")
+        precondition(fields["job_title"] == "Engineer" && fields["company_name"] == "Synthetic")
+        precondition(fields["job_link"] == nil && fields["company_link"] == nil)
+
+        let linked = ApplicationInsert(owner: owner, jobTitle: "Engineer", companyName: "Synthetic",
+                                       jobLink: "https://example.org/jobs", companyLink: "https://example.org",
+                                       status: .applied, dateApplied: day, notes: "")
+        let links = try JSONDecoder().decode([String: String].self, from: JSONEncoder().encode(linked))
+        precondition(links["job_link"] == linked.jobLink && links["company_link"] == linked.companyLink)
+        precondition(links["notes"] == nil)
     }
 
     //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-account-continuity
@@ -140,8 +152,9 @@ struct TrackerTests {
     static func applicationSession() async throws {
         let owner = UUID()
         let other = UUID()
-        let draft = ApplicationInsert(owner: owner, job_title: "Engineer", status: .applied,
-                                      date_applied: "2026-12-23", notes: "Keep on retry")
+        let draft = ApplicationInsert(owner: owner, jobTitle: "Engineer", companyName: "Synthetic",
+                                      jobLink: "", companyLink: "", status: .applied,
+                                      dateApplied: Date(), notes: "Keep on retry")
         var session: UUID?
         var attempts = 0
         func save(returning rowOwner: UUID?, switchTo next: UUID? = nil, fail: Bool = false) async throws -> Application {
@@ -153,8 +166,8 @@ struct TrackerTests {
                 precondition(request.owner == owner && request.notes == "Keep on retry")
                 if fail { throw URLError(.notConnectedToInternet) }
                 if let next { session = next }
-                return Application(id: 1, user_id: rowOwner?.uuidString.lowercased(), job_title: request.job_title,
-                                   status: request.status, date_applied: request.date_applied, notes: request.notes,
+                return Application(id: 1, user_id: rowOwner?.uuidString.lowercased(), job_title: request.jobTitle,
+                                   status: request.status, date_applied: request.dateApplied, notes: request.notes,
                                    created_at: "", updated_at: "")
             }
         }
