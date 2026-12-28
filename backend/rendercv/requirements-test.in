@@ -2,3 +2,4 @@
 ruamel.yaml==0.19.1
 pytest==9.2.0
 pymupdf==2.3
+coverage==7.18.1

@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { Timeline } from '../career/History';
+import { record } from '../career/events';
+import { download } from '../career/ui';
 import { parse } from 'yaml';
 import { RenderCvEditor } from '../components/RenderCvEditor';
 import { editField, inspectYaml, readYaml, renderYaml } from '../services/rendercv';
@@ -9,7 +12,17 @@ const rich = fixture('rich.yml');
 const malformed = fixture('invalid-yaml.yaml');
 const invalid = fixture('invalid-schema.yaml');
 const { session } = vi.hoisted(() => ({ session: vi.fn() }));
-vi.mock('../lib/supabase', () => ({ supabase: { auth: { getSession: session } } }));
+vi.mock('../lib/supabase', () => ({
+  supabase: { auth: { getSession: session } },
+}));
+vi.mock('../career/events', () => ({
+  history: async () => [],
+  record: vi.fn(),
+}));
+vi.mock('../career/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../career/ui')>()),
+  download: vi.fn(),
+}));
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -94,4 +107,91 @@ it('retains custom render paths and switches verbatim across field edits', () =>
   expect(editField(source, preview.fields[0], 'Jordan Example')).toBe(
     rich.replace('Alex Example', '"Jordan Example"') + preferences,
   );
+});
+
+function mockRenderer() {
+  session.mockResolvedValue({
+    data: { session: { user: { id: 'owner' }, access_token: 'example' } },
+  });
+  const fetcher = vi.fn().mockResolvedValue(
+    new Response('%PDF-example', {
+      headers: { 'Content-Type': 'application/pdf' },
+    }),
+  );
+  vi.stubGlobal('fetch', fetcher);
+  return fetcher;
+}
+
+it('keeps edits pending until the renderer accepts the replacement', async () => {
+  const fetcher = mockRenderer();
+  const change = vi.fn();
+  render(<RenderCvEditor owner="owner" text="Earlier draft" change={change} />);
+  fireEvent.change(screen.getByLabelText('Import RenderCV YAML'), {
+    target: { files: [new File([rich], 'review.yml')] },
+  });
+  fireEvent.change(await screen.findByDisplayValue('Alex Example'), {
+    target: { value: 'Jordan Example' },
+  });
+  expect(change).not.toHaveBeenCalled();
+  expect(fetcher).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Validate and replace draft'));
+  const edited = rich.replace('Alex Example', '"Jordan Example"');
+  await waitFor(() => expect(change).toHaveBeenCalledWith(inspectYaml(edited).text, null, edited));
+  expect(fetcher).toHaveBeenCalledWith('/api/rendercv', expect.objectContaining({ body: edited }));
+});
+
+it('keeps the original attachment and downloaded YAML tied to the selected version', async () => {
+  const fetcher = mockRenderer();
+  const job = {
+    applicationId: 1,
+    savedJobId: null,
+    company: 'Example',
+    title: 'Engineer',
+    description: 'Build',
+    draftId: null,
+    confirmedId: null,
+  };
+  const version = {
+    id: 'first',
+    name: 'First',
+    created_at: '',
+    resume_text: 'Alex',
+    rendercv_yaml: rich,
+  };
+  const recording = { job, owner: 'owner', draft: '', version };
+  const { rerender } = render(<Timeline owner="owner" application={1} recording={recording} />);
+  fireEvent.click(await screen.findByText('Preview and export'));
+  fetcher.mockRejectedValueOnce(new Error('offline'));
+  fireEvent.click(screen.getByText('Generate RenderCV PDF'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('unavailable');
+  fireEvent.click(screen.getByText('Generate RenderCV PDF'));
+  fireEvent.click(await screen.findByText('Download RenderCV PDF'));
+  expect(download).toHaveBeenCalledWith(expect.any(File), 'rendercv.pdf');
+  fireEvent.click(screen.getByText('Use RenderCV PDF for history'));
+  fireEvent.change(screen.getByLabelText('Method'), {
+    target: { value: 'Portal' },
+  });
+  fireEvent.click(screen.getByText('Record past event · First'));
+  await screen.findByText('History updated.');
+  expect(record).toHaveBeenCalledWith(
+    'owner',
+    job,
+    version,
+    expect.objectContaining({ method: 'Portal' }),
+    expect.any(File),
+  );
+  const attachment = vi.mocked(record).mock.calls[0][4]!;
+  expect(attachment).toBe(vi.mocked(download).mock.calls[0][0]);
+  expect(await attachment.text()).toBe('%PDF-example');
+  const next = {
+    ...version,
+    id: 'second',
+    rendercv_yaml: rich.replace('Alex', 'Jordan'),
+  };
+  rerender(<Timeline owner="owner" application={1} recording={{ ...recording, version: next }} />);
+  fireEvent.click(screen.getByText('Preview and export'));
+  expect(screen.queryByText('Download RenderCV PDF')).toBeNull();
+  fireEvent.click(screen.getByText('Download YAML'));
+  expect(download).toHaveBeenCalledWith(expect.any(Blob), 'resume.yaml');
+  expect(await vi.mocked(download).mock.calls[1][0].text()).toBe(next.rendercv_yaml);
 });

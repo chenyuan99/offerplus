@@ -36,3 +36,14 @@ OfferPlus SHALL authenticate rendering requests and run the pinned RenderCV CLI 
 #### Scenario: Preserve local output preferences
 - **WHEN** the native file contains output paths or generation switches
 - **THEN** the saved source retains those settings and the isolated renderer ignores them
+
+### Requirement: Coverage reports
+CI SHALL verify that test coverage resolves to repository files and includes executed lines from the web workspace, shared comparison and isolated renderer before analysis.
+
+#### Scenario: Complete reports
+- **WHEN** Vitest and Python tests run with coverage
+- **THEN** their LCOV and Cobertura reports identify the tested source files relative to the repository root
+
+#### Scenario: Missing evidence
+- **WHEN** a report is absent, empty, has an unresolved source or lacks hits for a required component
+- **THEN** the coverage check fails before uploading results

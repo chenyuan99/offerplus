@@ -1,0 +1,47 @@
+name: SonarQube Cloud
+on:
+  pull_request:
+  push:
+    branches: [develop, master]
+
+permissions:
+  contents: read
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+      - name: Collect Vitest and shared edge function LCOV
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npm run test:coverage
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+      - name: Collect renderer and report validation coverage
+        run: |
+          docker build -t offerplus-rendercv:2.8 backend/rendercv
+          python -m venv "$RUNNER_TEMP/coverage"
+          source "$RUNNER_TEMP/coverage/bin/activate"
+          python -m pip install --only-binary :all: --require-hashes -r backend/rendercv/tests.lock
+          python -m coverage run --branch --source=backend/rendercv,scripts/sonar -m pytest -q backend/rendercv scripts/sonar
+          python -m coverage xml -o coverage/python.xml
+          python -I scripts/sonar/reports.py
+      # Forks and Dependabot run all tests and report checks without an analysis token.
+      - name: Analyze the tested revision and wait for the quality gate
+        if: >-
+          github.actor != 'dependabot[bot]' &&
+          (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

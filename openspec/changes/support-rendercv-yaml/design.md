@@ -8,3 +8,6 @@ Route explicit validation and PDF requests to a same-origin gateway. Verify the 
 
 ## Risks and rollout
 Provision the gateway and image and apply the additive migration before enabling the client. Old clients ignore the column. Unavailable rendering leaves plain workflows and saved source downloads usable. Preserve rows on rollback.
+
+## Verification
+Use CI analysis because automatic SonarCloud analysis cannot import test reports. Collect Vitest V8 LCOV including the shared comparison outside the frontend and coverage.py branch XML for the renderer. Validate paths and executed lines before scanning. Forks run the tests and report checks without access to the analysis credential.

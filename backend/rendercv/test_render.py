@@ -127,3 +127,53 @@ def test_output_preferences_are_inert():
     assert status == "200 OK"
     with pymupdf.open(stream=pdf, filetype="pdf") as document:
         assert "Alex Example" in document[0].get_text()
+
+
+@pytest.mark.parametrize("source,expected", [
+    (b"cv: " + b"a" * 65536, 21),
+    (b"cv: [", 22),
+    (b"cv: []", 23),
+    (b"cv: {}\nsettings: {render_command: false}", 23),
+    (b"cv: {}\ndesign: [classic]", 23),
+])
+def test_job_refuses_input_before_invoking_cli(source, expected):
+    with patch.object(job.sys, "stdin") as stream, patch.object(job.subprocess, "run") as run:
+        stream.buffer = BytesIO(source)
+        with pytest.raises(SystemExit) as error:
+            job.main()
+        assert error.value.code == expected
+        run.assert_not_called()
+
+
+@pytest.mark.parametrize("size,exit_code", [(None, 23), (5242881, 21), (4, None)])
+def test_job_forwards_only_bounded_output(tmp_path, monkeypatch, size, exit_code):
+    monkeypatch.chdir(tmp_path)
+    if size is not None:
+        Path("resume.pdf").write_bytes(b"x" * size)
+    with (patch.object(job.sys, "stdin") as stdin, patch.object(job.sys, "stdout") as stdout,
+          patch.object(job.shutil, "copytree"), patch.object(job.subprocess, "run") as run):
+        stdin.buffer = BytesIO(b"cv: {}\nsettings: {render_command: {pdf_path: ../ignored.pdf}}")
+        run.return_value.returncode = 0
+        if exit_code:
+            with pytest.raises(SystemExit) as error:
+                job.main()
+            assert error.value.code == exit_code
+            stdout.buffer.write.assert_not_called()
+        else:
+            job.main()
+            stdout.buffer.write.assert_called_once_with(b"xxxx")
+        assert "render_command" not in Path("input.yaml").read_text()
+        argv = run.call_args.args[0]
+        assert argv[argv.index("--pdf-path") + 1] == "resume.pdf"
+
+
+def test_gateway_rejects_incomplete_documents_and_truncated_responses():
+    env = {"REQUEST_METHOD": "POST", "PATH_INFO": "/api/rendercv", "CONTENT_LENGTH": "8",
+           "wsgi.input": BytesIO(b"cv: {}")}
+    with patch.object(gateway, "authenticated", return_value=True), patch.object(gateway, "render") as render:
+        assert gateway.handle(env)[0].startswith("400")
+        render.assert_not_called()
+    with patch.object(gateway.subprocess, "run") as run:
+        run.return_value.returncode = 0
+        run.return_value.stdout = b"%PDF-incomplete"
+        assert gateway.render(b"cv: {}") == gateway.UNAVAILABLE
