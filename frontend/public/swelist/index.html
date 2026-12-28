@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <link rel="canonical" href="https://www.offerplus.io/swelist">
+  <meta property="og:url" content="https://www.offerplus.io/swelist">
+  <title>swelist — Find jobs in your terminal and save to OfferPlus</title>
+  <meta name="description" content="Search internships and new-grad jobs from your terminal. Track applications locally or save a role to OfferPlus and tailor your resume with ResumeGPT.">
+  <link rel="icon" crossorigin="anonymous" href="https://yuanchen.io/swelist/favicon.ico" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="32x32" crossorigin="anonymous" href="https://yuanchen.io/swelist/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" crossorigin="anonymous" href="https://yuanchen.io/swelist/favicon-16.png">
+  <link rel="icon" type="image/svg+xml" href="/swelist/owlffer.svg">
+  <link rel="apple-touch-icon" crossorigin="anonymous" href="https://yuanchen.io/swelist/apple-touch-icon.png">
+  <meta property="og:title" content="swelist — Find jobs in your terminal">
+  <meta property="og:description" content="Search internships and new-grad jobs from your terminal. Swelist · From the makers of OfferPlus.">
+  <meta property="og:image" content="https://yuanchen.io/swelist/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Owl’ffer, the OfferPlus owl, beside the swelist wordmark">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/swelist/site.css?v=9aeb594aa6fb">
+  <script src="/swelist/commands.js?v=3813fae95b32" defer></script>
+</head>
+<body>
+<a class="skip" href="#top">Skip to guide</a>
+<header>
+  <nav class="wrap">
+    <a class="logo" href="#top"><img src="/swelist/owlffer.svg" alt="" width="36" height="36">swelist</a>
+    <button hidden type="button" aria-controls="sections" aria-expanded="false">Menu</button>
+    <div id="sections">
+      <a href="#demo">Demo</a>
+      <a href="#run">Search</a>
+      <a href="#offerplus">OfferPlus</a>
+      <a href="#tracker">Tracker</a>
+      <a href="#resume">Résumés</a>
+      <a href="#profile">Profile</a>
+      <a href="#skills">Skills</a>
+      <a href="#jobgpt">JobGPT</a>
+    </div>
+    <a class="repo" href="https://github.com/chenyuan99/swelist">GitHub ↗</a>
+  </nav>
+</header>
+<main id="top">
+  <section class="hero">
+    <div class="wrap split">
+      <div>
+        <a class="release" href="#resume"><span>v0.1.12</span> Version résumés offline ↓</a>
+        <h1>Find jobs in<br>your <em>terminal.</em></h1>
+        <p>Search internships and new-grad roles with an open-source CLI. Track applications locally or manage your job search with OfferPlus.</p>
+        <div class="actions">
+          <a class="button" href="#run">Get started ↓</a>
+          <a class="button outline" href="#offerplus">Connect OfferPlus</a>
+        </div>
+        <small>No account needed for search or local tracking.</small>
+      </div>
+      <div class="terminal">
+        <div class="bar"><i aria-hidden="true"></i>swelist <span>Example session</span></div>
+        <div class="session">
+          <div class="command"><code>pip install swelist</code></div>
+          <div class="command"><code>swelist run --role newgrad</code></div>
+          <samp>Company: <b>Acme</b><br>Title: <b>Software Engineer, New Grad</b><br>locations: ['San Francisco, CA']<br>Link: https://example.com/jobs/123</samp>
+          <samp class="save">Save: swelist save newgrad:acme-123</samp>
+          <p>Run the Save command from your own results to get links to <a href="/saved-jobs" target="_blank" rel="noopener noreferrer">Saved Jobs (sign-in required, new tab)</a> and <a href="/resumegpt" target="_blank" rel="noopener noreferrer">ResumeGPT (sign-in required, new tab)</a>.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <ol class="journey wrap" aria-label="Job search workflow">
+    <li><a href="#run">Discover</a></li>
+    <li><a href="#offerplus">Save</a></li>
+    <li><a href="/resumegpt" target="_blank" rel="noopener noreferrer">Tailor resume (sign-in required, new tab)</a></li>
+    <li><a href="#apply">Apply</a></li>
+    <li><a href="#tracker">Track</a></li>
+    <li><a href="/interview">Practice</a></li>
+  </ol>
+
+  <section id="demo" class="wrap split" aria-labelledby="demo-title">
+    <div>
+      <span class="eyebrow">Video demo · 1:10</span>
+      <h2 id="demo-title">Which résumé did I send?</h2>
+      <p id="demo-description">Mina has three résumés and one interview invitation. Watch her find the exact PDF she sent in <a href="#resume">Swelist’s local history</a> and review the numbers behind her search project.</p>
+      <p class="note"><a href="/swelist/demo/transcript.txt">Read the transcript</a> · <a href="https://yuanchen.io/swelist/demo/which-resume.mp4">Open the video directly (MP4, 15 MB)</a></p>
+    </div>
+    <video crossorigin="anonymous" tabindex="0" controls playsinline preload="none" poster="https://yuanchen.io/swelist/demo/which-resume.jpg"
+           src="https://yuanchen.io/swelist/demo/which-resume.mp4" aria-describedby="demo-description" aria-labelledby="demo-title">
+      <track kind="captions" src="/swelist/demo/which-resume.en.vtt" srclang="en" label="English">
+    </video>
+  </section>
+
+  <section id="run" class="wrap split">
+    <div>
+      <span class="eyebrow">swelist run</span>
+      <h2>Start with a search</h2>
+      <p>Install <a href="https://pypi.org/project/swelist/">swelist from PyPI</a> in a Python environment. Choose a feed and narrow the results by city, state or remote work.</p>
+      <p>Search the last day, week or 30 days with <code>lastday</code>, <code>lastweek</code> or <code>lastmonth</code>. The default is the last day.</p>
+      <p class="note">Searches read public SimplifyJobs feeds on GitHub. They send no search terms or analytics to OfferPlus.</p>
+    </div>
+    <div class="examples">
+      <h3>Install</h3>
+      <div class="command"><code>pip install swelist</code></div>
+      <h3>New graduates · San Francisco or remote</h3>
+      <div class="command"><code>swelist run --role newgrad --timeframe lastweek --location "San Francisco, Remote"</code></div>
+      <h3>Internships · New York</h3>
+      <div class="command"><code>swelist run --role internship --timeframe lastmonth --location "NY"</code></div>
+    </div>
+  </section>
+
+  <section id="offerplus" class="tint">
+    <div class="wrap">
+      <span class="eyebrow">swelist save &nbsp; / &nbsp; Optional integration</span>
+      <h2>Take a role into OfferPlus</h2>
+      <div class="steps">
+        <article>
+          <span class="number">01</span>
+          <h3>Connect your account</h3>
+          <p>Sign in to <a href="/profile" target="_blank" rel="noopener noreferrer">OfferPlus Profile (sign-in required, new tab)</a> and create a personal key under <strong>Agent API Keys</strong>. Use your secret manager to set <code>OFFERPLUS_API_KEY</code> in your terminal environment.</p>
+          <p>This key also grants access to applications. Keep it private and revoke it in Profile when finished.</p>
+        </article>
+        <article>
+          <span class="number">02</span>
+          <h3>Save one listing</h3>
+          <p>Copy the complete command after <strong>Save</strong> in your search results. Run it in the same terminal. Keep the role and ID together.</p>
+          <div class="syntax"><code>swelist save newgrad:&lt;id&gt;</code><br><code>swelist save internship:&lt;id&gt;</code></div>
+          <p>Use the actual ID in place of <code>&lt;id&gt;</code>. Retrying the same save reuses the bookmark.</p>
+          <div class="command"><code>swelist save --help</code></div>
+        </article>
+        <article id="apply">
+          <span class="number">03</span>
+          <h3>Tailor, then apply</h3>
+          <p>Open <a href="/saved-jobs" target="_blank" rel="noopener noreferrer">Saved Jobs (sign-in required, new tab)</a> or follow the <strong>Tailor resume</strong> link printed by the CLI. It opens <a href="/resumegpt" target="_blank" rel="noopener noreferrer">ResumeGPT (sign-in required, new tab)</a> with your saved role.</p>
+          <p>Apply on the employer’s site yourself. Track your application on the <a href="/dashboard" target="_blank" rel="noopener noreferrer">dashboard (sign-in required, new tab)</a> and <a href="/interview">practice for interviews</a>.</p>
+        </article>
+      </div>
+      <p class="note">Only an explicit save sends the listing’s HTTPS link, company and job title to OfferPlus. Saving never submits an application or uploads your local tracker.</p>
+    </div>
+  </section>
+
+  <section id="tracker" class="wrap split">
+    <div>
+      <span class="eyebrow">swelist tracker</span>
+      <h2>Track applications locally</h2>
+      <p>Prefer to work offline? Store applications in SQLite at <code>~/.offerplus/applications.db</code>. The local tracker works independently of OfferPlus.</p>
+      <p>Use your own role name in these examples. Set a status of <strong>Not started</strong>, <strong>In progress</strong>, <strong>Rejected</strong> or <strong>Done</strong>. Export to CSV or JSON at any time.</p>
+    </div>
+    <div class="examples">
+      <h3>Initialize and add a role</h3>
+      <div class="command"><code>swelist tracker init</code></div>
+      <div class="command"><code>swelist tracker add "Acme - Software Engineer" --status "Not started"</code></div>
+      <h3>After applying</h3>
+      <div class="command"><code>swelist tracker update "Acme - Software Engineer" --status "In progress"</code></div>
+      <div class="command"><code>swelist tracker list --status "In progress"</code></div>
+      <details>
+        <summary>Look up a role or export the tracker</summary>
+        <div class="command"><code>swelist tracker get "Acme - Software Engineer"</code></div>
+        <div class="command"><code>swelist tracker export --format json</code></div>
+      </details>
+    </div>
+  </section>
+
+  <div class="tint">
+    <div class="wrap split tools">
+      <section id="profile">
+        <span class="eyebrow">swelist profile</span>
+        <h2>Export your profile</h2>
+        <p>Create <code>~/.claude/profile.md</code> using the <a href="https://github.com/chenyuan99/swelist/blob/main/skills/profile.md">profile template</a>. Generate a standalone HTML report at <code>reports/profile.html</code> or choose another path.</p>
+        <div class="command"><code>swelist profile report</code></div>
+        <div class="command"><code>swelist profile report --output my-profile.html</code></div>
+        <p class="note">Review personal details, salary goals and integration settings before sharing the report.</p>
+      </section>
+      <section id="skills">
+        <span class="eyebrow">Claude Code skills</span>
+        <h2>Work with your agent</h2>
+        <p>Use the <a href="https://github.com/chenyuan99/swelist/tree/main/skills/swelist">swelist skill</a> to help an agent search listings, update your tracker and run JobGPT.</p>
+        <p>The <a href="https://github.com/chenyuan99/swelist/tree/main/skills/job-application-manager">job application manager</a> can use authorized Gmail access to find application emails and record updates in SQLite or Notion.</p>
+        <a href="https://github.com/chenyuan99/swelist/tree/main/skills">Browse skills on GitHub ↗</a>
+      </section>
+    </div>
+  </div>
+
+  <section id="resume" class="wrap split">
+    <div>
+      <span class="eyebrow">swelist resume</span>
+      <h2>Keep résumé versions offline</h2>
+      <p>Install the résumé extra in a Python 3.12+ virtual environment. Use a self-contained RenderCV YAML file. Each name is immutable and each output needs a new path.</p>
+      <div class="command"><code>pip install 'swelist[resume]'</code></div>
+      <p>Link a draft to a tracker entry or <a href="https://github.com/chenyuan99/swelist#track-the-file-you-actually-submitted">record a confirmed submission</a>. Everything stays in your local tracker.</p>
+    </div>
+    <div class="examples">
+      <div class="command"><code>swelist resume import base cv.yaml</code></div>
+      <div class="command"><code>swelist resume restore base draft.yml</code></div>
+      <p>Edit draft.yml before saving another version.</p>
+      <div class="command"><code>swelist resume save tailored draft.yml</code></div>
+      <div class="command"><code>swelist resume render tailored tailored.pdf</code></div>
+      <div class="command"><code>swelist resume history --company Acme --submissions</code></div>
+    </div>
+  </section>
+
+  <section id="jobgpt" class="wrap split">
+    <div>
+      <span class="eyebrow">swelist jobgpt</span>
+      <h2>Practice for interviews</h2>
+      <p>Ask a career question, prepare a company-specific answer or work through a behavioral question using the STAR method.</p>
+      <p>Install the AI extra and set your own <code>OPENAI_API_KEY</code> through your secret manager. JobGPT sends prompts and any supplied resume text to OpenAI. API charges may apply.</p>
+      <div class="command"><code>pip install "swelist[ai]"</code></div>
+    </div>
+    <div class="examples">
+      <h3>Ask for advice</h3>
+      <div class="command"><code>swelist jobgpt ask "How do I negotiate salary?"</code></div>
+      <h3>Explain why you chose a company</h3>
+      <div class="command"><code>swelist jobgpt why-company "Stripe" --background "5 years building payments APIs"</code></div>
+      <h3>Practice a behavioral answer</h3>
+      <div class="command"><code>swelist jobgpt behavioral "Tell me about a time you led a team"</code></div>
+      <p class="note">To include an existing text resume, append <code>--resume ./resume.txt</code> to the behavioral command.</p>
+    </div>
+  </section>
+
+  <section class="faq wrap">
+    <h2>Common questions</h2>
+    <details>
+      <summary>Where do the listings come from?</summary>
+      <p>Each search reads SimplifyJobs’ <a href="https://github.com/SimplifyJobs/Summer2027-Internships">Summer 2027 Internships</a> and <a href="https://github.com/SimplifyJobs/New-Grad-Positions">New Grad Positions</a> feeds. Saving refreshes the selected feed to check the listing is still available.</p>
+    </details>
+    <details>
+      <summary>Do I need an account or API key?</summary>
+      <p>Search and local tracking work without an account. <a href="#offerplus">Saving to OfferPlus</a> requires an OfferPlus key. <a href="#jobgpt">CLI interview prep</a> uses a separate OpenAI key.</p>
+    </details>
+    <details>
+      <summary>What if I’m unsure whether a save worked?</summary>
+      <p>Check <a href="/saved-jobs" target="_blank" rel="noopener noreferrer">Saved Jobs (sign-in required, new tab)</a> or retry the same command. OfferPlus counts saves and retries. It receives no search analytics.</p>
+    </details>
+    <details>
+      <summary>Which Python versions are tested?</summary>
+      <p>Continuous integration tests Python 3.9, 3.10, 3.11 and 3.12. See the <a href="https://github.com/chenyuan99/swelist#readme">installation guide</a> for setup instructions.</p>
+    </details>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <a class="logo" href="#top"><img src="/swelist/owlffer.svg" alt="" width="32" height="32">swelist</a>
+    <small>Open source · MIT License<br>Swelist · From the makers of <a href="/">OfferPlus</a></small>
+    <a href="#offerplus">Connect OfferPlus</a>
+    <a href="/saved-jobs" target="_blank" rel="noopener noreferrer">Saved Jobs ↗ (sign-in required, new tab)</a>
+    <a href="https://pypi.org/project/swelist/">PyPI ↗</a>
+    <a href="https://github.com/chenyuan99/swelist">GitHub ↗</a>
+  </div>
+</footer>
+</body>
+</html>
