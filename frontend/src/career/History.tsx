@@ -25,7 +25,7 @@ function Recorder({ job, version, owner, run }: Readonly<Props & { version: Resu
   }));
   return (
     <div className={card}>
-      <ExportChoice version={version} attach={setFile} />
+      <ExportChoice owner={owner} version={version} attach={setFile} />
       <p>
         Record only material already shared. This stores the selected version and current job description privately.
         Nothing is sent.
@@ -103,14 +103,14 @@ function Recorder({ job, version, owner, run }: Readonly<Props & { version: Resu
   );
 }
 
-function ExportChoice({ version, attach }: Readonly<{ version: ResumeVersion; attach: (f: File) => void }>) {
+function ExportChoice({ owner, version, attach }: Readonly<{ owner: string; version: ResumeVersion; attach: (f: File) => void }>) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button className={button} aria-expanded={open} onClick={() => setOpen(!open)}>
         Preview and export
       </button>
-      {open && <Export version={version} attach={attach} />}
+      {open && <Export owner={owner} version={version} attach={attach} />}
     </>
   );
 }

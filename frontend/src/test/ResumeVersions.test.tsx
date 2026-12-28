@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { compareResumeLines } from '../../../supabase/functions/_shared/resume-diff';
+import { Differences } from '../components/VersionReview';
 import { ResumeVersions } from '../components/ResumeVersions';
 import { deleteResumeVersion, linkResumeVersion, loadSavedResumes, saveResumeVersion } from '../services/resumeVersions';
 
@@ -207,4 +208,42 @@ it('aligns repeated and reordered bullets without treating insertions as moves',
   expect(compareResumeLines(text, 'b\na\na').map(row => row.change)).toEqual(['Moved', 'Moved', 'Unchanged']);
   const long = 'x\n'.repeat(10000);
   expect(compareResumeLines(long, long).every(row => row.change === 'Unchanged')).toBe(true);
+});
+
+//= openspec/changes/support-rendercv-yaml/specs/rendercv-workspace/spec.md#requirement-version-fidelity
+//# ResumeGPT SHALL save owner-scoped YAML snapshots with readable matching text and restore and download the selected source without altering plain versions or submitted files.
+it('writes source and projection together and restores the older design even with identical text', async () => {
+  const source = 'cv: {name: Example}\ndesign: {theme: classic}';
+  const saved = { ...version, resume_text: 'Example', rendercv_yaml: source };
+  const write = query(saved);
+  from.mockReturnValueOnce(write);
+  await saveResumeVersion(user, saved.name, 'Example', undefined, source);
+  expect(write.insert).toHaveBeenCalledWith({
+    user_id: user, name: saved.name, resume_text: 'Example', rendercv_yaml: source,
+  });
+  const onSelect = vi.fn();
+  from.mockReturnValueOnce(query([saved])).mockReturnValueOnce(query([])).mockReturnValueOnce(query([]));
+  render(<ResumeVersions userId={user} resumeText="Example" yaml={source.replace('classic', 'moderncv')}
+    selectedVersionId={null} onSelect={onSelect} dirty />);
+  fireEvent.click(await screen.findByText('Compare versions'));
+  expect(screen.getByText('Compare YAML source')).toBeInTheDocument();
+  vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true));
+  fireEvent.click(screen.getByText('Restore Backend as draft'));
+  expect(onSelect).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Restore Backend as draft'));
+  expect(onSelect).toHaveBeenCalledWith('Example', null, source);
+  vi.unstubAllGlobals();
+});
+
+it('shows blank lines and indentation changes in YAML block scalars while keeping text comparison normalized', () => {
+  const before = 'cv:\n  sections:\n    summary:\n      - |\n        First\n\n          Second';
+  const after = before.replace('\n\n          Second', '\n        Second');
+  const { rerender } = render(<Differences before={before} after={after} />);
+  expect(screen.getByText('No line changes.')).toBeVisible();
+  rerender(<Differences mode="source" before={before} after={after} />);
+  expect(screen.getByText('Removed')).toBeVisible();
+  expect(screen.getByText('Blank line')).toBeVisible();
+  expect(screen.getByText('Edited')).toBeVisible();
+  expect(screen.getByText('··········Second')).toBeVisible();
+  expect(screen.getByText('········Second')).toBeVisible();
 });

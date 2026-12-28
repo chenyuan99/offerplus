@@ -33,7 +33,7 @@ export function opportunityHref(tool: OpportunityTool, target: Target, versionId
 
 export async function readVersion(userId: string, id: string): Promise<ResumeVersion> {
   if (!uuid.test(id)) throw new Error('Invalid version');
-  const result = await supabase.from('resume_versions').select('id,name,resume_text,created_at')
+  const result = await supabase.from('resume_versions').select('id,name,resume_text,created_at,rendercv_yaml')
     .eq('user_id', userId).eq('id', id).single();
   if (result.error || !result.data) throw new Error('Version unavailable');
   return result.data;

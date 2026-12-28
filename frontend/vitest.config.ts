@@ -15,7 +15,8 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     coverage: {
       provider: 'v8',
-      reporter: ['text', 'json', 'html'],
+      allowExternal: true,
+      reporter: ['text', 'json', 'html', ['lcovonly', { projectRoot: '..' }]],
       exclude: ['node_modules/**', 'src/test/**', '**/*.d.ts', '**/*.config.*', '**/index.tsx']
     }
   }

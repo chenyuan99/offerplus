@@ -22,7 +22,8 @@ interface ResumeVersionsProps {
   userId: string;
   resumeText: string;
   selectedVersionId: string | null;
-  onSelect: (text: string, id: string | null) => void;
+  yaml?: string;
+  onSelect: (text: string, id: string | null, yaml?: string) => void;
   onEdit?: () => void;
   match?: MatchSummary | null;
   jobDescription?: string;
@@ -44,7 +45,7 @@ export function ResumeVersions(props: Readonly<ResumeVersionsProps>) {
 }
 
 function ResumeVersionsPanel({
-  ref, userId, resumeText, selectedVersionId, onSelect, onEdit, match, jobDescription = '', targetApplicationId, confirmedId, dirty, job, roleProfile,
+  ref, userId, resumeText, yaml, selectedVersionId, onSelect, onEdit, match, jobDescription = '', targetApplicationId, confirmedId, dirty, job, roleProfile,
 }: Readonly<ResumeVersionsProps>) {
   const [data, setData] = useState(EMPTY_DATA);
   const [name, setName] = useState('');
@@ -55,11 +56,11 @@ function ResumeVersionsPanel({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const draft = useRef({ text: resumeText, versionId: selectedVersionId });
+  const draft = useRef({ text: resumeText, versionId: selectedVersionId, yaml });
 
   useLayoutEffect(() => {
-    draft.current = { text: resumeText, versionId: selectedVersionId };
-  }, [resumeText, selectedVersionId]);
+    draft.current = { text: resumeText, versionId: selectedVersionId, yaml };
+  }, [resumeText, selectedVersionId, yaml]);
 
   useEffect(() => {
     let active = true;
@@ -74,7 +75,7 @@ function ResumeVersionsPanel({
   }, [userId]);
 
   const current = data.versions.find(version => version.id === selectedVersionId);
-  const currentSnapshot = current?.resume_text === resumeText;
+  const currentSnapshot = current?.resume_text === resumeText && (current.rendercv_yaml ?? undefined) === yaml;
   const existingLink = data.links.find(link => String(link.application_id) === applicationId);
   const linkedVersion = data.versions.find(version => version.id === existingLink?.resume_version_id);
 
@@ -91,13 +92,18 @@ function ResumeVersionsPanel({
     }
   }
 
+  function select(text: string, id: string | null, source?: string | null) {
+    if (source == null) onSelect(text, id);
+    else onSelect(text, id, source);
+  }
+
   async function save() {
     await run(async () => {
-      const version = await saveResumeVersion(userId, name, resumeText, roleProfile);
+      const version = await saveResumeVersion(userId, name, resumeText, roleProfile, yaml);
       setData(previous => ({ ...previous, versions: [version, ...previous.versions] }));
       setName('');
-      if (draft.current.text === resumeText && draft.current.versionId === selectedVersionId) {
-        onSelect(version.resume_text, version.id);
+      if (draft.current.text === resumeText && draft.current.yaml === yaml && draft.current.versionId === selectedVersionId) {
+        select(version.resume_text, version.id, version.rendercv_yaml);
       }
       setNotice('Resume version saved.');
     });
@@ -112,7 +118,7 @@ function ResumeVersionsPanel({
         versions: previous.versions.filter(version => version.id !== versionId),
         links: previous.links.filter(link => link.resume_version_id !== versionId),
       }));
-      if (draft.current.versionId === versionId) onSelect(draft.current.text, null);
+      if (draft.current.versionId === versionId) select(draft.current.text, null, draft.current.yaml);
       setNotice('Resume version deleted.');
     });
   }
@@ -130,8 +136,8 @@ function ResumeVersionsPanel({
   }
 
   function loadVersion(version: ResumeVersion, copy = false) {
-    if (dirty && version.resume_text !== resumeText && !window.confirm('Replace your unsaved resume edits?')) return;
-    onSelect(version.resume_text, copy ? null : version.id);
+    if (dirty && (version.resume_text !== resumeText || (version.rendercv_yaml ?? undefined) !== yaml) && !window.confirm('Replace your unsaved resume edits?')) return;
+    select(version.resume_text, copy ? null : version.id, version.rendercv_yaml);
     if (copy) onEdit?.();
   }
 
@@ -164,8 +170,8 @@ function ResumeVersionsPanel({
         <Timeline key={confirmedId ?? 'unconfirmed'} owner={userId} application={job.applicationId} draft={resumeText}
           recording={{ owner: userId, job: { ...job, description: jobDescription }, draft: resumeText, version: currentSnapshot ? current : undefined }} />
         {!currentSnapshot && <p>Select or save a version to export or record a past event.</p>}
-      </Panel> : current && currentSnapshot && <Panel title="Preview and export"><Export key={current.id} version={current}/></Panel>}
-      <VersionReview data={data} draft={resumeText} applicationId={targetApplicationId}
+      </Panel> : current && currentSnapshot && <Panel title="Preview and export"><Export key={current.id} version={current} owner={userId}/></Panel>}
+      <VersionReview yaml={yaml} data={data} draft={resumeText} applicationId={targetApplicationId}
         confirmedId={confirmedId} disabled={locked} restore={version => loadVersion(version, true)} />
       {notice && <output className="block text-sm text-green-700">{notice}</output>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -176,7 +182,7 @@ function ResumeVersionsPanel({
             value={selectedVersionId ?? ''} onChange={event => {
               const version = data.versions.find(item => item.id === event.target.value);
               if (version) loadVersion(version);
-              else onSelect(resumeText, null);
+              else select(resumeText, null, yaml);
             }}>
             <option value="">Current editable resume text</option>
             {data.versions.map(version => <option key={version.id} value={version.id}>{version.name}</option>)}
@@ -194,7 +200,7 @@ function ResumeVersionsPanel({
               value={name} maxLength={MAX_RESUME_VERSION_NAME_LENGTH} onChange={event => setName(event.target.value)} />
             <button type="button" className={buttonClass}
               disabled={locked || !name.trim() || !resumeText.trim() || resumeText.length > MAX_RESUME_VERSION_LENGTH}
-              onClick={() => { void save(); }}>Save current text</button>
+              onClick={() => { void save(); }}>{yaml === undefined ? 'Save current text' : 'Save RenderCV version'}</button>
           </div>
           {resumeText.length > MAX_RESUME_VERSION_LENGTH && (
             <p className="text-sm text-gray-600">Saved versions can contain at most 20,000 characters.</p>

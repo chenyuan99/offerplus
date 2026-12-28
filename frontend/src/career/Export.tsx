@@ -1,3 +1,4 @@
+import { RenderCvExport } from '../components/RenderCvExport';
 import { recordUsage } from './usage';
 import { useEffect, useState } from 'react';
 import type { ResumeVersion } from '../services/resumeVersions';
@@ -5,7 +6,25 @@ import { input, button, card, download } from './ui';
 import type { renderDocuments } from './documents';
 
 type Output = Awaited<ReturnType<typeof renderDocuments>>;
-export function Export({ version, attach }: Readonly<{ version: ResumeVersion; attach?: (file: File) => void }>) {
+type Props = { version: ResumeVersion; owner: string; attach?: (file: File) => void };
+export function Export(props: Readonly<Props>) {
+  const source = props.version.rendercv_yaml;
+  if (!source) return <TextExport {...props} />;
+  return <div className="space-y-4">
+    <RenderCvExport key={props.version.id} source={source} owner={props.owner} attach={props.attach} />
+    <LegacyLayout {...props} />
+  </div>;
+}
+
+function LegacyLayout(props: Readonly<Props>) {
+  const [open, setOpen] = useState(false);
+  return <details onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary>Plain text layout · PDF and DOCX</summary>
+    {open && <TextExport {...props} />}
+  </details>;
+}
+
+function TextExport({ version, attach }: Readonly<Props>) {
   const [sections, setSections] = useState(() =>
     version.resume_text.split(/\r?\n\s*\r?\n/).map((text, id) => ({ text, id })),
   );

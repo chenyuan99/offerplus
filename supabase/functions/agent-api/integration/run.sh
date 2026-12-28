@@ -56,6 +56,9 @@ psql < "$MIGRATIONS/20261107_application_events_and_soft_delete.sql"
 
 psql < "$MIGRATIONS/20261207000000_employer_cooldowns.sql"
 psql < "$MIGRATIONS/20261207190000_resume_versions.sql"
+for _ in 1 2; do
+  psql < "$MIGRATIONS/20261228010000_rendercv_source.sql"
+done
 psql < resume_versions_rls.sql
 for pass in 1 2; do
   psql < "$MIGRATIONS/20261213010000_chrome_extension.sql"

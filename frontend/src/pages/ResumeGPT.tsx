@@ -14,6 +14,7 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { supabase } from '../lib/supabase';
 import { ResumeVersions } from '../components/ResumeVersions';
+import { RenderCvEditor } from '../components/RenderCvEditor';
 import { ResumeImport } from '../components/ResumeImport';
 import { OpportunityActions } from '../components/OpportunityActions';
 import { workspaceHref, type JobSelection } from '../services/resumeOpportunity';
@@ -283,6 +284,10 @@ function hasResumeEdits(text: string, savedProfile: string, profileLoaded: boole
   return hasVersion && text === '';
 }
 
+function initialYaml(kept: { resume?: string; yaml?: string } | undefined, selection?: JobSelection) {
+  return kept?.resume === undefined ? selection?.version?.rendercv_yaml ?? undefined : kept.yaml;
+}
+
 function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selection?: JobSelection }>) {
   const job = selection?.job;
   const drafts = useContext(WorkspaceDrafts);
@@ -291,6 +296,8 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
   const [kept] = useState(() => drafts?.get(draftKey));
   const [roleProfile, setRoleProfile] = useState<string>();
   const [confirmedId, setConfirmedId] = useState(job?.confirmedId ?? null);
+  const [yaml, setYaml] = useState(() => initialYaml(kept, selection));
+  const [editorKey, setEditorKey] = useState(0);
   const [resumeText, setResumeText] = useState(kept?.resume ?? selection?.version?.resume_text ?? '');
   const [jobDescription, setJobDescription] = useState(kept?.description ?? job?.description ?? '');
   const [savedDescription, setSavedDescription] = useState(job?.description ?? '');
@@ -306,17 +313,17 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
   const [error, setError] = useState('');
   const resumeEditor = useRef<HTMLTextAreaElement>(null);
   const versions = useRef<HTMLElement>(null);
-  const editResume = () => focusSection(resumeEditor.current);
+  const editResume = () => focusSection(resumeEditor.current ?? document.getElementById('rendercv-editor'));
   const [revision, setRevision] = useState(0);
   const edited = useRef(Boolean(selection?.version) || kept?.resume !== undefined);
   const resumeDirty = !selectedVersionId && (revision > 0 || kept?.resume !== undefined)
-    && hasResumeEdits(resumeText, profileText, profileLoaded, Boolean(selection?.version ?? job?.draftId));
+    && (yaml !== undefined || hasResumeEdits(resumeText, profileText, profileLoaded, Boolean(selection?.version ?? job?.draftId)));
   const bookmarkChanged = Boolean(job?.savedJobId) && selectedVersionId !== savedBookmarkVersion
     && (!selection?.explicitVersionId || revision > 0 || kept?.versionId !== undefined);
   const jobDirty = jobDescription !== savedDescription || bookmarkChanged;
 
   useRememberDraft(draftKey, {
-    resumeText, resumeDirty, jobDescription, savedDescription, selectedVersionId, bookmarkChanged,
+    resumeText, resumeDirty, yaml, jobDescription, savedDescription, selectedVersionId, bookmarkChanged,
   });
 
   useEffect(() => {
@@ -337,12 +344,14 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
     return () => { active = false; };
   }, [userId]);
 
-  function updateResume(text: string, versionId: string | null = null) {
+  function updateResume(text: string, versionId: string | null = null, source?: string, fromEditor = false) {
+    if (!fromEditor) setEditorKey(key => key + 1);
+    setYaml(source);
     edited.current = true;
     setRevision(value => value + 1);
     setResumeText(text);
     setSelectedVersionId(versionId);
-    if (versionId) setRoleProfile(undefined);
+    if (versionId || source !== undefined) setRoleProfile(undefined);
     setProfileMessage('');
     if (text !== resumeText) setAnalysis(null);
     setError('');
@@ -368,6 +377,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
   }
 
   function useEvidence(text: string, role?: string) {
+    if (yaml !== undefined && !window.confirm('Replace your RenderCV draft with plain text?')) return;
     updateResume(text);
     setRoleProfile(role);
     if (jobDescription.trim() && text.trim()) setAnalysis(analyzeResume(text,jobDescription));
@@ -426,6 +436,9 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
       <section className="rounded-xl border border-gray-200 bg-white shadow-sm" aria-label="Resume and job description">
         <div className="grid gap-5 p-4 sm:p-6 md:grid-cols-2 md:gap-6">
           <div className="min-w-0 space-y-2">
+            <RenderCvEditor key={editorKey} owner={userId} source={yaml} text={resumeText}
+              change={(text, id, source) => updateResume(text, id, source, true)} />
+            {yaml === undefined && <>
             <TextEditor inputRef={resumeEditor} id="resume-text" label="Resume text" value={resumeText}
               placeholder="Paste your resume or load a saved version" onChange={updateResume} />
             <ResumeImport key={revision} onReplace={text => { if (text !== resumeText) updateResume(text); }} />
@@ -442,6 +455,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
                   onClick={() => void saveAsProfile()}>Save as profile resume</button>}
               <a href="/profile#resume-settings" className="py-2 text-gray-600 underline underline-offset-4">Manage profile resume</a>
             </div>
+            </>}
             {profileError && <output className="block text-sm text-gray-600">{profileError}</output>}
             {profileMessage && <output className="block text-sm text-green-700">{profileMessage}</output>}
           </div>
@@ -473,7 +487,7 @@ function ResumeWorkspace({ userId, selection }: Readonly<{ userId: string; selec
         <CareerLibrary owner={userId} analysis={analysis} resume={resumeText} job={jobDescription} role={roleProfile} dirty={resumeDirty} replace={useEvidence}/>
       </Panel>
       {review && resumeDirty && <p className="text-sm text-gray-600">Save your draft as a named version before switching jobs.</p>}
-      <ResumeVersions job={job} roleProfile={roleProfile} ref={versions} userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
+      <ResumeVersions yaml={yaml} job={job} roleProfile={roleProfile} ref={versions} userId={userId} resumeText={resumeText} selectedVersionId={selectedVersionId}
         jobDescription={jobDescription} targetApplicationId={job?.applicationId} confirmedId={confirmedId} dirty={resumeDirty}
         onSelect={updateResume} onEdit={editResume} match={analysis} />
       <div className={analysis ? 'grid items-start gap-5 md:grid-cols-2' : undefined}>
