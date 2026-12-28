@@ -99,6 +99,14 @@ struct ApplicationDraft {
 
 enum ApplicationSaveError: Error {
     case rejected, unconfirmed
+
+    //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-safe-retry
+    //# The Add Application form SHALL allow a failed submission to be retried only after a preflight failure or a confirmed database rejection.
+    init(postgrestCode: String?) {
+        // The SDK also decodes message-only gateway failures as PostgrestError.
+        // SQLSTATE 42501 proves PostgreSQL denied the write.
+        self = postgrestCode == "42501" ? .rejected : .unconfirmed
+    }
 }
 
 //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-owned-submission
@@ -169,12 +177,10 @@ struct ApplicationInsert: Encodable {
 
         // PostgREST represents a date-only input to timestamptz as midnight UTC.
         if row.date_applied == dateApplied { return true }
-        let timestamp = ISO8601DateFormatter()
-        let midnight = timestamp.date(from: dateApplied + "T00:00:00Z")
-        if let instant = timestamp.date(from: row.date_applied) { return instant == midnight }
-        timestamp.formatOptions.insert(.withFractionalSeconds)
-        guard let instant = timestamp.date(from: row.date_applied) else { return false }
-        return instant == midnight
+        let timestamp = Date.ISO8601FormatStyle(timeZoneSeparator: .colon,
+                                               includingFractionalSeconds: row.date_applied.contains("."))
+        guard let instant = row.date_applied.wholeMatch(of: timestamp)?.output else { return false }
+        return instant == ISO8601DateFormatter().date(from: dateApplied + "T00:00:00Z")
     }
 }
 

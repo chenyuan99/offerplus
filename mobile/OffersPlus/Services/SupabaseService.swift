@@ -198,8 +198,8 @@ class ApplicationService {
                 .single()
                 .execute()
                 .value
-        } catch is PostgrestError {
-            throw ApplicationSaveError.rejected
+        } catch let error as PostgrestError {
+            throw ApplicationSaveError(postgrestCode: error.code)
         }
     }
 

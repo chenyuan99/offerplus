@@ -69,7 +69,7 @@ Deletion requires a signed-in owner, typed confirmation and a final destructive 
 
 ### Applications
 
-- Add requires a company and role with visible text. Keep the draft on failure. When the result is uncertain, explain that closing the sheet refreshes the list. Offer a refresh retry if the list cannot be verified. Reserve the saved notice for a confirmed response.
+- Add requires a company and role with visible text. Keep the draft on failure. Pin recovery guidance above the keyboard and move accessibility focus to it. Allow retry after sign-in failure or a confirmed denial. When the result is uncertain, disable Add and explain that closing the sheet refreshes the list. Offer a refresh retry if the list cannot be verified. Reserve the saved notice for a confirmed response.
 - Six tappable stage counts use 44 pt targets. The selected stage combines with company and title search. The filter menu exposes individual stages.
 - The mint Owl’ffer banner opens the same group as Prep, including interviews, online assessments and virtual onsites.
 - Rows show a 44 pt employer mark, company, colored status, up to two lines of job title and a secondary date. Status text adjusts brightness for contrast.

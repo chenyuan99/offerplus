@@ -22,9 +22,20 @@ The iOS tracker SHALL submit and acknowledge a new application only for the acco
 - **WHEN** the account changes during submission or the returned row has a different owner
 - **THEN** the tracker does not display the row or confirm success
 
-#### Scenario: Rejected request
-- **WHEN** a request fails before creating a row
-- **THEN** the tracker allows a manual retry without claiming success or automatically resubmitting
+### Requirement: Safe retry
+The Add Application form SHALL allow a failed submission to be retried only after a preflight failure or a confirmed database rejection.
+
+#### Scenario: Permission denial
+- **WHEN** the session check fails before submission or PostgreSQL rejects the insert with permission code 42501
+- **THEN** the user can retry the draft manually without an automatic insert
+
+#### Scenario: Gateway timeout
+- **WHEN** a submitted insert returns an error without evidence of rejection, including a message-only HTTP 504
+- **THEN** the draft stays unconfirmed with Add disabled and leaving the form starts read-only verification
+
+#### Scenario: Failure while editing notes
+- **WHEN** the user submits with the Notes keyboard open and the result is rejected or unconfirmed
+- **THEN** the draft stays open with the recovery guidance visible above the keyboard and available to assistive technology
 
 ### Requirement: Required details
 The Add Application form SHALL require a nonblank company and job title.
@@ -40,8 +51,12 @@ The iOS tracker SHALL confirm a save only when the returned role, company, links
 - **WHEN** a successful response changes a submitted value or omits submitted notes
 - **THEN** the form keeps the draft, warns that the save is unconfirmed and adds no row from that response
 
+#### Scenario: Malformed timestamp
+- **WHEN** a timestamp has a valid prefix followed by extra characters
+- **THEN** the tracker keeps the draft unconfirmed
+
 #### Scenario: Normalized representation
-- **WHEN** the database returns the selected day as a UTC timestamp and absent optional fields as null
+- **WHEN** the database returns the selected day as a date or equivalent midnight UTC instant with optional fractional seconds or a time zone offset and absent optional fields as null
 - **THEN** the matching application can be confirmed
 
 ### Requirement: Unconfirmed save recovery

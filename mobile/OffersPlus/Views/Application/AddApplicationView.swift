@@ -6,6 +6,7 @@ struct AddApplicationView: View {
     @State private var isSaving = false
     @State private var error: String?
     @State private var unconfirmed = false
+    @AccessibilityFocusState private var showingGuidance: Bool
 
     let owner: UUID
     let onAdd: (ApplicationInsert) async throws -> Void
@@ -40,11 +41,17 @@ struct AddApplicationView: View {
                     TextEditor(text: $draft.notes)
                         .frame(minHeight: 80)
                 }
-
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let error {
-                    Section {
-                        Text(error).foregroundStyle(.red).font(.caption)
-                    }
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                        .background(.regularMaterial)
+                        .accessibilityFocused($showingGuidance)
+                        .onAppear { showingGuidance = true }
                 }
             }
             .disabled(isSaving)
@@ -73,7 +80,7 @@ struct AddApplicationView: View {
             dismiss()
         } catch ApplicationSaveError.unconfirmed {
             unconfirmed = true
-            error = "Couldn’t confirm the save. Close this form to refresh your applications before trying again."
+            error = "Couldn’t confirm the save. Close to refresh your applications before trying again."
         } catch {
             self.error = "Couldn’t save this application. Check your sign-in and try again."
         }

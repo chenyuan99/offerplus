@@ -237,9 +237,17 @@ struct TrackerTests {
         }
         let saved = try await request.submit(sessionOwner: { owner }, send: { _ in original })
         precondition(saved.id == original.id)
-        var fractional = original
-        fractional.date_applied = request.dateApplied + "T00:00:00.000Z"
-        _ = try await request.submit(sessionOwner: { owner }, send: { _ in fractional })
+        for suffix in ["", "T00:00:00Z", "T00:00:00.000Z", "T01:30:00.000000+01:30"] {
+            var normalized = original
+            normalized.date_applied = request.dateApplied + suffix
+            _ = try await request.submit(sessionOwner: { owner }, send: { _ in normalized })
+        }
+        for suffix in ["T00:00:00ZNOTADATE", "T00:00:00.000Z!", "T00:00:00+00:00 ", "T00:00:00.000001Z"] {
+            var invalid = original
+            invalid.date_applied = request.dateApplied + suffix
+            let result = try? await request.submit(sessionOwner: { owner }, send: { _ in invalid })
+            precondition(result == nil, "Confirmed an invalid application timestamp: \(suffix)")
+        }
     }
 
     //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-unconfirmed-save-recovery
@@ -307,11 +315,24 @@ struct TrackerTests {
         await vm.load()
         precondition(vm.applications.map(\.id) == [1, 2, 3] && vm.notice == nil && attempts == 3)
 
-        await attempt { _ in throw ApplicationSaveError.rejected }
-        precondition(vm.canAdd && vm.notice == nil && attempts == 4)
-        await attempt { _ in row(4) }
+        //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-safe-retry
+        //# The Add Application form SHALL allow a failed submission to be retried only after a preflight failure or a confirmed database rejection.
+        // A message-only gateway timeout can arrive after PostgreSQL committed.
+        await attempt { _ in
+            service.rows.append(row(4))
+            throw ApplicationSaveError(postgrestCode: nil)
+        }
+        await attempt { _ in preconditionFailure("Resubmitted an uncertain write") }
+        precondition(vm.needsVerification && !vm.canAdd && attempts == 4)
         await vm.finishAdding()
-        precondition(vm.notice?.kind == .saved && vm.applications.first?.id == 4 && attempts == 5)
+        precondition(vm.applications.map(\.id) == [1, 2, 3, 4] && vm.notice == nil)
+        precondition(ApplicationSaveError(postgrestCode: "504") == .unconfirmed)
+
+        await attempt { _ in throw ApplicationSaveError(postgrestCode: "42501") }
+        precondition(vm.canAdd && vm.notice == nil && attempts == 5)
+        await attempt { _ in row(5) }
+        await vm.finishAdding()
+        precondition(vm.notice?.kind == .saved && vm.applications.first?.id == 5 && attempts == 6)
     }
 
     static func main() async throws {
