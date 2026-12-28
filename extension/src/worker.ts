@@ -68,6 +68,13 @@ async function connect() {
   })
 }
 
+async function panelGrant(session: Session, connection: string) {
+  const expires = Date.parse(session.expires_at)
+  if (connection !== session.identity || !Number.isFinite(expires) || expires <= Date.now())
+    throw new Error('Account changed. Reconnect OfferPlus.')
+  return request('/auth/extension/panel', {}, session.access)
+}
+
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
   if (tab?.id === undefined) throw new Error('Open an HTTPS job listing.')
@@ -92,7 +99,16 @@ async function capture(expectedKey?: string): Promise<Snapshot> {
   const connection = connected ? session?.identity : undefined
   const documentId = injection.documentId
   const key = scope + JSON.stringify([documentId, listing, connection, connected ? expires : null])
-  return { listing, key, connected, tabId, windowId, documentId, connection, expires: connected ? expires : undefined }
+  return {
+    listing,
+    key,
+    connected,
+    tabId,
+    windowId,
+    documentId,
+    connection,
+    expires: connected ? expires : undefined,
+  }
 }
 async function verify(key: string, link: string) {
   const snapshot = await capture(key)
@@ -109,11 +125,7 @@ async function run(msg: Message) {
   if (msg.type === 'connect') return connect()
   const session = await current()
   if (!session) throw new Error('Connect OfferPlus first.')
-  if (msg.type === 'panelGrant') {
-    if (msg.connection !== session.identity || !(Date.parse(session.expires_at) > Date.now()))
-      throw new Error('Account changed. Reconnect OfferPlus.')
-    return request('/auth/extension/panel', {}, session.access)
-  }
+  if (msg.type === 'panelGrant') return panelGrant(session, msg.connection)
   if (msg.type === 'disconnect') {
     try {
       await request('/auth/extension/revoke', {}, session.access)
@@ -210,12 +222,11 @@ export function startWorker() {
     run(msg)
       .then((value) => reply({ value }))
       .catch(async (error) => {
-        const message =
-          error instanceof TypeError || error?.name === 'TimeoutError'
-            ? 'Connection lost. Result unconfirmed. Retry safely.'
-            : error.message.includes('Cannot access')
-              ? 'Open the toolbar popup on this listing to allow access.'
-              : error.message
+        let message = error.message
+        if (error instanceof TypeError || error?.name === 'TimeoutError')
+          message = 'Connection lost. Result unconfirmed. Retry safely.'
+        else if (message.includes('Cannot access'))
+          message = 'Open the toolbar popup on this listing to allow access.'
         reply({ error: message, disconnected: !(await current()) })
       })
     return true

@@ -94,7 +94,7 @@ export function usePanel(
   useEffect(() => {
     if (!panel || !snapshot?.expires) return
     const timer = setTimeout(
-      () => callbacks.current.pause('Session expired. Reconnect OfferPlus.', true),
+      () => callbacks.current.pause('Session expired. Review the current tab, then reconnect OfferPlus.', true),
       Math.max(0, snapshot.expires - Date.now()),
     )
     return () => clearTimeout(timer)

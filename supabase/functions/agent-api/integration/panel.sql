@@ -8,7 +8,7 @@ DECLARE
   alice CONSTANT uuid := '11111111-1111-1111-1111-111111111111';
   bob CONSTANT uuid := '22222222-2222-2222-2222-222222222222';
   link CONSTANT text := 'https://jobs.lever.co/one/385';
-  employer CONSTANT text := 'Example';
+  employer CONSTANT text := 'Transfer Studio';
   role_name CONSTANT text := 'Designer';
   site CONSTANT text := 'Lever';
   prior jsonb;
@@ -41,9 +41,9 @@ BEGIN
   EXCEPTION WHEN unique_violation THEN NULL; END;
   IF NOT EXISTS (SELECT FROM public.resume_opportunities WHERE application_id=app AND description='Current')
     THEN RAISE EXCEPTION 'Overwrote an ambiguous match'; END IF;
+  INSERT INTO public.extension_grants(id,user_id,redirect_uri,challenge,token_hash,scopes,expires_at)
+VALUES('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaaa',alice,'callback','test','example',ARRAY['resume_panel:read'],now()+interval '1 minute');
 END $$;
-INSERT INTO public.extension_grants(id,user_id,redirect_uri,challenge,token_hash,scopes,expires_at)
-VALUES('aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaaa','11111111-1111-1111-1111-111111111111','callback','test','example',ARRAY['resume_panel:read'],now()+interval '1 minute');
 SET LOCAL ROLE authenticated;
 --= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-confirmed-original
 --# The workspace SHALL confirm only an explicitly chosen owned employer event with verified original bytes independently of version selection, linking and application tracking.
@@ -51,6 +51,7 @@ DO $$
 DECLARE
   alice CONSTANT uuid := '11111111-1111-1111-1111-111111111111';
   bob CONSTANT uuid := '22222222-2222-2222-2222-222222222222';
+  callback_url CONSTANT text := 'callback';
   token CONSTANT uuid := 'aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
   app bigint;
   v uuid;
@@ -61,9 +62,9 @@ DECLARE
 BEGIN
   PERFORM set_config('request.jwt.claim.sub',alice::text,true);
   INSERT INTO public.applications(user_id,job_link) VALUES(alice,'https://example.test/private') RETURNING id INTO app;
-  IF NOT public.verify_chrome_panel(alice,token,'callback',app,NULL)
+  IF NOT public.verify_chrome_panel(alice,token,callback_url,app,NULL)
     OR public.verify_chrome_panel(alice,token,'other',app,NULL)
-    OR public.verify_chrome_panel(alice,token,'callback',app,gen_random_uuid())
+    OR public.verify_chrome_panel(alice,token,callback_url,app,gen_random_uuid())
     THEN RAISE EXCEPTION 'Wrong pairing'; END IF;
   INSERT INTO public.resume_versions(user_id,name,resume_text) VALUES(alice,'Test','Java') RETURNING id INTO v;
   INSERT INTO public.resume_events(user_id,application_id,kind,method,occurred_on,employer,role,description,version_id,version_name,resume_text,file_name,document)
@@ -89,10 +90,10 @@ BEGIN
     OR EXISTS (SELECT FROM public.application_resume_versions WHERE application_id=app)
     THEN RAISE EXCEPTION 'Wrong file or link'; END IF;
   INSERT INTO public.applications(user_id,job_link) VALUES(alice,'https://example.test/private');
-  IF public.verify_chrome_panel(alice,token,'callback',app,NULL)
+  IF public.verify_chrome_panel(alice,token,callback_url,app,NULL)
     THEN RAISE EXCEPTION 'Accepted duplicate job on return'; END IF;
   PERFORM set_config('request.jwt.claim.sub',bob::text,true);
-  IF public.verify_chrome_panel(alice,token,'callback',app,NULL) OR public.verify_chrome_panel(bob,token,'callback',app,NULL)
+  IF public.verify_chrome_panel(alice,token,callback_url,app,NULL) OR public.verify_chrome_panel(bob,token,callback_url,app,NULL)
     THEN RAISE EXCEPTION 'Foreign grant'; END IF;
   BEGIN
     PERFORM public.confirm_original_event(alice,app,b,v,checksum_b,a);

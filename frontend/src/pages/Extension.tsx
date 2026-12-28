@@ -89,8 +89,8 @@ export function ConnectExtension() {
       </p>
       <p>
         The extension can save a description to ResumeGPT after review, read and save jobs, check application history, cooldowns and H-1B filings, and
-        record applications you confirm. It cannot submit to employers or read your resume text. When you choose Share and return in ResumeGPT,
-        the side panel can show version labels, linked and confirmed status, and job keyword matches for this job.
+        record applications you confirm. It cannot submit to employers or read your resume text. When you choose Share summary and return to job in ResumeGPT,
+        the panel can show version names and IDs, the confirmed event ID and sent date, keyword coverage and counts.
         File contents and evidence excerpts stay in OfferPlus.
       </p>
       <p className="text-sm break-all">

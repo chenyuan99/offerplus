@@ -10,26 +10,49 @@ export type PanelSummary = {
   selected: string | null;
   label: string;
   linked: string | null;
+  linkedName: string | null;
+  sentDate: string | null;
+  confirmedName: string | null;
   confirmed: string | null;
   confirmedVersion: string | null;
   coverage: number | null;
   groups: Qualification[];
 };
-export type WorkspaceAction = 'preview' | 'switch' | 'tailor' | 'evidence' | 'history';
+export type WorkspaceAction = 'preview' | 'switch' | 'tailor' | 'evidence' | 'history' | 'original';
+
+function name(value: unknown) {
+  return typeof value === 'string' && Boolean(value.trim()) && value.length <= 120 && !/[\r\n]/.test(value);
+}
+function validDate(value: string | null) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const time = Date.parse(value);
+  return Number.isFinite(time) && time <= Date.now() && new Date(time).toISOString().slice(0, 10) === value;
+}
 
 export function readSummary(input: unknown): PanelSummary | null {
   if (!input || typeof input !== 'object') return null;
-  const { selected, label, linked, confirmed, confirmedVersion, coverage, groups } = input as PanelSummary;
+  const {
+    selected,
+    label,
+    linked,
+    linkedName,
+    confirmedName,
+    sentDate,
+    confirmed,
+    confirmedVersion,
+    coverage,
+    groups,
+  } = input as PanelSummary;
   if (
     ![selected, linked, confirmed, confirmedVersion].every(
       (id) =>
         id === null ||
         (typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)),
     ) ||
-    Boolean(confirmed) !== Boolean(confirmedVersion) ||
-    typeof label !== 'string' ||
-    !label.trim() ||
-    label.length > 120 ||
+    !name(label) ||
+    (linked ? !name(linkedName) : linkedName !== null) ||
+    (confirmedVersion ? !name(confirmedName) : confirmedName !== null) ||
+    (confirmed ? !confirmedVersion || !validDate(sentDate) : sentDate !== null) ||
     !(coverage === null || (Number.isFinite(coverage) && coverage >= 0 && coverage <= 100)) ||
     !Array.isArray(groups) ||
     groups.length > 3 ||
@@ -46,6 +69,9 @@ export function readSummary(input: unknown): PanelSummary | null {
     selected,
     label,
     linked,
+    linkedName,
+    confirmedName,
+    sentDate,
     confirmed,
     confirmedVersion,
     coverage,

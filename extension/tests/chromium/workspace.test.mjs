@@ -41,10 +41,41 @@ const events = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222
     version_name: first.name,
     resume_text: first.resume_text,
     file_name: 'same.pdf',
-    document: '\\x' + bytes.toString('hex'),
+    document: String.raw`\x` + bytes.toString('hex'),
     checksum: createHash('sha256').update(bytes).digest('hex'),
   }
 })
+
+function serveBuild(path, res) {
+  if (path === '/resumegpt') {
+    const session = {
+      user,
+      access_token: 'example',
+      refresh_token: 'example',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+    }
+    const html = readFileSync('../frontend/dist/index.html', 'utf8')
+    res.setHeader('Content-Type', 'text/html')
+    return res.end(
+      html.replace(
+        '<head>',
+        '<head><script>localStorage.setItem("sb-workspace-auth-token",' +
+          JSON.stringify(JSON.stringify(session)) +
+          ')</script>',
+      ),
+    )
+  }
+  res.setHeader(
+    'Content-Type',
+    { js: 'text/javascript', css: 'text/css' }[path.split('.').at(-1)] ?? 'image/svg+xml',
+  )
+  try {
+    return res.end(readFileSync('../frontend/dist' + path))
+  } catch {
+    res.writeHead(404)
+    return res.end()
+  }
+}
 
 // Serve the built app on loopback. Only auth, PostgREST and extension API data are synthetic.
 export async function workspaceServer() {
@@ -52,7 +83,7 @@ export async function workspaceServer() {
   const key = join(dir, 'key.pem')
   const cert = join(dir, 'cert.pem')
   execFileSync(
-    'openssl',
+    '/usr/bin/openssl',
     [
       'req',
       '-x509',
@@ -78,36 +109,7 @@ export async function workspaceServer() {
       res.setHeader('Content-Type', 'application/json')
       res.end(JSON.stringify(data))
     }
-    if (path === '/resumegpt') {
-      const session = {
-        user,
-        access_token: 'example',
-        refresh_token: 'example',
-        expires_at: Math.floor(Date.now() / 1000) + 3600,
-      }
-      const html = readFileSync('../frontend/dist/index.html', 'utf8')
-      res.setHeader('Content-Type', 'text/html')
-      return res.end(
-        html.replace(
-          '<head>',
-          '<head><script>localStorage.setItem("sb-workspace-auth-token",' +
-            JSON.stringify(JSON.stringify(session)) +
-            ')</script>',
-        ),
-      )
-    }
-    if (/^\/(assets|icons)\/[a-z0-9._-]+$/i.test(path)) {
-      res.setHeader(
-        'Content-Type',
-        path.endsWith('.js') ? 'text/javascript' : path.endsWith('.css') ? 'text/css' : 'image/svg+xml',
-      )
-      try {
-        return res.end(readFileSync('../frontend/dist' + path))
-      } catch {
-        res.writeHead(404)
-        return res.end()
-      }
-    }
+    if (path === '/resumegpt' || /^\/(assets|icons)\/[a-z0-9._-]+$/i.test(path)) return serveBuild(path, res)
     const table = path.split('/').at(-1)
     if (table === 'user') return json(user)
     let raw = ''
@@ -226,6 +228,12 @@ export async function testWorkspace({
   assert.equal(await description.inputValue(), fixture.description)
   assert.equal(await versions.inputValue(), first.id)
   assert.equal(fixture.grants, 0)
+  await visible('Back to job without sharing')
+  await click('Back to job without sharing')
+  await visible('Preview résumé')
+  assert.equal(fixture.grants, 0)
+  assert.doesNotMatch(await text(), /Working version|Confirmed sent file/)
+  await click('Switch version')
   fixture.allow = false
   await share.click()
   await page.getByText(/Could not verify this job/).waitFor()
@@ -251,7 +259,7 @@ export async function testWorkspace({
   await page.waitForFunction(() => !document.body.innerText.includes('Checking the job and your account'))
   assert.doesNotMatch(await text(), /Selected|Studio · aaaaaaaa/)
   await share.click()
-  await visible('Studio · aaaaaaaa')
+  await visible('Version aaaaaaaa')
   await click('Switch version')
   await page.waitForFunction(() => document.activeElement.id === 'saved-resume-version')
   //= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-mounted-workspace
@@ -266,12 +274,12 @@ export async function testWorkspace({
   page.once('dialog', (dialog) => dialog.accept())
   await versions.selectOption(second.id)
   await share.click()
-  await visible('Product · bbbbbbbb')
+  await visible('Version bbbbbbbb')
   await click('Preview résumé')
   await page.locator('#panel-preview[open]').waitFor()
   assert.equal(await page.locator('#panel-preview pre').last().textContent(), yaml)
   await share.click()
-  await visible('Product · bbbbbbbb')
+  await visible('Version bbbbbbbb')
   await click('Tailor in ResumeGPT')
   await page.waitForFunction(() => document.activeElement.id === 'job-description')
   assert.equal(await versions.inputValue(), second.id)
@@ -308,10 +316,17 @@ export async function testWorkspace({
     .screenshot({ path: output + '/private-history.png' })
   await share.click()
   await visible('Event 22222222')
+  await visible('2026-01-02')
+  for (const width of [320, 360, 400, 160, 180, 200]) {
+    await size(width, 820)
+    await screenshot('return-' + width)
+  }
   await size(280, 820)
   await screenshot('panel-return')
   await size(160, 410)
-  assert.match(await text(), /Product · bbbbbbbb[\s\S]*Linked[\s\S]*aaaaaaaa/)
+  const details = (await text()).split('Linked to application')
+  assert.ok(details[0].includes('Product') && details[0].includes('bbbbbbbb'))
+  assert.ok(details[1].includes('Studio') && details[1].includes('aaaaaaaa'))
   assert.doesNotMatch(await text(), /same.pdf|Private sample|Kubernetes|headline/)
   assert.equal(await jobPage.locator('textarea').inputValue(), 'private sentinel')
   assert.deepEqual(fixture.writes, [])
@@ -320,6 +335,12 @@ export async function testWorkspace({
     await chrome.storage.local.get(null),
   ])
   assert.doesNotMatch(JSON.stringify(stored), /Product|sample|bbbbbbbb|same.pdf|R123|requirements/)
+  await click('Inspect confirmed file')
+  await page.waitForFunction(() => document.activeElement.id.startsWith('event-22222222'))
+  assert.equal(await page.getByText(/Confirmed sent file · same.pdf · 2026-01-02/).count(), 1)
+  assert.equal(await page.getByRole('button', { name: /Confirm I submitted this file/ }).count(), 1)
+  await visible('Working version · Product')
+  await screenshot('panel-workspace')
   await session('different')
   await visible('Review current tab')
   assert.doesNotMatch(await text(), /bbbbbbbb|Event 22222222|Product designer/)

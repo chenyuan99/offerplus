@@ -17,10 +17,12 @@ async function pointer(owner: string, application: number): Promise<Pointer | nu
 
 export async function confirmedFile(owner: string, application: number) {
   const current = await pointer(owner, application);
-  if (!current?.event_id || current.confirmed_file_event !== current.event_id) return null;
+  if (!current) return null;
+  if (!current.event_id || current.confirmed_file_event !== current.event_id)
+    return { id: null, versionId: current.resume_version_id, date: null, name: null, checksum: null };
   const { data, error } = await supabase
     .from('resume_events')
-    .select('id,kind,version_id,checksum,file_name')
+    .select('id,kind,version_id,checksum,file_name,occurred_on,version_name')
     .eq('user_id', owner)
     .eq('application_id', application)
     .eq('id', current.event_id)
@@ -30,12 +32,20 @@ export async function confirmedFile(owner: string, application: number) {
     data?.id !== current.event_id ||
     data.kind !== 'employer' ||
     !data.file_name ||
+    !data.occurred_on ||
+    !data.version_name ||
     data.version_id !== current.resume_version_id ||
     !data.checksum
   )
     throw new Error(unavailable);
   await original(owner, data);
-  return { id: current.event_id, versionId: current.resume_version_id, checksum: String(data.checksum) };
+  return {
+    date: data.occurred_on as string,
+    name: data.version_name as string,
+    id: current.event_id,
+    versionId: current.resume_version_id,
+    checksum: String(data.checksum),
+  };
 }
 
 //= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-confirmed-original

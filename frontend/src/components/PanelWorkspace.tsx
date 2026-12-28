@@ -8,7 +8,7 @@ import type { Opportunity } from '../services/resumeOpportunity';
 import type { ResumeVersion } from '../services/resumeVersions';
 import type { PanelSummary, WorkspaceAction } from '../services/panelSummary';
 
-type Message = { type: string; request?: string; grantId?: string; action?: WorkspaceAction };
+type Message = { type: string; request?: string; grantId?: string; action?: WorkspaceAction; eventId?: string };
 interface Port {
   onMessage: { addListener(callback: (message: Message) => void): void };
   onDisconnect: { addListener(callback: () => void): void };
@@ -16,22 +16,27 @@ interface Port {
   disconnect(): void;
 }
 type Runtime = { connect(id: string, options: { name: string }): Port; lastError?: unknown };
-const runtime = (globalThis as typeof globalThis & { chrome?: { runtime?: Runtime } }).chrome?.runtime;
+function chromeRuntime() {
+  return (globalThis as typeof globalThis & { chrome?: { runtime?: Runtime } }).chrome?.runtime;
+}
 
 //= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-mounted-workspace
 //# The panel SHALL open preview, version choice and tailoring in the same mounted workspace without discarding draft text, RenderCV source or the exact version identity.
-function focusAction(action: WorkspaceAction) {
+function focusAction(action: WorkspaceAction, eventId: string | undefined, inspect: Props['inspect']) {
+  if (action === 'original' && eventId) inspect({ event: eventId });
   const ids = {
     preview: 'panel-preview',
     evidence: 'panel-evidence',
     history: 'resume-history',
+    original: 'resume-history',
     switch: 'saved-resume-version',
     tailor: 'job-description',
   };
   const target = document.getElementById(ids[action]);
   if (!target) return;
   if (target instanceof HTMLDetailsElement) target.open = true;
-  if (action === 'history' && target.getAttribute('aria-expanded') === 'false') target.click();
+  if ((action === 'history' || action === 'original') && target.getAttribute('aria-expanded') === 'false')
+    target.click();
   target.scrollIntoView({ block: 'center' });
   (target.querySelector('summary') ?? target).focus();
 }
@@ -42,6 +47,9 @@ type Props = {
   owner: string;
   selected?: ResumeVersion;
   linked: string | null;
+  versions: ResumeVersion[];
+  confirmation?: string | null;
+  inspect: (request: { event: string }) => void;
   text: string;
   yaml?: string;
   description: string;
@@ -55,6 +63,9 @@ export function PanelWorkspace({
   owner,
   selected,
   linked,
+  versions,
+  confirmation,
+  inspect,
   text,
   yaml,
   description,
@@ -88,9 +99,14 @@ export function PanelWorkspace({
 
   useLayoutEffect(() => {
     const uri = location.href;
-    handle.current = async ({ type, request, grantId, action }) => {
+    const labelFor = (id: string | null) =>
+      id ? (versions.find((v) => v.id === id)?.name ?? 'Saved version') : null;
+    handle.current = async ({ type, request, grantId, action, eventId }) => {
       const current = () => request && pending.current === request && location.href === uri;
-      if (action && type === 'focus') return focusAction(action);
+      if (action && type === 'focus') {
+        focusAction(action, eventId, inspect);
+        return;
+      }
       if (!current()) return;
       if (type === 'error' || !grantId) throw new Error(failed);
       const verify = async () => {
@@ -106,7 +122,9 @@ export function PanelWorkspace({
       if (type === 'verify') {
         await verify();
         if (current()) port.current?.postMessage({ type: 'ready', request });
-      } else if (type === 'read') {
+        return;
+      }
+      if (type === 'read') {
         const file = job.applicationId ? await confirmedFile(owner, job.applicationId) : null;
         await verify();
         if (!current()) return;
@@ -114,6 +132,9 @@ export function PanelWorkspace({
           selected: selected?.id ?? null,
           label,
           linked,
+          linkedName: labelFor(linked),
+          confirmedName: file?.name ?? labelFor(file?.versionId ?? null),
+          sentDate: file?.date ?? null,
           confirmed: file?.id ?? null,
           confirmedVersion: file?.versionId ?? null,
           coverage: evidence?.coverage ?? null,
@@ -136,9 +157,25 @@ export function PanelWorkspace({
       setWorking(false);
       port.current?.postMessage({ type: 'invalidate' });
     };
-  }, [owner, client, job, label, linked, selected, text, yaml, description, evidence, revision]);
+  }, [
+    inspect,
+    owner,
+    client,
+    job,
+    label,
+    linked,
+    versions,
+    confirmation,
+    selected,
+    text,
+    yaml,
+    description,
+    evidence,
+    revision,
+  ]);
 
   useEffect(() => {
+    const runtime = chromeRuntime();
     if (!runtime) return;
     const channel = runtime.connect(client, { name: 'resume-panel' });
     port.current = channel;
@@ -154,7 +191,8 @@ export function PanelWorkspace({
       channel.disconnect();
     };
     channel.onDisconnect.addListener(() => {
-      void runtime.lastError;
+      // Chrome exposes a connection error only for the lifetime of this callback.
+      if (runtime.lastError && port.current === channel) setWorking(false);
       stop();
     });
     channel.onMessage.addListener((message) => {
@@ -206,7 +244,7 @@ export function PanelWorkspace({
       </h3>
       <details id="panel-preview">
         <summary className="cursor-pointer font-medium">
-          Preview · {label} {selected && ' · ' + selected.id.slice(0, 8)}
+          Working version · {label} {selected && ' · ' + selected.id.slice(0, 8)}
         </summary>
         <pre className="mt-2 whitespace-pre-wrap font-sans">
           {text || 'Select a saved version or enter your resume.'}
@@ -242,8 +280,8 @@ export function PanelWorkspace({
         ))}
       </details>
       <p>
-        Share the version name and ID, link and confirmed file IDs, keyword coverage and counts with the open
-        OfferPlus panel. Text, evidence and files stay here.
+        Share the working, linked and confirmed version names and IDs, the sent date and event ID, keyword coverage
+        and counts with the open OfferPlus panel. Text, evidence, filenames and files stay here.
       </p>
       <button
         ref={consent}

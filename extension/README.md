@@ -12,7 +12,7 @@ The panel pauses when you switch tabs or navigate. It does not scan the next pag
 
 **Check job** verifies the destination before **Tailor in ResumeGPT**. Review or paste the description locally. Escape cancels. Approval can save the posting and replace its description. Leaving the review blank keeps existing text. The panel opens the owned workspace by ID and keeps private documents there. The dated **Mark as applied** action records a past application only. It does not confirm a résumé file.
 
-In the signed-in tab, use **Share summary and return to job** under Resume versions. Only the paired tab on the configured OfferPlus origin can connect. Each return checks the account, grant, job and active listing before showing version identifiers, the selected name and keyword counts. The summary lives in panel memory. Use **Preview résumé**, **Switch version**, **Tailor in ResumeGPT** and **Requirements and evidence** to return to the same editor. Keep unsaved edits in the tab when switching versions. Under **Review submission history**, check the date, version and checksum before confirming the original file. A version-only confirmation does not identify a file.
+In the signed-in tab, use **Share summary and return to job** under Resume versions. Only the paired tab on the configured OfferPlus origin can connect. Each return checks the account, grant, job and active listing before showing version names and identifiers, confirmed event ID and sent date, and keyword counts. **Back to job without sharing** returns without a new summary. The summary lives in panel memory. Use **Preview résumé**, **Switch version**, **Tailor in ResumeGPT** and **Requirements and evidence** to return to the same editor. Keep unsaved edits in the tab when switching versions. Under **Review submission history**, check the date, version and checksum before confirming the original file. Use **Inspect confirmed file** to focus that exact entry. A version-only confirmation does not identify a file.
 
 Connected builds require migrations `20261229010000_reviewed_panel_transfer.sql` and `20261229020000_panel_workspace.sql`, the updated Agent API and the web app configured with the registered Chrome callback. Reconnect older grants for the new summary scope. The manifest allows web connections only from the configured HTTPS site. Older servers fail closed. The popup still uses its existing route.
 
@@ -30,9 +30,9 @@ npm run zip
 ./node_modules/.bin/playwright install chromium
 npm run smoke
 unzip -q .output/*-chrome.zip -d .output/tested
-node tests/panel.mjs
+node tests/chromium/panel.test.mjs
 OFFERPLUS_API_ORIGIN=https://pilot.test node prepare-pilot.mjs
-PILOT_DIRECTORY=.output/pilot node tests/panel.mjs
+PILOT_DIRECTORY=.output/pilot node tests/chromium/panel.test.mjs
 ```
 
 Load `.output/chrome-mv3` as an unpacked extension. The popup identifies offline builds and omits sign-in and account links. The default preview uses the reserved `preview.invalid` host for the intercepted Chrome test fixture. Capture and editing work offline. Account operations require a configured pilot build. CI tests the contents of the generated ZIP and saves its checksum alongside it. Panel tests target Chromium’s native side panel and save screenshots under `.output/gallery`. Use a clean output directory for these synthetic tests to avoid mixing pilot keys.

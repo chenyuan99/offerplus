@@ -1,5 +1,5 @@
-import { confirmFile } from './confirmedFile';
-import { useCallback, useState } from 'react';
+import { confirmFile, confirmedFile } from './confirmedFile';
+import { useCallback, useState, useEffect } from 'react';
 import type { ResumeVersion } from '../services/resumeVersions';
 import { readVersion, type Opportunity } from '../services/resumeOpportunity';
 import { Differences } from '../components/VersionReview';
@@ -16,6 +16,8 @@ interface Props {
   version?: ResumeVersion;
   draft: string;
   onFileConfirmed?: (version: string) => void;
+  confirmedId?: string | null;
+  inspection?: {event:string};
 }
 function Recorder({ job, version, owner, run }: Readonly<Props & { version: ResumeVersion; run: Run }>) {
   const [conflict, setConflict] = useState(false);
@@ -220,12 +222,14 @@ function EventActions({ row, owner, run }: Readonly<{ row: HistoryRow; owner: st
   );
 }
 
-function EventCard({ row, owner, run, draft, recording }: Readonly<{
+function EventCard({ row, owner, run, draft, recording, confirmed, choose }: Readonly<{
   row: HistoryRow; owner: string; run: Run; draft: string; recording?: Props;
+  confirmed:boolean; choose:(id:string)=>void;
 }>) {
   const [compare, setCompare] = useState(false);
   return (
-    <article className={card}>
+    <article tabIndex={-1} id={'event-'+row.id} className={card + (confirmed ? ' ring-2 ring-[#861F41]' : '')}>
+      {confirmed && <p className="font-semibold text-[#861F41]">Confirmed sent file · {row.file_name} · {row.occurred_on}</p>}
       <strong>
         {row.occurred_on ?? 'Date unknown'} · {row.kind} · {row.method}
       </strong>
@@ -252,10 +256,11 @@ function EventCard({ row, owner, run, draft, recording }: Readonly<{
             Download original · {row.file_name}
           </button>
           <p>Event {row.id.slice(0, 8)} · SHA-256 · {row.checksum}</p>
-          {recording?.onFileConfirmed && recording.job.applicationId === row.application_id &&
+          {!confirmed && recording?.onFileConfirmed && recording.job.applicationId === row.application_id &&
             row.kind === 'employer' && row.version_id && row.checksum && row.occurred_on && (
             <button className={button} onClick={() => run(async () => {
               if (!await confirmFile(owner, row.application_id, row)) return 'unchanged';
+              choose(row.id);
               recording.onFileConfirmed?.(row.version_id!);
               return 'confirmed';
             })}>Confirm I submitted this file · {row.file_name}</button>
@@ -294,6 +299,19 @@ export function Timeline({
   }, [owner, linkedId]));
   const read = useCallback(() => history(owner, application), [owner, application]);
   const { value, setValue, error } = useRead(read);
+  const inspection = recording?.inspection;
+  const confirmedId = recording?.confirmedId;
+  const receipt = useRead(useCallback(async () => {
+    if (!confirmedId) return null;
+    const file = await confirmedFile(owner,application);
+    return file?.versionId === confirmedId ? file.id : null;
+  }, [owner, application, confirmedId]));
+  useEffect(()=>{
+    if(!inspection || !value) return;
+    const target=document.getElementById('event-'+inspection.event);
+    target?.focus();
+    target?.scrollIntoView({block:'center'});
+  }, [inspection,value]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   async function perform(task: Task) {
@@ -323,10 +341,12 @@ export function Timeline({
         <Recorder key={recording.version.id} {...recording} version={recording.version} run={run} />
       )}
       <output>{message}</output>
+      {confirmedId && receipt.value === null && <p>Version only · no confirmed file. Choose the exact original below.</p>}
+      {receipt.error && <p role="alert">Could not verify the confirmed sent file. Reopen history to retry.</p>}
       {linked.error && <p>Linked draft unavailable for comparison.</p>}
       {!value.length && <p>No recorded submissions.</p>}
       {value.map((row) => (
-        <EventCard recording={recording} key={row.id} row={row} draft={draft ?? linked.value ?? ''} owner={owner} run={run} />
+        <EventCard confirmed={receipt.value === row.id && row.version_id===confirmedId} choose={receipt.setValue} recording={recording} key={row.id} row={row} draft={draft ?? linked.value ?? ''} owner={owner} run={run} />
       ))}
     </fieldset>
   );

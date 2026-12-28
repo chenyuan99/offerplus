@@ -62,6 +62,7 @@ function ResumeVersionsPanel({
 }: Readonly<ResumeVersionsProps>) {
   const client = panelClient(job);
   const [keptDrafts, setKeptDrafts] = useState<{ text: string; yaml?: string }[]>([]);
+  const [inspection, inspect] = useState<{event:string}>();
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState(EMPTY_DATA);
   const [name, setName] = useState('');
@@ -176,9 +177,9 @@ function ResumeVersionsPanel({
         </div>
         <p className="mt-1 text-sm text-gray-600">Save a named snapshot of your resume text, then use it for future job comparisons.</p>
       </div>
-      {client && job && !loading && <PanelWorkspace client={client} job={job} owner={userId} text={resumeText}
+      {client && job && !loading && <PanelWorkspace inspect={inspect} client={client} job={job} owner={userId} text={resumeText}
         yaml={yaml} selected={currentSnapshot ? current : undefined} description={jobDescription}
-        linked={existingLink?.resume_version_id ?? null} revision={revision} />}
+        linked={existingLink?.resume_version_id ?? null} versions={data.versions} confirmation={confirmedId} revision={revision} />}
       {keptDrafts.length > 0 && <button type="button" className={buttonClass} onClick={() => {
         const last = keptDrafts[keptDrafts.length - 1];
         setKeptDrafts(previous => [...previous.slice(0, -1), ...(dirty ? [{ text: resumeText, yaml }] : [])]);
@@ -195,7 +196,7 @@ function ResumeVersionsPanel({
       )}
       {job?.applicationId ? <Panel triggerId="resume-history" title="Submission history and exports">
         <Timeline owner={userId} application={job.applicationId} draft={resumeText}
-          recording={{ onFileConfirmed: onFileConfirmed && ((id) => {
+          recording={{ inspection, confirmedId, onFileConfirmed: onFileConfirmed && ((id) => {
             setRevision(value => value + 1);
             onFileConfirmed(id);
           }), owner: userId, job: { ...job, description: jobDescription }, draft: resumeText, version: currentSnapshot ? current : undefined }} />
@@ -247,7 +248,7 @@ function ResumeVersionsPanel({
           </select>
           {existingLink && (
             <p className="text-sm text-gray-600">
-              Currently linked to {linkedVersion?.name ?? 'a saved resume'}.
+              Linked to application · {linkedVersion?.name ?? 'a saved resume'}.
               {existingLink.similarity_score !== null && existingLink.keyword_coverage !== null &&
                 <> Similarity: {existingLink.similarity_score}%. Keyword coverage: {existingLink.keyword_coverage}%.</>}
             </p>

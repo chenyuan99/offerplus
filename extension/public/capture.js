@@ -128,7 +128,9 @@ function offerPlusCapture(review) {
     }
     if (host.endsWith('.myworkdayjobs.com')) {
       const step = path.indexOf('apply')
-      if (path.includes('job') && step > path.indexOf('job') && /_[\w-]+$/.test(path[step - 1])) {
+      const slug = path[step - 1] ?? ''
+      const separator = slug.lastIndexOf('_')
+      if (path.includes('job') && step > path.indexOf('job') && separator >= 0 && /^[\w-]+$/.test(slug.slice(separator + 1))) {
         path.splice(step)
         url.pathname = '/' + path.join('/')
       }

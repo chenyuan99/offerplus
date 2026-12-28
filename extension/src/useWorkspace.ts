@@ -10,6 +10,7 @@ type Pair = {
   url: string
   port?: chrome.runtime.Port
   request?: string
+  viewing?: string
   grant?: string
 }
 type Reply = { type: string; request: string; summary?: unknown }
@@ -46,6 +47,7 @@ export function useWorkspace(
   const callbacks = useRef({ onReturn, onError })
   callbacks.current = { onReturn, onError }
   const [summary, setSummary] = useState<PanelSummary>()
+  const [sharedLabel, setSharedLabel] = useState<string>()
   const [paired, setPaired] = useState(false)
   const [inWorkspace, setInWorkspace] = useState(false)
   function clear() {
@@ -53,6 +55,7 @@ export function useWorkspace(
     current.current = undefined
     old?.port?.disconnect()
     setSummary(undefined)
+    setSharedLabel(undefined)
     setPaired(false)
     setInWorkspace(false)
   }
@@ -60,16 +63,19 @@ export function useWorkspace(
     if (!panel) return
     function activated(info: { windowId: number; tabId: number }) {
       const pair = current.current
-      if (!pair || info.windowId !== pair.snapshot.windowId) return
+      if (info.windowId !== pair?.snapshot.windowId) return
       setInWorkspace(pair.tab === info.tabId)
       setSummary(undefined)
+      setSharedLabel(pair.tab === info.tabId ? pair.viewing : undefined)
+      pair.viewing = undefined
       if (info.tabId !== pair.snapshot.tabId || !pair.grant) pair.request = undefined
     }
     function updated(tab: number, change: { status?: string; url?: string }) {
       const pair = current.current
-      if (!pair || pair.snapshot.tabId !== tab || (!change.url && change.status !== 'loading')) return
+      if (pair?.snapshot.tabId !== tab || (!change.url && change.status !== 'loading')) return
       pair.request = undefined
       setSummary(undefined)
+      setSharedLabel(undefined)
     }
     function removed(id: number) {
       const pair = current.current
@@ -93,7 +99,9 @@ export function useWorkspace(
       const invalidate = () => {
         pair.request = undefined
         pair.grant = undefined
+        pair.viewing = undefined
         setSummary(undefined)
+        setSharedLabel(undefined)
       }
       invalidate()
       const bound = () => current.current === pair && pair.port === port
@@ -104,31 +112,35 @@ export function useWorkspace(
         setPaired(false)
         setInWorkspace(false)
       })
+      const verify = async (request: string, valid: () => boolean) => {
+        invalidate()
+        pair.request = request
+        const result = await chrome.runtime.sendMessage({
+          type: 'panelGrant',
+          connection: pair.snapshot.connection,
+        })
+        if (!valid()) return
+        if (!result?.value?.grantId || !(await chrome.tabs.get(pair.tab)).active) throw new Error(retry)
+        if (!valid()) return
+        pair.grant = result.value.grantId
+        port.postMessage({ type: 'verify', request, grantId: pair.grant })
+      }
+      const returnToListing = async (request: string, valid: () => boolean) => {
+        if (!(await chrome.tabs.get(pair.tab)).active || !valid()) throw new Error(retry)
+        await chrome.tabs.update(pair.snapshot.tabId, { active: true })
+        if (!valid()) return
+        await validate(pair)
+        if (valid()) port.postMessage({ type: 'read', request, grantId: pair.grant })
+      }
       const handle = async ({ type, request, summary }: Reply) => {
         if (!bound()) return
         if (type === 'invalidate') return invalidate()
         if (!request || typeof request !== 'string') return
         const valid = () => bound() && request === pair.request
-        if (type === 'request') {
-          invalidate()
-          pair.request = request
-          const result = await chrome.runtime.sendMessage({
-            type: 'panelGrant',
-            connection: pair.snapshot.connection,
-          })
-          if (!valid()) return
-          if (!result?.value?.grantId || !(await chrome.tabs.get(pair.tab)).active) throw new Error(retry)
-          if (valid()) {
-            pair.grant = result.value.grantId
-            port.postMessage({ type: 'verify', request, grantId: pair.grant })
-          }
-        } else if (valid() && pair.grant && type === 'ready') {
-          if (!(await chrome.tabs.get(pair.tab)).active || !valid()) throw new Error(retry)
-          await chrome.tabs.update(pair.snapshot.tabId, { active: true })
-          if (!valid()) return
-          await validate(pair)
-          if (valid()) port.postMessage({ type: 'read', request, grantId: pair.grant })
-        } else if (valid() && pair.grant && type === 'summary') {
+        if (type === 'request') return verify(request, valid)
+        if (!valid() || !pair.grant) return
+        if (type === 'ready') return returnToListing(request, valid)
+        if (type === 'summary') {
           const value = readSummary(summary)
           if (!value) throw new Error(retry)
           const checks = await validate(pair)
@@ -185,8 +197,13 @@ export function useWorkspace(
     pair.snapshot = snapshot
     await validate(pair)
     if (pair !== current.current || !pair.port) throw new Error(retry)
+    pair.viewing = summary?.label
     await chrome.tabs.update(pair.tab, { active: true })
-    pair.port.postMessage({ type: 'focus', action })
+    pair.port.postMessage({
+      type: 'focus',
+      action,
+      eventId: action === 'original' ? summary?.confirmed : undefined,
+    })
   }
   function review(next: Snapshot, listing: Listing) {
     const existing = current.current
@@ -199,5 +216,29 @@ export function useWorkspace(
       clear()
     else existing.snapshot = next
   }
-  return { clear, review, open, available, summary, inWorkspace, focus, invalidate: () => setSummary(undefined) }
+  async function back() {
+    if (!pair || !(await chrome.tabs.get(pair.tab)).active || pair !== current.current) throw new Error(retry)
+    pair.request = undefined
+    await chrome.tabs.update(pair.snapshot.tabId, { active: true })
+    try {
+      const checks = await validate(pair)
+      if (pair === current.current) callbacks.current.onReturn(pair, checks)
+    } catch {
+      if (pair === current.current) callbacks.current.onError(retry)
+    }
+  }
+  return {
+    clear,
+    review,
+    open,
+    available,
+    summary,
+    inWorkspace,
+    focus,
+    sharedLabel,
+    context: pair?.job,
+    expiry: pair?.snapshot,
+    back,
+    invalidate: () => setSummary(undefined),
+  }
 }

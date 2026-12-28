@@ -1,10 +1,10 @@
-import { workspaceServer, testWorkspace } from './workspace.mjs'
+import { workspaceServer, testWorkspace } from './workspace.test.mjs'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { chromium } from 'playwright'
-import { schema } from './listings.mjs'
+import { schema } from '../listings.mjs'
 
 const dir = resolve(process.env.PILOT_DIRECTORY || '.output/tested')
 const fixture = process.argv.includes('--workspace') ? await workspaceServer() : undefined
@@ -64,13 +64,10 @@ try {
             globalThis.resume = resolve
           })
         if (globalThis.failure) return new Response('', { status: globalThis.failure })
+        const prior = globalThis.similar ? { possible_id: 8 } : {}
         if (path.endsWith('/jobs/check'))
           return Response.json({
-            history: globalThis.application
-              ? { application_id: 42 }
-              : globalThis.similar
-                ? { possible_id: 8 }
-                : {},
+            history: globalThis.application ? { application_id: 42 } : prior,
             cooldown: { state: 'untracked' },
             filings: { state: 'none' },
           })
@@ -133,7 +130,7 @@ try {
       awaitPromise: true,
       userGesture: true,
     })
-    if (response.exceptionDetails) throw Error(response.exceptionDetails.exception.description)
+    if (response.exceptionDetails) throw new Error(response.exceptionDetails.exception.description)
     return response.result.value
   }
   const output = resolve('.output/gallery')
@@ -167,6 +164,10 @@ try {
         text: key === 'Enter' && type === 'keyDown' ? '\r' : '',
       })
   }
+  async function focused(id) {
+    await waitFor(() => evaluate('document.activeElement.id === ' + JSON.stringify(id)))
+    assert.ok(await evaluate('document.activeElement.getBoundingClientRect().top < innerHeight'))
+  }
   async function size(width, height) {
     await command('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
     await waitFor(() => evaluate('innerWidth === ' + width))
@@ -176,6 +177,7 @@ try {
   //# The extension SHALL offer an explicitly opened side panel with keyboard-accessible job checks and saving while retaining the toolbar popup.
   await visible('R123')
   assert.match(await text(), /Product designer[\s\S]*Juniper Studio/)
+  for (const width of [400, 360, 320, 200, 180, 160]) await size(width, 540)
   await size(320, 540)
   await screenshot(connected ? 'panel-start' : 'panel-offline')
   if (!connected) {
@@ -188,16 +190,24 @@ try {
     assert.equal(await evaluate('document.activeElement.matches(":focus-visible")'), true)
     await key('Enter', 13)
     await visible('Refresh checks')
+    await focused('job-checks')
     await click('Save job')
     await visible('Saved ✓')
+    await focused('saved-state')
     await screenshot('panel-checked')
     await click('Mark as applied')
     await visible('Confirm I applied')
+    await focused('submission-date')
+    await key('Escape', 27)
+    await focused('mark-applied')
+    await click('Mark as applied')
     await click('Cancel')
+    await focused('mark-applied')
     assert.equal(await worker.evaluate(() => calls.length), 2)
     await click('Tailor in ResumeGPT')
     await visible('Review description')
     assert.equal(await evaluate('document.querySelector("textarea").value'), '')
+    await focused('approved-description')
     await command('Input.insertText', { text: 'Local text only' })
     await key('Escape', 27)
     await waitFor(() => evaluate('document.activeElement.textContent.trim()==="Tailor in ResumeGPT"'))
@@ -215,7 +225,8 @@ try {
   assert.doesNotMatch(await text(), /R124|Saved ✓|Approve and open/)
   await click('Review current tab')
   await visible('Confirm this job')
-  assert.match(await text(), /R124[\s\S]*R123/)
+  await focused('changed-job')
+  assert.match(await text(), /Requisition changed · R123 → R124/)
   assert.doesNotMatch(await text(), /Check job|Approve and open/)
   await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] })
   await size(280, 820)
@@ -256,7 +267,10 @@ try {
     await click('Check job')
     await visible('Similar application found')
     assert.doesNotMatch(await text(), /Tailor in ResumeGPT/)
+    await focused('similar-job')
+    await screenshot('panel-similar')
     await click('Use this separate posting')
+    await focused('resume-title')
     await click('Tailor in ResumeGPT')
     await visible('Review description')
     await session('second')
@@ -273,6 +287,8 @@ try {
     })
     await click('Check job')
     await visible('Request not confirmed')
+    await focused('review-error')
+    await screenshot('panel-error')
     await worker.evaluate(() => {
       globalThis.failure = 401
     })

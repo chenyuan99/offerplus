@@ -16,7 +16,7 @@ const action = 'rounded-md border border-gray-300 px-3 py-2 text-sm font-medium 
 
 export function OpportunityActions({ job, userId, description, versionId, onSaved, onConfirmed, confirmedId }: Readonly<Props>) {
   const [saved, setSaved] = useState({ description: job.description, versionId: job.draftId });
-  const [localConfirmation, setConfirmed] = useState(job.confirmedId);
+  const [localConfirmation, setLocalConfirmation] = useState(job.confirmedId);
   const confirmed = confirmedId === undefined ? localConfirmation : confirmedId;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -49,7 +49,7 @@ export function OpportunityActions({ job, userId, description, versionId, onSave
     setError('');
     try {
       await setConfirmation(userId, job.applicationId, next);
-      setConfirmed(next);
+      setLocalConfirmation(next);
       onConfirmed?.(next);
     } catch {
       setError('Could not update confirmation. Reload to verify the submitted version.');

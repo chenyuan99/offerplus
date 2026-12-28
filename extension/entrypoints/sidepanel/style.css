@@ -112,3 +112,19 @@ body {
     background: #542c23;
   }
 }
+
+.panel .notice a { display: block; margin: 12px 0; font-weight: 600; }
+.panel button:not(:disabled) { border-color: #8b6976; }
+.panel .notice button.secondary { background: transparent; color: inherit; }
+.panel button.quiet { border: 0; background: transparent; }
+.panel button:disabled { opacity: .5; background: transparent; color: inherit; }
+.panel [tabindex="-1"]:focus { outline: 2px solid currentColor; outline-offset: 2px; }
+.panel .notice[role="alert"] { color: inherit; }
+.panel dt { flex-shrink: 1; }
+.panel .version dd { text-align: left; }
+.panel .version div { display: grid; gap: 2px; }
+.panel .version small { font-weight: 400; }
+@media (prefers-color-scheme: dark) {
+  .panel button:not(:disabled) { border-color: #ae939e; }
+  .panel button.quiet { background: transparent; }
+}

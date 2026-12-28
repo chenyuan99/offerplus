@@ -28,6 +28,9 @@ it('keeps evidence and filenames private and rejects inconsistent return metadat
     selected,
     label: 'Product',
     linked: null,
+    linkedName: null,
+    confirmedName: null,
+    sentDate: null,
     confirmed: null,
     confirmedVersion: null,
     coverage: result?.coverage,
@@ -38,6 +41,9 @@ it('keeps evidence and filenames private and rejects inconsistent return metadat
   expect(JSON.stringify(readSummary(input))).not.toMatch(/private|python|java|items|source/i);
   for (const change of [
     { selected: 'bad' },
+    { confirmed: selected, confirmedVersion: selected, confirmedName: 'Studio', sentDate: '2026-02-30' },
+    { linked: selected, linkedName: 'Invalid\nName' },
+    { sentDate: '2025-03-12' },
     { coverage: 101 },
     { confirmed: selected },
     { groups: [{ category: 'Required', matched: 1, missing: 0, library: 1 }] },
@@ -104,7 +110,7 @@ function originalFixture() {
 
 it('never treats an inferred event, cancelled action, other job or recruiter as a submitted file', async () => {
   const { event, state } = originalFixture();
-  expect(await confirmedFile('owner', 7)).toBeNull();
+  expect(await confirmedFile('owner', 7)).toMatchObject({ id: null, versionId: event.version_id });
   await expect(confirmFile('owner', 8, event)).rejects.toThrow();
   await expect(confirmFile('owner', 7, { ...event, kind: 'recruiter' })).rejects.toThrow();
   vi.stubGlobal('confirm', () => false);
@@ -124,7 +130,7 @@ it('checks the original before and after confirmation and allows an exact retry'
   await expect(confirmFile('owner', 7, event)).rejects.toThrow(/integrity/);
   state.corrupt = state.corruptAfter = false;
   expect(await confirmFile('owner', 7, event)).toBe(true);
-  expect(await confirmedFile('owner', 7)).toEqual({
+  expect(await confirmedFile('owner', 7)).toMatchObject({
     id: event.id,
     versionId: event.version_id,
     checksum: event.checksum,
