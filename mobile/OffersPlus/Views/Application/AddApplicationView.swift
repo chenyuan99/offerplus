@@ -1,13 +1,41 @@
 import SwiftUI
 
+struct ApplicationSaveFeedback: View {
+    @ObservedObject var submission: ApplicationSubmission
+    let reviewing: Bool
+    let signIn: () -> Void
+    @AccessibilityFocusState private var showingGuidance: Bool
+
+    var body: some View {
+        if submission.isSaving {
+            ProgressView("Saving…").padding(8)
+        } else if reviewing {
+            Text("Check your list before adding again.").font(.callout).padding(8)
+        } else if let error = submission.guidance {
+            VStack(spacing: 4) {
+                Text(error)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityFocused($showingGuidance)
+                    .onAppear { showingGuidance = true }
+                if submission.phase == .session {
+                    Button("Sign in") { signIn() }
+                }
+            }
+            .font(.callout)
+            .frame(maxWidth: .infinity)
+            .padding(8)
+            .background(.regularMaterial)
+        }
+    }
+}
+
 struct AddApplicationView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var authState: AuthState
     @EnvironmentObject private var recovery: ApplicationRecovery
     @State private var draft: ApplicationDraft
     @StateObject private var submission: ApplicationSubmission
-    private let reviewing: Bool
-    @AccessibilityFocusState private var showingGuidance: Bool
+    let reviewing: Bool
 
     let owner: UUID
     let onAdd: (ApplicationInsert) async throws -> Void
@@ -28,15 +56,19 @@ struct AddApplicationView: View {
                 Section("Company") {
                     TextField("Company name", text: $draft.companyName)
                     TextField("Company URL (optional)", text: $draft.companyLink)
+                        #if os(iOS)
                         .keyboardType(.URL)
                         .autocapitalization(.none)
+                        #endif
                 }
 
                 Section("Role") {
                     TextField("Job title", text: $draft.jobTitle)
                     TextField("Job posting URL (optional)", text: $draft.jobLink)
+                        #if os(iOS)
                         .keyboardType(.URL)
                         .autocapitalization(.none)
+                        #endif
                 }
 
                 Section("Details") {
@@ -54,24 +86,8 @@ struct AddApplicationView: View {
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if submission.isSaving {
-                    ProgressView("Saving…").padding(8)
-                } else if reviewing {
-                    Text("Check your list before adding again.").font(.callout).padding(8)
-                } else if let error = submission.guidance {
-                    VStack(spacing: 4) {
-                        Text(error)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityFocused($showingGuidance)
-                            .onAppear { showingGuidance = true }
-                        if submission.phase == .session {
-                            Button("Sign in") { Task { await returnToLogin() } }
-                        }
-                    }
-                    .font(.callout)
-                    .frame(maxWidth: .infinity)
-                    .padding(8)
-                    .background(.regularMaterial)
+                ApplicationSaveFeedback(submission: submission, reviewing: reviewing) {
+                    Task { await returnToLogin() }
                 }
             }
             .onDisappear { submission.preserveEdits(draft, owner: owner, recovery: recovery) }
@@ -81,7 +97,9 @@ struct AddApplicationView: View {
             .disabled(submission.isSaving)
             .interactiveDismissDisabled(submission.isSaving)
             .navigationTitle("Add Application")
+            #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
+            #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(submission.phase == .unconfirmed ? "Close" : "Cancel") { dismiss() }.disabled(submission.isSaving)
@@ -96,7 +114,7 @@ struct AddApplicationView: View {
 
     private func returnToLogin() async {
         submission.preserveEdits(draft, owner: owner, recovery: recovery)
-        await submission.returnToLogin(owner: owner, active: authState.owner, session: supabase.auth.currentUser?.id) {
+        await submission.returnToLogin(owner: owner, active: authState.owner, session: authState.sessionOwner) {
             try await authState.signOut()
         }
     }

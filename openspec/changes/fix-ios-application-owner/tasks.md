@@ -23,5 +23,5 @@
 
 - [x] 4.1 Reproduce timestamp normalization, missing recovery and keyboard overlap on the merged app.
 - [x] 4.2 Reject invalid components and nonzero fractions while accepting equivalent offsets.
-- [ ] 4.3 Retain owner-scoped drafts, block ambiguous repeats and recover from expired sessions.
-- [ ] 4.4 Verify progress and Notes at accessibility sizes, local database effects, builds and traceability.
+- [x] 4.3 Retain owner-scoped drafts, block ambiguous repeats and recover from expired sessions.
+- [x] 4.4 Verify progress and Notes at accessibility sizes, local database effects, builds and traceability.

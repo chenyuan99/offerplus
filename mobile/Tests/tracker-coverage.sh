@@ -6,6 +6,7 @@ tracker="$RUNNER_TEMP/tracker"
 swiftc -profile-generate -profile-coverage-mapping \
   OffersPlus/Models/Application.swift OffersPlus/Utils/CompanyNameExtractor.swift \
   OffersPlus/ViewModels/DashboardViewModel.swift OffersPlus/Views/Auth/LoginView.swift \
+  OffersPlus/Views/Application/AddApplicationView.swift \
   Credentials/SharedSession.swift Shared/OwlfferView.swift Tests/TrackerTests.swift -o "$tracker"
 LLVM_PROFILE_FILE="$tracker.profraw" "$tracker"
 xcrun llvm-profdata merge -sparse "$tracker.profraw" -o "$tracker.profdata"

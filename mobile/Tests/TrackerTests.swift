@@ -1,4 +1,12 @@
 import Foundation
+import SwiftUI
+
+@MainActor
+final class AuthState: ObservableObject {
+    var owner: UUID?
+    var sessionOwner: UUID?
+    func signOut() async throws { owner = nil }
+}
 
 // In-memory service for the standalone macOS tests. The iOS build uses Supabase.
 @MainActor
@@ -252,6 +260,29 @@ struct TrackerTests {
         }
     }
 
+    static func midnightBoundaries() async {
+        let owner = UUID()
+        for (day, value, expected) in [
+            (31, "2026-12-31T00:60:00+01:00", false),
+            (23, "2026-12-23T01:00:00+00:60", false),
+            (23, "2026-12-23T00:00:00.000000001Z", false),
+            (23, "2026-12-22T16:00:00-08:00", true),
+            (23, "2026-12-23T01:30:00.000000+01:30", true)
+        ] {
+            let calendar = Calendar(identifier: .gregorian)
+            guard let date = calendar.date(from: DateComponents(year: 2026, month: 12, day: day))
+            else { preconditionFailure("Invalid test date") }
+            let draft = ApplicationDraft(jobTitle: "Midnight", companyName: "Dawn", dateApplied: date)
+            let payload = ApplicationInsert(owner: owner, draft: draft)
+            let result = try? await payload.submit(sessionOwner: { owner }) { request in
+                Application(id: 9, user_id: owner.uuidString, job_title: request.jobTitle,
+                            company_name: request.companyName, status: request.status,
+                            date_applied: value, created_at: "", updated_at: "")
+            }
+            precondition((result != nil) == expected, "Unexpected confirmation for \(value)")
+        }
+    }
+
     //= openspec/changes/fix-ios-application-owner/specs/ios-application-creation/spec.md#requirement-unconfirmed-save-recovery
     //# The tracker SHALL reload the original account on leaving an unconfirmed save and offer a read-only retry if verification fails.
     static func saveRecovery() async throws {
@@ -427,10 +458,47 @@ struct TrackerTests {
         precondition(recovery.drafts(for: owner).isEmpty)
     }
 
+    static func feedbackLayout() async {
+        let owner = UUID()
+        let draft = ApplicationDraft(jobTitle: "Engineer", companyName: "Synthetic")
+        let recovery = ApplicationRecovery()
+        let form = ApplicationSubmission()
+        func render(reviewing: Bool = false) {
+            let view = ApplicationSaveFeedback(submission: form, reviewing: reviewing) {
+                preconditionFailure("Rendering must not start sign-in")
+            }
+            .frame(width: 320)
+            .environment(\.dynamicTypeSize, .accessibility5)
+            let image = ImageRenderer(content: view).cgImage
+            guard let image else { preconditionFailure("Missing save feedback") }
+            precondition(image.width == 320 && image.height > 0 && image.height < 340)
+        }
+        _ = await form.save(draft, owner: owner, recovery: recovery) { _ in
+            render()
+            throw ApplicationSaveError.session
+        }
+        render()
+        _ = await form.save(draft, owner: owner, recovery: recovery) { _ in
+            throw ApplicationSaveError.rejected
+        }
+        render()
+        _ = await form.save(draft, owner: owner, recovery: recovery) { _ in
+            throw ApplicationSaveError.unconfirmed
+        }
+        render()
+        let entry = recovery.drafts(for: owner)[0]
+        let review = AddApplicationView(owner: owner, restoring: entry) { _ in preconditionFailure("Unexpected retry") }
+        let foreign = AddApplicationView(owner: UUID(), restoring: entry) { _ in preconditionFailure("Foreign draft") }
+        precondition(review.reviewing && !foreign.reviewing)
+        render(reviewing: review.reviewing)
+    }
+
     static func main() async throws {
+        await feedbackLayout()
         await draftRecovery()
         await formSubmission()
         try await responseIntegrity()
+        await midnightBoundaries()
         try await saveRecovery()
         try applicationPayload()
         try await applicationSession()
