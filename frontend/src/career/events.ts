@@ -79,12 +79,8 @@ export async function record(
   fields: RecordFields,
   file?: File,
 ) {
-  if (file && (!file.size || file.size > maxOriginalBytes || !/\.(pdf|docx)$/i.test(file.name)))
-    throw new Error('Choose a non-empty PDF or DOCX up to 5 MB.');
-  const bytes = await file?.arrayBuffer();
-  if (file && bytes && !validOriginal(file.name, new Uint8Array(bytes))) throw new Error('Choose a valid PDF or DOCX.');
-  const document = bytes ? String.raw`\x` + hex(bytes) : null;
-  const { error } = await supabase.from('resume_events').insert({
+  if (job.applicationId === null) throw new Error('Choose an application to record an event.');
+  const event = {
     ...fields,
     user_id: owner,
     application_id: job.applicationId,
@@ -92,14 +88,54 @@ export async function record(
     role: job.title,
     version_id: version.id,
     version_name: version.name,
-    role_profile: version.role_profile,
+    role_profile: version.role_profile ?? null,
     resume_text: version.resume_text,
     description: job.description,
-    file_name: file?.name,
-    document,
-  });
-  if (error && error.code !== '23505') throw new Error('Unable to record event.');
+    file_name: file?.name ?? null,
+    document: await encodeAttachment(file),
+  };
+  const { error } = await supabase.from('resume_events').insert(event);
+  if (error && error.code !== '23505') throw new Error('Unable to record event. Retry to check whether it was saved.');
+
+  // A lost response can leave the action committed. Verify even a fresh insert before clearing the form.
+  const { data, error: readError } = await supabase
+    .from('resume_events')
+    .select(`user_id,action_id,document,${columns}`)
+    .eq('user_id', owner)
+    .eq('application_id', job.applicationId)
+    .eq('action_id', fields.action_id)
+    .single();
+  if (
+    readError ||
+    !data?.id ||
+    data.user_id !== owner ||
+    data.application_id !== job.applicationId ||
+    data.action_id !== fields.action_id ||
+    Object.keys(event).some((key) => !(key in data))
+  )
+    throw new Error('Could not verify the saved event. Keep your selections and retry.');
+
+  await checkAttachment(data);
+  return Object.entries(event).every(([key, value]) => data[key as keyof typeof event] === value)
+    ? 'verified'
+    : 'conflict';
 }
+
+async function encodeAttachment(file?: File) {
+  if (!file) return null;
+  if (!file.size || file.size > maxOriginalBytes || !/\.(pdf|docx)$/i.test(file.name))
+    throw new Error('Choose a non-empty PDF or DOCX up to 5 MB.');
+  const bytes = await file.arrayBuffer();
+  if (!validOriginal(file.name, new Uint8Array(bytes))) throw new Error('Choose a valid PDF or DOCX.');
+  return String.raw`\x` + hex(bytes);
+}
+
+async function checkAttachment(row: Pick<HistoryRow, 'file_name' | 'checksum'> & { document: string | null }) {
+  if (row.document === null && row.file_name === null && row.checksum === null) return;
+  if (!row.document || !row.file_name || !row.checksum) throw new Error('Could not verify the saved file. Retry.');
+  await verifyOriginal(row.document, row.checksum);
+}
+
 type Changes = Partial<
   Pick<HistoryRow, 'correction' | 'method' | 'requisition' | 'occurred_on' | 'outcome' | 'outcome_source' | 'referred'>
 >;
