@@ -1,7 +1,6 @@
 import { createElement } from 'react'
 import { userEvent, within } from 'storybook/test'
 import { AutofillView } from '../../../extension/src/Autofill'
-import popup from '../../../extension/entrypoints/popup/style.css?inline'
 import panel from '../../../extension/entrypoints/sidepanel/style.css?inline'
 
 const idle = () => undefined
@@ -31,7 +30,7 @@ export default {
       createElement(
         'main',
         { className: 'panel', style: { maxWidth: 340 } },
-        createElement('style', null, popup + panel),
+        createElement('style', null, panel),
         createElement(Story),
       ),
   ],

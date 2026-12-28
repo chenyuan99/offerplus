@@ -42,25 +42,25 @@ try {
     console.log('Packaged capture OK', platform)
   }
 
-  const popup = await context.newPage()
+  const panel = await context.newPage()
   const errors = []
-  popup.on('pageerror', error => errors.push(error.message))
+  panel.on('pageerror', error => errors.push(error.message))
   // Intercept a synthetic page on the one allowed origin to exercise the actual worker.
   // No new host grants or external network requests are needed.
-  const url = new URL('popup.html', worker.url()).href
+  const url = new URL('sidepanel.html', worker.url()).href
   const [host] = JSON.parse(readFileSync(dir + '/manifest.json', 'utf8')).host_permissions
   const fixture = new URL('/offerplus-fixture', host).href
   await job.route(fixture, route => route.fulfill({ contentType: 'text/html', body: fixtures.at(-1)[2] }))
   await job.goto(fixture)
-  await popup.goto(url)
+  await panel.goto(url)
   await job.bringToFront()
-  const captureResult = await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'capture' }))
+  const captureResult = await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'capture' }))
   assert.equal(captureResult.value?.listing.title, 'Dev')
   assert.equal(captureResult.value.connected, false)
-  await popup.reload()
-  await popup.getByRole('button', { name: 'Connect OfferPlus' }).waitFor()
+  await panel.reload()
+  await panel.getByRole('button', { name: 'Connect OfferPlus' }).waitFor()
   console.log('Packaged worker OK: signed-out preview and connect prompt')
-  await popup.addInitScript(() => {
+  await panel.addInitScript(() => {
     const listing = {
       title: 'Product Designer', company: 'Juniper Studio', platform: 'Greenhouse',
       link: 'https://job-boards.greenhouse.io/juniperstudio/jobs/8521',
@@ -94,39 +94,44 @@ try {
       }
     }
   })
-  await popup.reload()
-  const click = name => popup.getByRole('button', { name, exact: true }).click()
+  await panel.reload()
+  const click = name => panel.getByRole('button', { name, exact: true }).click()
   async function screenshot(name) {
-    await popup.mouse.move(0, 0)
-    await popup.locator('main').screenshot({ path: dest + '/' + name + '.png', animations: 'disabled' })
+    await panel.mouse.move(0, 0)
+    await panel.locator('main').screenshot({ path: dest + '/' + name + '.png', animations: 'disabled' })
   }
-  await popup.getByRole('button', { name: 'Save job' }).waitFor()
+  await panel.getByRole('button', { name: 'Save job' }).waitFor()
   await screenshot('review')
   await click('Check job')
-  await popup.getByText('Already applied').waitFor()
+  await panel.getByText('Already applied',{exact:true}).waitFor()
   await screenshot('history')
-  await popup.getByLabel('Job title').fill('Senior Product Designer')
+  await panel.locator('summary').click()
+  await panel.getByLabel('Job title').fill('Senior Product Designer')
+  await click('Confirm this job')
   await click('Save job')
-  await popup.getByText('Save unconfirmed. Retry.').waitFor()
-  assert.equal(await popup.getByText('Saved ✓').count(), 0)
+  await panel.getByText('Save unconfirmed. Retry.').last().waitFor()
+  assert.equal(await panel.getByText('Saved ✓').count(), 0)
   await click('Save job')
-  await popup.getByText('Saved ✓').waitFor()
+  await panel.getByText('Saved ✓').waitFor()
   await screenshot('saved')
-  await click('Use description in ResumeGPT')
-  await popup.getByLabel('Review description').waitFor()
+  await click('Check job')
+  await panel.getByRole('tab',{name:'Résumé'}).click()
+  await click('Tailor in ResumeGPT')
+  await panel.getByLabel('Review description').waitFor()
   await screenshot('description')
   await click('Cancel transfer')
-  await click('Check job')
+  await panel.getByRole('tab',{name:'Job'}).click()
+  await click('Refresh checks')
   await click('Mark as applied')
   await screenshot('confirm')
   await click('Cancel')
-  assert.equal(await popup.evaluate(() => window.records), 0)
+  assert.equal(await panel.evaluate(() => window.records), 0)
   await click('Mark as applied')
   await click('Confirm I applied')
-  await popup.getByText('Already applied').waitFor()
-  assert.equal(await popup.evaluate(() => window.records), 1)
+  await panel.getByText('Already applied',{exact:true}).waitFor()
+  assert.equal(await panel.evaluate(() => window.records), 1)
   assert.deepEqual(errors, [])
-  console.log('Popup OK: review, history, edit, failure and retry, transfer cancellation, date confirmation')
+  console.log('Panel OK: review, history, edit, failure and retry, transfer cancellation, date confirmation')
 } finally {
   await context.close()
   rmSync(dir, { recursive: true, force: true })

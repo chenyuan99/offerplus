@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readFileSync, existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { Resvg } from '@resvg/resvg-js'
 import { chromium } from 'playwright'
@@ -17,8 +17,11 @@ assert.deepEqual(manifest.host_permissions, [
 assert.ok(!manifest.content_scripts?.length)
 
 //= openspec/changes/brand-chrome-icon/specs/chrome-extension/spec.md#requirement-extension-icons
-//# OfferPlus SHALL package local Owl’ffer PNGs for both the Chrome toolbar and extension identity without changing the popup or requested permissions.
-assert.equal(manifest.action.default_popup, 'popup.html')
+//# OfferPlus SHALL package local Owl’ffer PNGs for both the Chrome toolbar and extension identity without changing requested permissions.
+assert.equal(manifest.action.default_popup, undefined)
+assert.equal(existsSync(dir+'/popup.html'),false)
+assert.equal(manifest.optional_host_permissions,undefined)
+assert.equal(manifest.optional_permissions,undefined)
 assert.deepEqual(manifest.action.default_icon, manifest.icons)
 const sizes = [16, 20, 24, 32, 48, 128]
 assert.deepEqual(Object.keys(manifest.icons).map(Number), sizes)
@@ -57,14 +60,14 @@ try {
     const actual = await worker.evaluate(() => chrome.identity.getRedirectURL('offerplus'))
     assert.equal(actual, process.env.PILOT_CALLBACK)
   }
-  const popup = await context.newPage()
+  const panel = await context.newPage()
   const url = new URL(worker.url()).origin
   const base = url === 'null' ? 'chrome-extension://' + new URL(worker.url()).hostname : url
   const errors = []
-  popup.on('pageerror', (e) => errors.push(e.message))
-  await popup.goto(base + '/popup.html')
+  panel.on('pageerror', (e) => errors.push(e.message))
+  await panel.goto(base + '/sidepanel.html')
   const offline = manifest.host_permissions[0] === 'https://preview.invalid/*'
-  await popup.getByText(offline ? /Offline preview/ : /Saved jobs/).waitFor({ timeout: 8000 })
+  await panel.getByRole('tab',{name:'Job'}).waitFor()
   const job = await context.newPage()
   const fixture = manifest.host_permissions[0].slice(0, -1)
   assert.ok(['https://preview.invalid/', 'https://pilot.test/'].includes(fixture))
@@ -76,12 +79,12 @@ try {
   )
   await job.goto(fixture + 'jobs/1')
   // The fixture uses only the preview API origin already granted to the tested manifest.
-  const result = await popup.evaluate(() => chrome.runtime.sendMessage({ type: 'capture' }))
+  const result = await panel.evaluate(() => chrome.runtime.sendMessage({ type: 'capture' }))
   assert.equal(result.value?.listing.title, 'Engineer', JSON.stringify(result))
   assert.equal(result.value?.listing.company, 'Example')
-  await popup.reload()
-  await popup.getByRole('heading', { name: 'Review this job' }).waitFor({ timeout: 8000 })
-  assert.equal(await popup.getByRole('button', { name: 'Connect OfferPlus' }).count(), offline ? 0 : 1)
+  await panel.reload()
+  await panel.getByRole('heading', { name: 'Engineer' }).waitFor({ timeout: 8000 })
+  assert.equal(await panel.getByRole('button', { name: 'Connect OfferPlus' }).count(), offline ? 0 : 1)
   // Run the packaged script against synthetic listings without adding host permissions.
   const reader = readFileSync(dir + '/capture.js', 'utf8')
   const capture = reader + '\n' + readFileSync(dir + '/preview.js', 'utf8')
@@ -120,19 +123,19 @@ try {
     <p>Personalized suggestions</p></div>`)
   assert.equal((await job.evaluate(capture)).sponsorship, 'Denied')
   assert.equal(await job.evaluate(review), 'No visa sponsorship.')
-  if (!offline) await verifySaveFeedback(popup)
+  if (!offline) await verifySaveFeedback(panel)
   assert.deepEqual(errors, [])
 } finally {
   await context.close()
 }
 
-//= openspec/changes/integrate-owlffer-companions/specs/companion-feedback/spec.md#requirement-popup-acknowledgement
-//# The Chrome popup SHALL show the saved expression only after a confirmed save of the current listing and retain its text confirmation.
+//= openspec/changes/integrate-owlffer-companions/specs/companion-feedback/spec.md#requirement-panel-acknowledgement
+//# The Chrome panel SHALL show the saved expression only after a confirmed save of the current listing and retain its text confirmation.
 //= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-connection-feedback
-//# The Chrome popup SHALL wink only after an explicit connection succeeds and a fresh capture confirms the session.
-async function verifySaveFeedback(popup) {
-  // Supply synthetic replies in the popup only. No account, storage or server is involved.
-  await popup.addInitScript(() => {
+//# The Chrome panel SHALL wink only after an explicit connection succeeds and a fresh capture confirms the session.
+async function verifySaveFeedback(panel) {
+  // Supply synthetic replies in the panel only. No account, storage or server is involved.
+  await panel.addInitScript(() => {
     let attempts = 0
     let connected = false
     let connections = 0
@@ -155,31 +158,34 @@ async function verifySaveFeedback(popup) {
       throw new Error('Unexpected message: ' + type)
     }
   })
-  await popup.reload()
-  const calm = popup.locator('svg[data-owlffer="calm"]:not(.owl-motion)')
-  const connect = popup.getByRole('button', { name: 'Connect OfferPlus' })
+  await panel.reload()
+  const calm = panel.locator('svg[data-owlffer="calm"]:not(.owl-motion)')
+  const connect = panel.getByRole('button', { name: 'Connect OfferPlus' })
   await connect.click()
-  await popup.getByText('Connection denied.').waitFor()
+  await panel.getByText('Connection denied.').last().waitFor()
   assert.equal(await calm.count(), 1)
   await connect.click()
-  await popup.getByText('OfferPlus connected.').waitFor()
-  assert.equal(await popup.locator('svg[data-owlffer="wink"].owl-motion').count(), 1)
-  const save = popup.getByRole('button', { name: 'Save job' })
-  const saved = popup.getByText('Saved ✓')
-  await popup.getByRole('button', { name: 'Check job' }).click()
+  await panel.getByText('OfferPlus connected.').waitFor()
+  assert.equal(await panel.locator('svg[data-owlffer="wink"].owl-motion').count(), 1)
+  const save = panel.getByRole('button', { name: 'Save job' })
+  const saved = panel.getByText('Saved ✓')
+  await panel.getByRole('button', { name: 'Check job' }).click()
   await saved.waitFor()
   assert.equal(await calm.count(), 1)
 
-  await popup.getByLabel('Job title').fill('Engineer II')
+  await panel.locator('summary').click()
+  await panel.getByLabel('Job title').fill('Engineer II')
+  await panel.getByText('Confirm this job',{exact:true}).click()
   await save.click()
-  await popup.getByText('Save unconfirmed. Retry.').waitFor()
+  await panel.getByText('Save unconfirmed. Retry.').last().waitFor()
   assert.equal(await calm.count(), 1)
   assert.equal(await saved.count(), 0)
 
   await save.click()
   await saved.waitFor()
-  assert.equal(await popup.locator('svg[data-owlffer="saved"].owl-motion[aria-hidden="true"]').count(), 1)
-  await popup.getByLabel('Employer').fill('Another Example')
+  assert.equal(await panel.locator('svg[data-owlffer="saved"].owl-motion[aria-hidden="true"]').count(), 1)
+  await panel.locator('summary').click()
+  await panel.getByLabel('Employer').fill('Another Example')
   await calm.waitFor()
   assert.equal(await saved.count(), 0)
 }

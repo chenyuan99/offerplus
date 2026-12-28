@@ -1,10 +1,10 @@
 ## Why
 
-A popup disappears when the applicant returns to the employer site. Similar roles and changed tabs make it easy to act on the wrong posting.
+Similar roles and changed tabs make it easy to act on the wrong posting.
 
 ## What Changes
 
-Keep the toolbar popup. Let the applicant open a narrow side panel for job checks, saving and reviewed handoff to ResumeGPT. Require a fresh review after navigation or an account change. Return only a user-approved summary of a signed-in ResumeGPT workspace. Keep private previews and explicit original-file confirmation in that workspace.
+Use the toolbar to open a narrow side panel for job checks, saving and reviewed handoff to ResumeGPT. Require a fresh review after navigation or an account change. Return only a user-approved summary of a signed-in ResumeGPT workspace. Keep private previews and explicit original-file confirmation in that workspace.
 
 ## Capabilities
 

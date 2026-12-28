@@ -142,7 +142,7 @@ function offerPlusCapture(review) {
         description: text('[data-automation-id="jobPostingDescription"]'),
       }
     }
-    return { platform: posting ? 'JobPosting' : 'Other' }
+    return posting ? { platform: 'JobPosting', title: text('h1') } : { platform: 'Other' }
   }
 
   function canonicalLink(url, structuredId) {
@@ -191,6 +191,7 @@ function offerPlusCapture(review) {
 
   //= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-listing-identity
   //# The extension SHALL associate the preview and checks with the currently selected posting and allow correction before saving.
+  if (document.contentType === 'application/pdf') return null
   const url = new URL(location.href)
   if (url.protocol !== 'https:' || url.username || url.password) return null
   const posting = review ? null : structuredPosting()

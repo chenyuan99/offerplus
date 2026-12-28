@@ -1,6 +1,6 @@
 ## Context
 
-The popup already captures the active listing on demand. The existing history lookup picks one application even when several match exactly. The browser may keep a panel alive when a different tab becomes active.
+The toolbar grants temporary access on demand. The existing history lookup picks one application even when several match exactly. The browser may keep a panel alive when a different tab becomes active.
 
 ## Goals and non-goals
 
@@ -8,9 +8,9 @@ Keep job identity visible, preserve explicit checks and bookmarking, and send on
 
 ## Decisions
 
-Share one review UI with the popup. A short-lived in-memory handoff from the popup avoids scraping on panel startup. A tab or document change suspends actions until the user reviews the current tab. Use the captured listing and connection fingerprint for every command. Canonicalize supported application steps and require human confirmation when identity changes. Never read application fields.
+Open the panel on the toolbar gesture and capture locally on mount or refresh. A tab or document change suspends actions until the user reviews the current tab. Use the captured listing and connection fingerprint for every command. Canonicalize supported application steps and require human confirmation when identity changes. Keep application answers outside job capture.
 
-Keep the existing transfer for older popup clients. Panel transfers require a checked destination and fresh approval. Recheck owner, exact match count and destination inside the write to prevent a stale check from overwriting another opportunity.
+Keep the existing transfer for older clients. Panel transfers require a checked destination and fresh approval. Recheck owner, exact match count and destination inside the write to prevent a stale check from overwriting another opportunity.
 
 ## Risks and rollout
 

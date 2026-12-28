@@ -1,4 +1,5 @@
-import { apiOrigin, fields, validMessage, web, type Message, type Snapshot } from './contracts.ts'
+import { applicationForm } from './applicationForm.ts'
+import { apiOrigin, fields, validMessage, web, type Job, type Message, type Snapshot } from './contracts.ts'
 type Session = { identity?: string; access: string; expires_at: string }
 const random = () => crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '')
 const store = () => chrome.storage.session
@@ -16,7 +17,7 @@ async function request(path: string, body: unknown, access?: string) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   if (access) headers.Authorization = 'Bearer ' + access
   const response = await fetch(origin + '/functions/v1/agent-api' + path, {
-    method: 'POST',
+    method: body === undefined ? 'GET' : 'POST',
     headers,
     body: JSON.stringify(body),
     redirect: 'error',
@@ -63,6 +64,7 @@ async function connect() {
   const expires = Date.parse(session?.expires_at)
   if (!/^ext_[a-f0-9]{64}$/.test(session?.access) || !Number.isFinite(expires) || expires <= Date.now())
     throw new Error('OfferPlus did not return a valid session. Try connecting again.')
+  await chrome.storage.local.remove('reconnect')
   await store().set({
     session: { identity: crypto.randomUUID(), access: session.access, expires_at: session.expires_at },
   })
@@ -75,9 +77,13 @@ async function panelGrant(session: Session, connection: string) {
   return request('/auth/extension/panel', {}, session.access)
 }
 
+const restricted = 'OfferPlus can’t read this page. Open a job listing to review it.'
+const access = 'Click the OfferPlus icon in the toolbar to read this page.'
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
-  if (tab?.id === undefined) throw new Error('Open an HTTPS job listing.')
+  if (tab?.id === undefined || tab.status === 'loading') throw new Error(restricted)
+  if (tab.url && /^(?:chrome:|chrome-extension:|https:\/\/chromewebstore\.google\.com\/)/i.test(tab.url))
+    throw new Error(restricted)
   return { tabId: tab.id, windowId: tab.windowId }
 }
 async function capture(expectedKey?: string): Promise<Snapshot> {
@@ -90,17 +96,27 @@ async function capture(expectedKey?: string): Promise<Snapshot> {
     files: ['capture.js', 'preview.js'],
   })
   const listing = injection?.result
-  if (!listing) throw new Error('Open an HTTPS job listing.')
+  if (!listing) throw new Error(restricted)
   const session = await current()
   const expires = session ? Date.parse(session.expires_at) : undefined
   const connected = expires !== undefined && expires > Date.now()
   if (session && !connected) await forget(session.access)
-  if ((await activeTab()).tabId !== tabId) throw new Error('Active tab changed. Review the job again.')
   const connection = connected ? session?.identity : undefined
   const documentId = injection.documentId
+  let form = false
+  if (listing.externalId && ['Lever', 'Greenhouse', 'Workday'].includes(listing.platform)) {
+    const [probe] = await chrome.scripting.executeScript({
+      target: { tabId, documentIds: [documentId] },
+      func: applicationForm,
+      args: [{ token: '', expires: Date.now() + 5000, listing, probe: true }],
+    })
+    form = probe?.result === true
+  }
+  if ((await activeTab()).tabId !== tabId) throw new Error('Active tab changed. Review the job again.')
   const key = scope + JSON.stringify([documentId, listing, connection, connected ? expires : null])
   return {
     listing,
+    form,
     key,
     connected,
     tabId,
@@ -116,6 +132,35 @@ async function verify(key: string, link: string) {
     throw new Error('Listing changed. Review the active tab again.')
   if (!snapshot.connected) throw new Error('Session expired. Reconnect OfferPlus.')
   return snapshot
+}
+
+// Resolve only the explicitly retried Save. History matches by canonical posting
+// within this authenticated account. Keep the private list inside the worker.
+async function recoverSave(key: string, job: Job, access: string) {
+  const uncertain = new Error('Save unconfirmed. Check Saved jobs before retrying.')
+  const { history } = await request('/jobs/check', job, access)
+  await verify(key, job.link)
+  if (!history || history.state) throw uncertain
+  if (history.saved_id === null) return
+  if (typeof history.saved_id !== 'string' || !history.saved_id) throw uncertain
+  const rows = await request('/saved-jobs', undefined, access)
+  if (!Array.isArray(rows)) throw uncertain
+  const matches = rows.filter((row) => row?.id === history.saved_id)
+  const row = matches[0]
+  const valid = (text: unknown) => typeof text === 'string' && text.trim().length > 0
+  if (matches.length !== 1 || row.job_url !== job.link || !valid(row.job_title) || !valid(row.company_name))
+    throw uncertain
+  if (row.job_title === job.title && row.company_name === job.company) return { id: history.saved_id }
+}
+
+async function save(key: string, job: Job, access: string, retry?: boolean) {
+  if (retry) {
+    const saved = await recoverSave(key, job, access)
+    await verify(key, job.link)
+    if ((await current())?.access !== access) throw new Error('Account changed. Review again.')
+    if (saved) return saved
+  }
+  return request('/saved-jobs', job, access)
 }
 
 //= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-data-minimization-and-recovery
@@ -147,7 +192,7 @@ async function run(msg: Message) {
     return capture.result ?? ''
   }
   if (msg.type === 'tailor') {
-    const endpoint = msg.expected ? '/saved-jobs/tailor-reviewed' : '/saved-jobs/tailor'
+    const endpoint = '/saved-jobs/tailor-reviewed'
     const target = await request(
       endpoint,
       { ...job, reviewed: msg.reviewed, confirmed: true, expected: msg.expected },
@@ -169,7 +214,10 @@ async function run(msg: Message) {
     await verify(msg.key, job.link)
     return result
   }
-  const result = await request(msg.type === 'check' ? '/jobs/check' : '/saved-jobs', job, session.access)
+  const result =
+    msg.type === 'check'
+      ? await request('/jobs/check', job, session.access)
+      : await save(msg.key, job, session.access, msg.retry)
   await verify(msg.key, job.link)
   return result
 }
@@ -177,56 +225,37 @@ async function run(msg: Message) {
 //= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-user-initiated-capture
 //# The extension SHALL read the active listing only on user invocation and accept record changes only from trusted extension UI.
 export function startWorker() {
-  // A one-shot handoff is only for a cold panel. Never cache a description or account response.
-  const launches = new Map<number, { snapshot: Snapshot; title: string; company: string; until: number }>()
+  //= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-toolbar-access
+  //# The toolbar action SHALL open or refresh the side panel for the clicked tab without additional site permissions.
+  chrome.action.onClicked.addListener(({ id, windowId }) => {
+    if (id === undefined) return
+    void chrome.sidePanel.open({ tabId: id }).catch(() => undefined)
+    // Cold panels capture on mount. Already-open panels need a new read.
+    void chrome.runtime.sendMessage({ type: 'toolbar', windowId, tabId: id }).catch(() => undefined)
+  })
+  //= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-upgrade-recovery
+  //# The panel SHALL prompt previous installations to reconnect and retain the verified section after connecting.
+  chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
+    if (reason === 'update' && previousVersion === '0.1.0') void chrome.storage.local.set({ reconnect: true })
+  })
   chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-    const popup = sender.url === chrome.runtime.getURL('popup.html')
-    const panel = sender.url === chrome.runtime.getURL('sidepanel.html')
-    if (sender.id !== chrome.runtime.id || !(popup || panel) || (sender.frameId ?? 0) !== 0) return false
-    if (popup && msg?.type === 'launch') {
-      const { snapshot, title, company } = msg
-      if (!Number.isInteger(snapshot?.windowId) || !Number.isInteger(snapshot?.tabId)) return false
-      const entry = { snapshot, title, company, until: Date.now() + 5000 }
-      launches.set(snapshot.windowId, entry)
-      setTimeout(() => {
-        if (launches.get(snapshot.windowId) === entry) launches.delete(snapshot.windowId)
-      }, 5000)
-      reply(true)
+    if (
+      sender.id !== chrome.runtime.id ||
+      sender.url !== chrome.runtime.getURL('sidepanel.html') ||
+      (sender.frameId ?? 0) !== 0
+    )
       return false
-    }
-    if (panel && msg?.type === 'claim') {
-      const entry = launches.get(msg.windowId)
-      launches.delete(msg.windowId)
-      if (!entry || entry.until < Date.now()) {
-        reply(null)
-        return false
-      }
-      Promise.all([activeTab(), current()])
-        .then(([tab, session]) => {
-          const { snapshot } = entry
-          const active = session && Date.parse(session.expires_at) > Date.now() ? session : undefined
-          reply(
-            tab.windowId === snapshot.windowId &&
-              tab.tabId === snapshot.tabId &&
-              active?.identity === snapshot.connection &&
-              Boolean(active) === snapshot.connected
-              ? entry
-              : null,
-          )
-        })
-        .catch(() => reply(null))
-      return true
-    }
-    if (popup && msg?.type === 'panelGrant') return false
-    if (!validMessage(msg) || (panel && msg.type === 'tailor' && !msg.expected)) return false
+    if (!validMessage(msg) || (msg.type === 'tailor' && !msg.expected)) return false
     run(msg)
       .then((value) => reply({ value }))
       .catch(async (error) => {
         let message = error.message
         if (error instanceof TypeError || error?.name === 'TimeoutError')
           message = 'Connection lost. Result unconfirmed. Retry safely.'
-        else if (message.includes('Cannot access'))
-          message = 'Open the toolbar popup on this listing to allow access.'
+        else if (message.includes('Cannot access') || message.includes('permission'))
+          message = /chrome:|web store|extensions gallery|chrome-extension:/i.test(message)
+            ? restricted
+            : access
         reply({ error: message, disconnected: !(await current()) })
       })
     return true

@@ -1,8 +1,8 @@
 import type { PanelSummary, WorkspaceAction } from '../../frontend/src/services/panelSummary.ts'
-import { Autofill } from './Autofill'
+import { Autofill, type Drafts } from './Autofill'
 import { useWorkspace } from './useWorkspace'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { openPanel, samePosting, usePanel } from './usePanel'
+import { samePosting, useListingChanges, usePanel } from './usePanel'
 import {
   apiOrigin,
   web,
@@ -108,7 +108,9 @@ function WorkspaceControls({
               <dd>
                 {summary.confirmedName ?? 'No confirmation'}
                 {summary.sentDate && ' · ' + summary.sentDate}
-                {summary.confirmedVersion && !summary.confirmed && <small>Version only · no confirmed file</small>}
+                {summary.confirmedVersion && !summary.confirmed && (
+                  <small>Version only · no confirmed file</small>
+                )}
                 {summary.confirmed && <small>Event {summary.confirmed.slice(0, 8)}</small>}
               </dd>
             </div>
@@ -201,26 +203,6 @@ function ReviewDescription({
   )
 }
 
-function ChangeNotice({ before, job }: Readonly<{ before?: Listing; job: Listing }>) {
-  const differences = (['externalId', 'company', 'title'] as const).filter(
-    (key) => before && before[key] !== job[key],
-  )
-  const field = { externalId: 'Requisition', company: 'Employer', title: 'Role' }
-  return (
-    <div id="changed-job" role="alert" tabIndex={-1} className="notice">
-      <h2>Confirm the job</h2>
-      {before &&
-        differences.map((key) => (
-          <p key={key}>
-            {field[key]} changed · {before[key] || 'Unknown'} → {job[key] || 'Unknown'}
-          </p>
-        ))}
-      {before && differences.length === 0 && <p>Different listing or tab · {jobName(before)}</p>}
-      <p>Check the employer, role and posting. No prior results will be reused.</p>
-    </div>
-  )
-}
-
 function ApplicationControls({
   saved,
   checks,
@@ -293,83 +275,148 @@ function workspaceTarget(result: { applicationId?: number; savedJobId?: string }
 }
 
 function eligibility(
-  panel: boolean,
   job: Listing | undefined,
   checks: Checks | undefined,
   similarReviewed: boolean,
   confirming: boolean,
 ) {
   const valid = job?.title.trim() && job?.company.trim()
-  const similar = panel && checks?.history.possible_id && !checks.history.application_id && !similarReviewed
-  const canReview = valid && !confirming && !similar && (!panel || (checks && !checks.history.state))
+  const similar = checks?.history.possible_id && !checks.history.application_id && !similarReviewed
+  const canReview = valid && !confirming && !similar && checks && !checks.history.state
   return { valid, similar, canReview }
 }
 
-function WaitingForJob({
-  workspace,
-  busy,
-  previous,
-  refresh,
-  back,
-}: Readonly<{
-  workspace: ReturnType<typeof useWorkspace>
-  busy: boolean
-  previous?: Listing
-  refresh: () => void
-  back: () => void
-}>) {
+const sections = ['Job', 'Résumé', 'Autofill'] as const
+type Section = (typeof sections)[number]
+
+//= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-section-navigation
+//# The panel SHALL expose keyboard tabs for Job, Résumé and Autofill with visible Job actions disabled until safe.
+function Tabs({ selected, select }: Readonly<{ selected: Section; select: (name: Section) => void }>) {
   return (
-    <>
-      {' '}
-      {workspace.inWorkspace && (
-        <section>
-          <h1>Review in ResumeGPT</h1>
-          {workspace.context && (
-            <p>
-              <b>{jobName(workspace.context)}</b>
-            </p>
-          )}
-          {workspace.sharedLabel && <p>Working version · {workspace.sharedLabel}</p>}
-          <p>
-            Choose a version or edit your draft. Use “Share summary and return to job” under Resume versions to
-            come back.
-          </p>
-          <button disabled={busy} onClick={back}>
-            Back to job without sharing
-          </button>
-        </section>
-      )}
-      {!workspace.inWorkspace && (
-        <section>
-          <h1 id="active-tab" tabIndex={-1}>
-            Review the active tab
-          </h1>
-          {previous && <p>Previous job · {jobName(previous)}</p>}
-          <p>
-            Open a job listing, then review it here. If access is unavailable, open the OfferPlus toolbar popup on
-            that tab.
-          </p>
-          <button disabled={busy} onClick={refresh}>
-            Review current tab
-          </button>
-        </section>
-      )}
-    </>
+    <div
+      role="tablist"
+      aria-label="OfferPlus sections"
+      aria-description="Switch with arrow keys or J, R and A"
+    >
+      {sections.map((section, i) => (
+        <button
+          key={section}
+          id={'section-' + i}
+          role="tab"
+          aria-controls="current-section"
+          aria-selected={section === selected}
+          tabIndex={section === selected ? 0 : -1}
+          onClick={() => select(section)}
+          onKeyDown={(e) => {
+            if (e.ctrlKey || e.metaKey || e.altKey) return
+            const next: Record<string, number> = {
+              j: 0,
+              r: 1,
+              a: 2,
+              Home: 0,
+              End: 2,
+              ArrowLeft: (i + 2) % 3,
+              ArrowRight: (i + 1) % 3,
+            }
+            if (!Object.hasOwn(next, e.key)) return
+            e.preventDefault()
+            select(sections[next[e.key]])
+            document.getElementById('section-' + next[e.key])?.focus()
+          }}
+        >
+          {section}
+        </button>
+      ))}
+    </div>
   )
 }
 
-function AccountLink() {
+function Account({
+  connected,
+  busy,
+  disconnect,
+  canConnect,
+}: Readonly<{ connected: boolean; busy: boolean; canConnect: boolean; disconnect: () => void }>) {
+  const button = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    function dismiss(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpen(false)
+        button.current?.focus()
+      }
+    }
+    document.addEventListener('keydown', dismiss)
+    return () => document.removeEventListener('keydown', dismiss)
+  }, [open])
   if (!apiOrigin()) return <small>Offline preview</small>
+  if (!connected)
+    return (
+      <button
+        className="connect-link"
+        aria-description="Go to the connection details and consent button"
+        disabled={!canConnect || busy}
+        onClick={() => document.getElementById('connect')?.focus()}
+      >
+        Connect
+      </button>
+    )
   return (
-    <a href={web + '/saved-jobs'} target="_blank" rel="noreferrer">
-      Saved jobs ↗
-    </a>
+    <div
+      className="account"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}
+    >
+      <button ref={button} aria-expanded={open} onClick={() => setOpen(!open)}>
+        Account
+      </button>
+      {open && (
+        <div>
+          <a href={web + '/saved-jobs'} target="_blank" rel="noreferrer">
+            Saved jobs ↗
+          </a>
+          <button
+            disabled={busy}
+            onClick={() => {
+              setOpen(false)
+              disconnect()
+            }}
+          >
+            Disconnect
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 
 //= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-explicit-panel-access
-//# The extension SHALL offer an explicitly opened side panel with keyboard-accessible job checks and saving while retaining the toolbar popup.
-export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
+//# The extension SHALL offer an explicitly opened side panel with keyboard-accessible job checks and saving directly from the toolbar.
+export function JobReview() {
+  const drafts = useRef<Drafts>(new Map())
+  useEffect(() => {
+    const pending = drafts.current
+    return () => pending.clear()
+  }, [])
+  const [section, setSection] = useState<Section>('Job')
+  const [loading, setLoading] = useState(true)
+  const [reconnect, setReconnect] = useState(false)
+  const [account, setAccount] = useState(false)
+  const connecting = useRef(false)
+  const last = useRef<Snapshot | undefined>(undefined)
+  const root = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    root.current?.focus()
+  }, [])
+  function select(name: Section) {
+    if (section !== name) {
+      setReview(undefined)
+      setConfirming(false)
+      setSection(name)
+    }
+  }
   const previous = useRef<{ snapshot: Snapshot; job: Listing } | undefined>(undefined)
   const [needsConfirmation, setNeedsConfirmation] = useState(false)
   const [similarReviewed, setSimilarReviewed] = useState(false)
@@ -405,13 +452,22 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
     return () => document.removeEventListener('keydown', escape)
   }, [confirming, busy])
   const revision = useRef(0)
+  const retrySave = useRef(false)
+  const notice = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (loading || intent.current) return
+    const active = document.activeElement
+    if (active !== document.body && active !== notice.current && !active?.matches(':disabled')) return
+    const next = error ? notice.current : heading.current
+    next?.focus()
+  })
   const workspace = useWorkspace(
-    panel,
     snapshot,
     job,
     (pair, fresh) => {
       receive({ snapshot: pair.snapshot, title: pair.job.title, company: pair.job.company })
       setNeedsConfirmation(false)
+      setSection('Résumé')
       setChecks(fresh)
       setSaved(fresh.history.saved_id ?? '')
     },
@@ -419,6 +475,7 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
   )
   const summary = workspace.summary
   function reset() {
+    retrySave.current = false
     workspace.invalidate()
     setReview(undefined)
     setSimilarReviewed(false)
@@ -433,12 +490,8 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
     const reply = await chrome.runtime.sendMessage(message)
     if (revision.current !== rev) throw new Error('Context changed.')
     if (reply?.error) {
-      if (panel && (reply.disconnected || /changed|access/i.test(reply.error))) {
-        pause(reply.error, reply.disconnected || /account/i.test(reply.error))
-      } else if (reply.disconnected) {
-        reset()
-        setSnapshot((prev) => prev && { ...prev, connected: false })
-      }
+      if (message.type !== 'connect' && reply.disconnected) void refresh('account')
+      else if (/Listing changed|Active tab changed|access/i.test(reply.error)) void refresh('page')
       throw new Error(reply.error)
     }
     if (!reply) throw new Error('Result unconfirmed. Retry safely.')
@@ -470,10 +523,19 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
     setSnapshot(undefined)
     setJob(undefined)
     setBusy(false)
-    intent.current = message ? 'review-error' : 'active-tab'
+    intent.current = ''
+    setLoading(false)
     setError(message)
   }
-  function receive({ snapshot: next, title, company }: { snapshot: Snapshot; title?: string; company?: string }) {
+  function receive({
+    snapshot: next,
+    title,
+    company,
+  }: {
+    snapshot: Snapshot
+    title?: string
+    company?: string
+  }) {
     revision.current++
     reset()
     setBusy(false)
@@ -489,41 +551,91 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
     if (title && title !== next.listing.title) listing.title = title
     if (company && company !== next.listing.company) listing.company = company
     const confirm =
-      panel &&
-      (Boolean(prior && !same) ||
-        !next.listing.title ||
-        !next.listing.company ||
-        !next.listing.externalId ||
-        listing.title !== next.listing.title ||
-        listing.company !== next.listing.company)
+      Boolean(prior && !same && !drafts.current.has(next.tabId)) ||
+      !next.listing.title ||
+      !next.listing.company ||
+      !next.listing.externalId ||
+      listing.title !== next.listing.title ||
+      listing.company !== next.listing.company
     workspace.review(next, listing)
     setNeedsConfirmation(confirm)
     setSnapshot(next)
     setJob(listing)
     if (!confirm) previous.current = { snapshot: next, job: listing }
-    if (panel) intent.current = confirm ? 'changed-job' : 'job-title'
+    setAccount(next.connected)
+    setLoading(false)
+    last.current = next
   }
-  usePanel(panel, snapshot ?? workspace.expiry, receive, pause)
-  async function refresh() {
-    const next = await send<Snapshot>({ type: 'capture' })
-    receive({ snapshot: next })
-    return next.connected
+  function discard(id: number) {
+    drafts.current.delete(id)
+  }
+  useListingChanges(snapshot, (id) => {
+    discard(id)
+    void refresh('page', id)
+  })
+  usePanel(
+    snapshot ?? workspace.expiry,
+    (reason, id) => {
+      if (reason === 'account' && connecting.current) return
+      void refresh(reason, id)
+    },
+    discard,
+  )
+  async function refresh(reason: string, id?: number) {
+    const accountChange = reason === 'account' || reason === 'expired'
+    const before = last.current
+    if (accountChange) {
+      drafts.current.clear()
+      setAccount(false)
+      last.current = undefined
+    }
+    pause('', accountChange)
+    setLoading(true)
+    if (reason === 'loading') {
+      setSection('Job')
+      return
+    }
+    const rev = revision.current
+    if (!accountChange) setSection('Job')
+    try {
+      // Chrome emits both URL and complete before some single-page apps replace the old heading.
+      if (reason === 'navigation') await new Promise((resolve) => setTimeout(resolve, 400))
+      if (rev !== revision.current) return
+      const [reply, local, stored, win] = await Promise.all([
+        chrome.runtime.sendMessage({ type: 'capture' }),
+        chrome.storage.local.get('reconnect'),
+        chrome.storage.session.get('session'),
+        chrome.windows.getCurrent(),
+      ])
+      if (rev !== revision.current) return
+      setReconnect(Boolean(local.reconnect))
+      setAccount(Date.parse(stored.session?.expires_at) > Date.now())
+      const next = verifiedPage(reply, win.id, id, reason, drafts.current)
+      if (!accountChange || !sameDocument(before, next)) setSection(defaultSection(next))
+      receive({ snapshot: next })
+      if (reason === 'expired' && !next.connected) setError('Session expired. Connect OfferPlus again.')
+      return next.connected
+    } catch (e) {
+      if (rev === revision.current) pause(captureError(e))
+    }
   }
   //= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-connection-feedback
-  //# The Chrome popup SHALL wink only after an explicit connection succeeds and a fresh capture confirms the session.
+  //# The Chrome panel SHALL wink only after an explicit connection succeeds and a fresh capture confirms the session.
   async function connect() {
-    await send({ type: 'connect' })
-    if (await refresh()) setFeedback('wink')
+    connecting.current = true
+    try {
+      await send({ type: 'connect' })
+      if (await refresh('account')) setFeedback('wink')
+    } finally {
+      connecting.current = false
+    }
   }
-  useEffect(() => {
-    if (!panel) void act(refresh)
-  }, [panel])
   function cancelReview() {
     setReview(undefined)
     intent.current = 'begin-review'
   }
   const key = snapshot?.key ?? ''
-  const { valid, similar, canReview } = eligibility(panel, job, checks, similarReviewed, confirming)
+  const { valid, similar, canReview } = eligibility(job, checks, similarReviewed, confirming)
   async function tailor() {
     if (!job || !canReview || review === undefined) return
     const result = await send<{ applicationId?: number; savedJobId?: string }>({
@@ -532,18 +644,17 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
       job: fields(job),
       reviewed: review,
       confirmed: true,
-      expected: panel && checks ? destination(checks.history) : undefined,
+      expected: checks ? destination(checks.history) : undefined,
     })
     const params = workspaceTarget(result)
     reset()
-    if (panel) await workspace.open(params)
-    else await chrome.tabs.create({ url: web + '/resumegpt?' + params })
+    await workspace.open(params)
   }
   function presentChecks(result: Checks) {
     intent.current =
-      panel && result.history.possible_id && !result.history.application_id ? 'similar-job' : 'job-checks'
+      result.history.possible_id && !result.history.application_id ? 'similar-job' : 'job-checks'
     setChecks(result)
-    setSaved(result.history.saved_id ?? '')
+    if (!retrySave.current) setSaved(result.history.saved_id ?? '')
   }
   async function execute(type: 'check' | 'save' | 'record') {
     if (!job || !valid || needsConfirmation) return
@@ -556,9 +667,12 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
       const result = await send<Checks>({ type, ...payload })
       if (rev === revision.current) presentChecks(result)
     } else if (type === 'save') {
-      const result = await send<{ id: string }>({ type, ...payload })
+      const retry = retrySave.current
+      retrySave.current = true
+      const result = await send<{ id: string }>({ type, ...payload, retry })
       if (!result.id) throw new Error('Save unconfirmed. Retry.')
       if (rev !== revision.current) return
+      retrySave.current = false
       setSaved(result.id)
       setChecks((prev) => prev && { ...prev, history: { ...prev.history, saved_id: result.id } })
       intent.current = 'saved-state'
@@ -575,234 +689,360 @@ export function JobReview({ panel }: Readonly<{ panel: boolean }>) {
       setConfirming(false)
     }
   }
-  //= openspec/changes/integrate-owlffer-companions/specs/companion-feedback/spec.md#requirement-popup-acknowledgement
-  //# The Chrome popup SHALL show the saved expression only after a confirmed save of the current listing and retain its text confirmation.
+  //= openspec/changes/integrate-owlffer-companions/specs/companion-feedback/spec.md#requirement-panel-acknowledgement
+  //# The Chrome panel SHALL show the saved expression only after a confirmed save of the current listing and retain its text confirmation.
+  const reason = actionReason(loading, snapshot, needsConfirmation, busy)
+  const announcement = pageStatus(loading, error, job)
+  const connected = snapshot?.connected
+  const ready = connected && !needsConfirmation
+  const showJob = section === 'Job'
   return (
-    <main className={panel ? 'panel' : 'popup'}>
-      <header>
-        <div className="brand">
-          <Owlffer mood={feedback} size={32} playOnce={feedback !== 'calm'} />
-          <strong>
-            Offer<span>Plus</span>
-          </strong>
-        </div>
-        <AccountLink />
-      </header>
-      {error && !workspace.inWorkspace && (
-        <p id="review-error" tabIndex={-1} role="alert">
-          {error}
-        </p>
-      )}
-      {!panel && snapshot && job && (
-        <button disabled={busy} onClick={() => act(() => openPanel(snapshot, job.title, job.company))}>
-          Open side panel
-        </button>
-      )}
-      {panel && !snapshot && (
-        <WaitingForJob
-          workspace={workspace}
-          busy={busy}
-          previous={previous.current?.job}
-          refresh={() => void act(refresh)}
-          back={() => void act(workspace.back)}
-        />
-      )}
-      {!apiOrigin() && <p>Review job details locally. Install the connected build to sign in and save jobs.</p>}
-      {job && snapshot && (
-        <>
-          <div className="job-heading">
-            <small>
-              {job.platform === 'JobPosting' ? 'Job listing' : job.platform}{' '}
-              {job.externalId && ' · ' + (panel ? 'Req. ' : '') + job.externalId}
-            </small>
-            <h1 id="job-title" ref={heading} tabIndex={-1}>
-              {panel ? job.title || 'Review this job' : 'Review this job'}
-            </h1>
-            {panel && <b>{job.company || 'Employer missing'}</b>}
+    <main className="panel">
+      <div className="panel-scroll">
+        <header>
+          <h1 ref={root} className="brand" tabIndex={-1} id="panel-heading">
+            <Owlffer mood={feedback} size={32} playOnce={feedback !== 'calm'} />
+            <strong>
+              Offer<span>Plus</span>
+            </strong>
+          </h1>
+          <Account
+            connected={account}
+            canConnect={Boolean(snapshot || reconnect)}
+            busy={busy}
+            disconnect={() =>
+              void act(async () => {
+                await send({ type: 'disconnect' })
+                await refresh('account')
+              })
+            }
+          />
+        </header>
+        {reconnect && !account && (
+          <div className="notice">
+            <p>Reconnect OfferPlus to keep saving jobs.</p>
+            <button id="connect" disabled={busy} onClick={() => act(connect)}>
+              Reconnect
+            </button>
           </div>
-          {panel && needsConfirmation && <ChangeNotice before={previous.current?.job} job={job} />}
-          <details open={!panel || needsConfirmation} className="details">
-            <summary>Edit job details</summary>
-            {(['title', 'company'] as const).map((field) => (
-              <label key={field}>
-                {field === 'title' ? 'Job title' : 'Employer'}
-                <input
-                  disabled={busy}
-                  maxLength={300}
-                  value={job[field]}
-                  placeholder="Enter manually"
-                  onChange={(e) => {
-                    revision.current++
-                    reset()
-                    setError('')
-                    workspace.clear()
-                    if (panel) setNeedsConfirmation(true)
-                    setJob({ ...job, [field]: e.target.value })
-                  }}
-                />
-              </label>
-            ))}
-          </details>
-          <p className="url" title={job.link}>
-            {job.link}
-          </p>
-          <p>
-            Listing sponsorship <b>{job.sponsorship}</b>
-          </p>
-          {checks && <Results checks={checks} job={job} />}
-          {needsConfirmation && (
-            <>
-              <button
-                disabled={!valid || busy}
-                onClick={() => {
-                  previous.current = { snapshot, job }
-                  setNeedsConfirmation(false)
-                  heading.current?.focus()
-                }}
-              >
-                Confirm this job
-              </button>
-              <button onClick={() => pause('')}>Cancel</button>
-            </>
-          )}
-          {!needsConfirmation && snapshot.connected && (
+        )}
+        <Tabs selected={section} select={select} />
+        <div
+          ref={notice}
+          id={error ? 'review-error' : undefined}
+          className={error ? 'notice' : 'announcements'}
+          tabIndex={-1}
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {announcement}
+          {!error && saved && ' Saved.'}
+          {!error && checks && ' ' + historyText(checks.history)}
+        </div>
+        <div
+          role="tabpanel"
+          id="current-section"
+          aria-labelledby={'section-' + sections.indexOf(section)}
+          tabIndex={0}
+        >
+          {workspace.inWorkspace ? (
             <section>
-              <button
-                disabled={busy || !valid || review !== undefined || confirming}
-                onClick={() => act(() => execute('check'))}
-              >
-                {checks ? 'Refresh checks' : 'Check job'}
+              <h2>Review in ResumeGPT</h2>
+              {workspace.context && <p>{jobName(workspace.context)}</p>}
+              {workspace.sharedLabel && <p>Working version · {workspace.sharedLabel}</p>}
+              <p>
+                Choose a version or edit your draft. Choose “Share summary and return to job” under Resume
+                versions to come back.
+              </p>
+              <button disabled={busy} onClick={() => act(workspace.back)}>
+                Back to job without sharing
               </button>
-              {!saved ? (
-                <button disabled={busy || !valid} onClick={() => act(() => execute('save'))}>
-                  Save job
-                </button>
-              ) : (
-                <output id="saved-state" tabIndex={-1}>
-                  <small>Saved ✓</small>
-                </output>
+            </section>
+          ) : (
+            <>
+              {loading && <p>Reading this page…</p>}
+              {!apiOrigin() && (
+                <p>Review job details locally. Install the connected build to sign in and save jobs.</p>
               )}
-              {similar && (
-                <div className="notice" id="similar-job" tabIndex={-1} role="alert">
-                  <h2>Similar application found</h2>
-                  <p>
-                    The role and employer match another application. Compare the requisition before continuing.
-                  </p>
-                  <a href={web + '/edit/' + checks?.history.possible_id} target="_blank" rel="noreferrer">
-                    Open existing application ↗
-                  </a>
-                  <button
-                    className="secondary"
-                    disabled={busy}
-                    onClick={() => {
-                      intent.current = 'resume-title'
-                      setSimilarReviewed(true)
-                    }}
-                  >
-                    Use this separate posting
-                  </button>
-                  <button className="quiet" onClick={() => pause('')}>
-                    Cancel
-                  </button>
-                </div>
-              )}
-              {!similar && (
+              {job && snapshot && (
                 <>
-                  {panel && (
-                    <h2 id="resume-title" tabIndex={-1}>
-                      Résumé
-                    </h2>
+                  {showJob && (
+                    <>
+                      <div className="job-heading">
+                        <small>
+                          {job.platform === 'JobPosting' ? 'Job listing' : job.platform}
+                          {job.externalId && ' · Req. ' + job.externalId}
+                        </small>
+                        <h2 id="job-title" ref={heading} tabIndex={-1}>
+                          {job.title || 'Review this job'}
+                        </h2>
+                        <b>{job.company || 'Employer missing'}</b>
+                      </div>
+                      {needsConfirmation && (
+                        <div className="notice" id="changed-job" role="alert" tabIndex={-1}>
+                          Check the employer, role and requisition before confirming this job.
+                        </div>
+                      )}
+                      <details open={needsConfirmation} className="details">
+                        <summary>Edit job details</summary>
+                        {(['title', 'company'] as const).map((field) => (
+                          <label key={field}>
+                            {field === 'title' ? 'Job title' : 'Employer'}
+                            <input
+                              disabled={busy}
+                              maxLength={300}
+                              value={job[field]}
+                              placeholder="Enter manually"
+                              onChange={(e) => {
+                                revision.current++
+                                reset()
+                                setError('')
+                                workspace.clear()
+                                discard(snapshot.tabId)
+                                setNeedsConfirmation(true)
+                                setJob({ ...job, [field]: e.target.value })
+                              }}
+                            />
+                          </label>
+                        ))}
+                      </details>
+                      <p className="url" title={job.link}>
+                        {job.link}
+                      </p>
+                      <p>
+                        Listing sponsorship <b>{job.sponsorship}</b>
+                      </p>
+                      {checks && <Results checks={checks} job={job} />}
+                      {needsConfirmation && (
+                        <>
+                          <button
+                            disabled={!valid || busy}
+                            onClick={() => {
+                              previous.current = { snapshot, job }
+                              setNeedsConfirmation(false)
+                              heading.current?.focus()
+                            }}
+                          >
+                            Confirm this job
+                          </button>
+                          <button onClick={() => void refresh('tab')}>Cancel</button>
+                        </>
+                      )}
+
+                      {ready && !similar && (
+                        <ApplicationControls
+                          {...{ saved, checks, confirming, review, date, setDate, busy }}
+                          setConfirming={applicationPrompt}
+                          record={() => void act(() => execute('record'))}
+                        />
+                      )}
+                      {ready && similar && (
+                        <div className="notice" id="similar-job" tabIndex={-1} role="alert">
+                          <h2>Similar application found</h2>
+                          <p>
+                            The role and employer match another application. Compare the requisition before
+                            continuing.
+                          </p>
+                          <a
+                            href={web + '/edit/' + checks?.history.possible_id}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Open existing application ↗
+                          </a>
+                          <button
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() => {
+                              intent.current = 'resume-title'
+                              setSimilarReviewed(true)
+                              setSection('Résumé')
+                            }}
+                          >
+                            Use this separate posting
+                          </button>
+                          <button className="quiet" onClick={reset}>
+                            Cancel
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
-                  {panel && !checks && !workspace.available && (
-                    <p>Check this job before opening its private workspace.</p>
-                  )}
-                  {panel && checks?.history.state && <p>Refresh checks to verify the destination.</p>}
-                  {workspace.available && (
-                    <WorkspaceControls
-                      summary={summary}
-                      busy={busy}
-                      applied={Boolean(checks?.history.application_id)}
-                      focus={(action) => void act(() => workspace.focus(action))}
-                    />
-                  )}
-                  {!workspace.available && review === undefined && (
-                    <button
-                      id="begin-review"
-                      disabled={busy || !canReview}
-                      onClick={() =>
-                        act(async () => {
+                  {section === 'Résumé' && ready && (
+                    <ResumeSection
+                      {...{ summary, busy, checks, review }}
+                      similar={Boolean(similar)}
+                      available={Boolean(workspace.available)}
+                      canReview={Boolean(canReview)}
+                      change={setReview}
+                      cancel={cancelReview}
+                      approve={() => void act(tailor)}
+                      begin={() =>
+                        void act(async () => {
                           setReview(await send<string>({ type: 'review', key, job: fields(job) }))
                         })
                       }
-                    >
-                      {panel ? 'Tailor in ResumeGPT' : 'Use description in ResumeGPT'}
-                    </button>
-                  )}
-                  {review !== undefined && (
-                    <ReviewDescription
-                      value={review}
-                      busy={busy}
-                      change={setReview}
-                      approve={() => void act(tailor)}
-                      cancel={cancelReview}
+                      focus={(action) => void act(() => workspace.focus(action))}
                     />
                   )}
-                  {panel &&
-                    !confirming &&
-                    review === undefined &&
-                    valid &&
-                    snapshot.connection &&
-                    job.externalId &&
-                    ['Lever', 'Greenhouse', 'Workday'].includes(job.platform) && (
-                      <Autofill key={snapshot.key} snapshot={snapshot} job={job} paused={busy} />
-                    )}
-                  <ApplicationControls
-                    saved={saved}
-                    checks={checks}
-                    confirming={confirming}
-                    review={review}
-                    setConfirming={applicationPrompt}
-                    date={date}
-                    setDate={setDate}
-                    busy={busy}
-                    record={() => void act(() => execute('record'))}
-                  />
+                  {section === 'Autofill' && !snapshot.form && <p>Open an application form to autofill.</p>}
+                  {ready && snapshot.connection && snapshot.form && section === 'Autofill' && (
+                    <Autofill
+                      key={snapshot.key}
+                      drafts={drafts.current}
+                      snapshot={snapshot}
+                      job={job}
+                      paused={busy}
+                    />
+                  )}
+                  {!showJob && connected && needsConfirmation && <p>Confirm this listing in Job first.</p>}
+                  {!connected && apiOrigin() && !reconnect && (
+                    <>
+                      <p>
+                        Check or save shares the title, employer, site and link with OfferPlus. A description
+                        is sent only if you review and approve it.
+                      </p>
+                      <button disabled={busy} id="connect" onClick={() => act(connect)}>
+                        Connect OfferPlus
+                      </button>
+                    </>
+                  )}
                 </>
               )}
-              <button
-                className="quiet"
-                disabled={busy}
-                onClick={() =>
-                  act(async () => {
-                    await send({ type: 'disconnect' })
-                    await refresh()
-                  })
-                }
-              >
-                Disconnect
-              </button>
-            </section>
-          )}
-          {!needsConfirmation && !snapshot.connected && apiOrigin() && (
-            <>
-              <p>
-                Check or save shares the title, employer, site and link with OfferPlus. A description is sent only
-                if you review and approve it.
-              </p>
-              <button disabled={busy} onClick={() => act(connect)}>
-                Connect OfferPlus
-              </button>
+              {feedback === 'wink' && <output>OfferPlus connected.</output>}
+              {busy && <output>Working…</output>}
             </>
           )}
-        </>
+        </div>
+      </div>
+      {showJob && !workspace.inWorkspace && (
+        <footer>
+          {reason && <small>{reason}</small>}
+          <button disabled={!!reason || !valid || confirming} onClick={() => act(() => execute('check'))}>
+            {checks ? 'Refresh checks' : 'Check job'}
+          </button>
+          {saved ? (
+            <output id="saved-state" tabIndex={-1}>
+              Saved ✓
+            </output>
+          ) : (
+            <button disabled={!!reason || !valid} onClick={() => act(() => execute('save'))}>
+              Save job
+            </button>
+          )}
+        </footer>
       )}
-      {feedback === 'wink' && <output>OfferPlus connected.</output>}
-      {busy && <output>Working…</output>}
-
-      {!panel && !job && !busy && <button onClick={() => act(refresh)}>Try again</button>}
     </main>
   )
 }
 function jobName(job: Listing) {
   return [job.title, job.company, job.externalId].filter(Boolean).join(' · ')
+}
+
+function ResumeSection({
+  summary,
+  busy,
+  checks,
+  review,
+  similar,
+  available,
+  canReview,
+  change,
+  cancel,
+  approve,
+  begin,
+  focus,
+}: Readonly<{
+  summary?: PanelSummary
+  busy: boolean
+  checks?: Checks
+  review?: string
+  similar: boolean
+  available: boolean
+  canReview: boolean
+  change: (text: string) => void
+  cancel: () => void
+  approve: () => void
+  begin: () => void
+  focus: (action: WorkspaceAction) => void
+}>) {
+  return (
+    <>
+      <h2 id="resume-title" tabIndex={-1}>
+        Résumé
+      </h2>
+      <a href={web + '/resumegpt'} target="_blank" rel="noreferrer">
+        Open full ResumeGPT editor ↗
+      </a>
+      {similar && <p>Review the similar application in Job first.</p>}
+      {!checks && !available && <p>Check this job before opening its private workspace.</p>}
+      {checks?.history.state && <p>Refresh checks to verify the destination.</p>}
+      {available && (
+        <WorkspaceControls
+          summary={summary}
+          busy={busy}
+          applied={Boolean(checks?.history.application_id)}
+          focus={focus}
+        />
+      )}
+      {!available && review === undefined && (
+        <button id="begin-review" disabled={busy || !canReview} onClick={begin}>
+          Tailor in ResumeGPT
+        </button>
+      )}
+      {review !== undefined && (
+        <ReviewDescription value={review} busy={busy} change={change} approve={approve} cancel={cancel} />
+      )}
+    </>
+  )
+}
+function actionReason(
+  loading: boolean,
+  snapshot: Snapshot | undefined,
+  confirmation: boolean,
+  busy: boolean,
+) {
+  if (loading) return 'Reading this page…'
+  if (!snapshot) return 'Page access required.'
+  if (!snapshot.connected) return 'Connect to check or save.'
+  if (confirmation) return 'Confirm this job first.'
+  return busy ? 'Working…' : ''
+}
+function pageStatus(loading: boolean, error: string, job?: Listing) {
+  if (loading) return 'Reading this page…'
+  if (error) return error
+  return job ? 'Page access granted. ' + jobName(job) : ''
+}
+function captureError(error: unknown) {
+  return error instanceof Error ? error.message : 'Open a job listing to review it.'
+}
+function defaultSection(snapshot: Snapshot): Section {
+  return snapshot.form ? 'Autofill' : 'Job'
+}
+function sameDocument(before: Snapshot | undefined, next: Snapshot) {
+  return before?.documentId === next.documentId && before?.listing.link === next.listing.link
+}
+function verifiedPage(
+  reply: { value?: Snapshot; error?: string } | undefined,
+  windowId: number | undefined,
+  id: number | undefined,
+  reason: string,
+  drafts: Drafts,
+) {
+  const next = reply?.value
+  if (
+    !next ||
+    (next.windowId !== undefined && next.windowId !== windowId) ||
+    (id !== undefined && next.tabId !== id)
+  ) {
+    if (id !== undefined) drafts.delete(id)
+    const access = 'Click the OfferPlus icon in the toolbar to read this page.'
+    if (reply?.error === access && reason !== 'toolbar') throw new Error(access)
+    throw new Error('OfferPlus can’t read this page. Open a job listing to review it.')
+  }
+  const saved = drafts.get(next.tabId)
+  if (saved && (saved.key !== next.key || saved.review.expires <= Date.now() || !next.form))
+    drafts.delete(next.tabId)
+  return next
 }

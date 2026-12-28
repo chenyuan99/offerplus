@@ -18,7 +18,7 @@ Track job applications, compare resumes with job descriptions, and explore H-1B 
 | --- | --- |
 | [Web app](frontend/) | React and TypeScript power the dashboard. Vite builds the app and Tailwind CSS handles styling. |
 | [iPhone and iPad](mobile/) | SwiftUI powers the tracker, WidgetKit shows application statuses, and the [Share Extension](mobile/OffersPlusShare/) saves jobs from Safari. |
-| [Chrome extension](extension/) | WXT packages the React and TypeScript popup as a Manifest V3 extension for checking and saving jobs. |
+| [Chrome extension](extension/) | WXT packages the React and TypeScript side panel as a Manifest V3 extension for checking and saving jobs. |
 | Accounts and data | Supabase Auth handles sign-in, [PostgreSQL](supabase/migrations/) stores application records, and Supabase Storage holds uploaded files. |
 | APIs | [Supabase Edge Functions](supabase/functions/) run TypeScript on Deno. See the [OpenAPI schema](backend/openapi.yaml) and [Agent API](docs/API_CONTRACT.md#agent-api). |
 | Resume analysis | [Rust compiled to WebAssembly](resume-core/) extracts DOCX text in the browser. The [TypeScript matcher](supabase/functions/_shared/resume-match.ts) compares keywords. |

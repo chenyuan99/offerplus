@@ -12,7 +12,7 @@ Small surfaces need clear, quiet feedback. Chrome can show the difference betwee
 
 ### New Capabilities
 
-- `companion-feedback` — popup save feedback and static widget prompts.
+- `companion-feedback` — side panel save feedback and static widget prompts.
 
 ### Modified Capabilities
 
@@ -20,4 +20,4 @@ None.
 
 ## Impact
 
-The popup imports shared React artwork and the widget target includes the shared SwiftUI view. No changes to services, data formats or entitlements.
+The side panel imports shared React artwork and the widget target includes the shared SwiftUI view. No changes to services, data formats or entitlements.

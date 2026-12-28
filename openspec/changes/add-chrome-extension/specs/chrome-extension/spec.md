@@ -11,7 +11,7 @@ Help a signed-in OfferPlus user review a job, save it privately and record a com
 The extension SHALL read the active listing only on user invocation and accept record changes only from trusted extension UI.
 
 #### Scenario: Passive browsing
-- **WHEN** a user visits or switches listings without invoking the extension
+- **WHEN** a user visits or switches listings with the panel closed
 - **THEN** the extension initiates no extraction or remote lookup
 
 #### Scenario: Untrusted request
@@ -24,7 +24,7 @@ The system SHALL bind extension access to the consenting account and enforce the
 
 #### Scenario: Connect and suspend
 - **WHEN** the user grants access and the service worker restarts within the session
-- **THEN** the popup can use the authorized operations without exposing credentials to a page
+- **THEN** the panel can use the authorized operations without exposing credentials to a page
 
 #### Scenario: Invalid exchange
 - **WHEN** a callback has incorrect state or redirect, or an exchange uses a wrong verifier or spent code
@@ -48,7 +48,7 @@ The extension SHALL associate the preview and checks with the currently selected
 
 #### Scenario: Ambiguous listing
 - **WHEN** required data is missing, conflicting or unavailable
-- **THEN** the popup allows manual entry and requires correction before saving
+- **THEN** the panel allows manual entry and requires correction before saving
 
 #### Scenario: Navigation during a lookup
 - **WHEN** the selected listing changes before a previous lookup finishes
@@ -89,7 +89,7 @@ The system SHALL distinguish exact live application matches from possible matche
 
 #### Scenario: Similar role
 - **WHEN** only the employer and title match a previous role
-- **THEN** the popup prompts review without automatically merging the two roles
+- **THEN** the panel prompts review without automatically merging the two roles
 
 ### Requirement: Independent job checks
 
@@ -102,19 +102,19 @@ The extension SHALL present cooldowns, historical filings and sponsorship langua
 
 #### Scenario: Restricted employer
 - **WHEN** the eligibility service reports active, unknown end or review required
-- **THEN** the popup displays the restriction or review warning and still allows bookmarking
+- **THEN** the panel displays the restriction or review warning and still allows bookmarking
 
 #### Scenario: Partial outage
 - **WHEN** one lookup fails or the employer has no tracked cooldown
-- **THEN** the popup distinguishes the failure from an untracked employer, shows other results and makes no claim of eligibility
+- **THEN** the panel distinguishes the failure from an untracked employer, shows other results and makes no claim of eligibility
 
 #### Scenario: Conflicting evidence
 - **WHEN** the listing explicitly denies sponsorship and the employer has prior filings
-- **THEN** the popup shows the denial separately from the matched employer's historical count and period
+- **THEN** the panel shows the denial separately from the matched employer's historical count and period
 
 #### Scenario: Insufficient evidence
 - **WHEN** there is no sponsorship statement and the employer match is ambiguous
-- **THEN** the popup marks sponsorship as unknown and requests employer review
+- **THEN** the panel marks sponsorship as unknown and requests employer review
 
 ### Requirement: Data minimization and recovery
 
@@ -126,4 +126,4 @@ The extension SHALL restrict outbound data to required fields and show success o
 
 #### Scenario: Lost response
 - **WHEN** the connection drops during a write
-- **THEN** the popup reports an unconfirmed result and the user can retry without duplicate records
+- **THEN** the panel reports an unconfirmed result and the user can retry without duplicate records

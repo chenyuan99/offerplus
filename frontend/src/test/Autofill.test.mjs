@@ -376,18 +376,21 @@ function panel() {
   const executeScript = vi.fn(async ({ target, args: [message] }) => {
     expect(target).toEqual({ tabId: 4, documentIds: ['page'] })
     const { frameId, documentId, fields } = fixture
+    if (message.validate) return [{ frameId, documentId, result: !fixture.changed }]
     if (message.answers) fixture.writes.push(message.answers)
     return [{ frameId, documentId, result: message.answers ? ['Changed', 'Skipped', 'Missing'] : fields }]
   })
   vi.stubGlobal('chrome', { runtime: { sendMessage }, scripting: { executeScript } })
-  const view = render(createElement(Autofill, { job, snapshot }))
+  const drafts = new Map()
+  const mount = () => render(createElement(Autofill, { job, snapshot, drafts }))
+  const view = mount()
   const click = (text) => fireEvent.click(screen.getByText(text))
   click('Review autofill')
   const pick = (data = profile) =>
     fireEvent.change(screen.getByLabelText('Profile JSON'), {
       target: { files: [new File([JSON.stringify(data)], 'test.json')] },
     })
-  return { fixture, pick, click, sendMessage, view, executeScript }
+  return { fixture, pick, click, sendMessage, view, executeScript, drafts, mount }
 }
 //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-actionable-review
 //# The panel SHALL announce grouped outcomes with errors first and support keyboard dismissal back to the review button.
@@ -408,6 +411,9 @@ it('shows local sources, requires nonempty edits, and only passes selected value
   fireEvent.change(input, { target: { value: '' } })
   expect(screen.getByText('Fill selected (0)')).toBeDisabled()
   fireEvent.change(input, { target: { value: 'edited@example.test' } })
+  expect(screen.getByLabelText('Replace existing Email')).not.toBeChecked()
+  expect(screen.getByText('Fill selected (0)')).toBeDisabled()
+  click('Replace existing Email')
   click('Fill selected (1)')
   await screen.findByText('Email · Changed')
   expect(fixture.writes).toEqual([[{ index: 0, value: 'edited@example.test', replace: true }]])
@@ -463,3 +469,36 @@ it('drops unverified answers on stale job, revoked grant or late reply', async (
   view.unmount()
   await waitFor(() => expect(executeScript).toHaveBeenCalledTimes(3))
 })
+
+it('revalidates an untouched form without reading answers into the probe', () => {
+  const { request } = prepare()
+  expect(applicationForm({ ...request, probe: true })).toBe(true)
+  expect(applicationForm({ ...request, validate: true })).toBe(true)
+  document.querySelector('input').value = 'changed'
+  expect(applicationForm({ ...request, validate: true })).toBe(false)
+})
+for (const change of ['none', 'grant', 'form', 'expiry', 'job']) {
+  it('returns only valid drafts without approval after ' + change, async () => {
+    const { fixture, pick, click, view, drafts, mount } = panel()
+    pick()
+    await screen.findByText('Proposed answers')
+    click('Replace existing Email')
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'edited@example.test' } })
+    view.unmount()
+    if (change === 'grant') fixture.grantId = 'other'
+    if (change === 'form') fixture.changed = true
+    if (change === 'expiry') drafts.get(4).review.expires = Date.now() - 1
+    if (change === 'job') fixture.key = 'other'
+    mount()
+    if (change === 'none') {
+      await screen.findByText('Proposed answers')
+      expect(screen.getByLabelText('Email')).toHaveValue('edited@example.test')
+      expect(screen.getByLabelText('Replace existing Email')).not.toBeChecked()
+    } else {
+      await screen.findByText(/Form or session changed/)
+      expect(drafts.size).toBe(0)
+      expect(screen.queryByText('Proposed answers')).toBeNull()
+    }
+    expect(fixture.writes).toHaveLength(0)
+  })
+}

@@ -6,7 +6,7 @@ Users currently have to leave a listing to check their history or record a job. 
 
 ## What Changes
 
-- Add an on-demand Manifest V3 popup for LinkedIn, Greenhouse, Lever, Workday and structured job pages.
+- Add an on-demand Manifest V3 side panel for LinkedIn, Greenhouse, Lever, Workday and structured job pages.
 - Connect through the OfferPlus website with scoped, revocable access.
 - Add private saved jobs and a confirmed conversion to a tracked application.
 - Display duplicate matches, cooldowns, historical H-1B filings and the listing's own sponsorship language.

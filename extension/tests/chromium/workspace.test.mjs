@@ -90,7 +90,7 @@ export function registerWorkspace(runPanel) {
   })
 }
 
-async function workspaceServer() {
+export async function workspaceServer() {
   const dir = mkdtempSync(join(tmpdir(), 'offerplus-fixture-'))
   const key = join(dir, 'key.pem')
   const cert = join(dir, 'cert.pem')
@@ -115,6 +115,7 @@ async function workspaceServer() {
   )
   const fixture = { allow: true, lose: false, confirmations: [], writes: [], grants: 0 }
   const server = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, async (req, res) => {
+    if (req.headers.host === 'chromewebstore.google.com') return res.end('<title>Fixture</title>')
     const url = new URL(req.url, 'https://workspace.test')
     const path = url.pathname
     function json(data) {
@@ -199,7 +200,11 @@ async function workspaceServer() {
   await once(server, 'listening')
   fixture.args = [
     '--ignore-certificate-errors',
-    '--host-resolver-rules=MAP workspace.test:443 127.0.0.1:' + server.address().port + ',MAP * ~NOTFOUND',
+    '--host-resolver-rules=MAP workspace.test:443 127.0.0.1:' +
+      server.address().port +
+      ',MAP chromewebstore.google.com:443 127.0.0.1:' +
+      server.address().port +
+      ',MAP * ~NOTFOUND',
   ]
   fixture.close = () => server.close()
   return fixture
@@ -354,6 +359,6 @@ export async function testWorkspace({
   await visible('Working version · Product')
   await screenshot('panel-workspace')
   await session('different')
-  await visible('Review current tab')
+  await visible('Click the OfferPlus icon')
   assert.doesNotMatch(await text(), /bbbbbbbb|Event 22222222|Product designer/)
 }

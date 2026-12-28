@@ -1,4 +1,4 @@
-## 1. Chrome popup
+## 1. Chrome side panel
 
 - [x] 1.1 Integrate local artwork and verify save, history, reset and failure behavior.
 - [x] 1.2 Verify the shared component bundles with only extension dependencies.
