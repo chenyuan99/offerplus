@@ -145,6 +145,27 @@ enum AuthTests {
         sessions[0].complete(callback, nil)
         sessions[1].complete(URL(string: "io.offerplus://login-callback?error=access_denied"), nil)
         await reject { _ = try await second.value }
+        // A redirect may inherit an empty fragment from the preceding browser navigation.
+        let inherited = URL(string: callback.absoluteString + "#")!
+        let bound = Task { try await browser.run(url) }
+        try await wait { sessions.count == 3 }
+        sessions[1].complete(URL(string: "io.offerplus://login-callback?code=stale#"), nil)
+        sessions[2].complete(inherited, nil)
+        sessions[2].complete(inherited, nil)
+        let code = try await bound.value
+        precondition(code == "sample")
+        let invalidReturns = ["#sb=", "#error=denied", "##", "&state=extra#", "&code=other#", "%23#",
+                              "&error=denied#"].map { URL(string: callback.absoluteString + $0)! }
+        for invalid in invalidReturns + [URL(string: email.absoluteString + "#")!,
+                                         URL(string: "io.offerplus://login-callback/?code=sample#")!] {
+            let rejected = LoginBrowser { _, complete in
+                complete(invalid, nil)
+                return TestSession(complete: complete)
+            }
+            await reject { _ = try await rejected.run(url) }
+        }
+        precondition(LoginMethod.code(in: inherited, redirect: LoginMethod.callback!) == nil)
+        precondition(LoginMethod.emailCode(in: URL(string: email.absoluteString + "#")!) == nil)
         let timeout = LoginBrowser(duration: .milliseconds(5)) { TestSession(complete: $1) }
         do {
             _ = try await timeout.run(url)
@@ -240,8 +261,9 @@ enum AuthTests {
             precondition(query(url, "redirect_to") == "io.offerplus://login-callback")
             precondition(query(url, "code_challenge_method") == "s256")
             challenge = query(url, "code_challenge")
-            complete(callback, nil)
-            complete(callback, nil)
+            let result = provider == "google" ? URL(string: callback.absoluteString + "#")! : callback
+            complete(result, nil)
+            complete(result, nil)
             return TestSession(complete: complete)
         }
         for enabled in [false, true] {
