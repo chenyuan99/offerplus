@@ -318,6 +318,15 @@ final class LoginBrowser {
         if let activeID { finish(activeID, nil, CancellationError()) }
     }
 
+    //= openspec/changes/add-ios-linkedin/specs/ios-linkedin/spec.md#requirement-pending-callback
+    //# The app SHALL consume only one exact OAuth code callback for the current system session using explicit provider mapping and PKCE.
+    // The system browser can inherit a bare "#" from the previous navigation
+    // across a code-only 302. Strip only that delimiter on a bound browser return.
+    private func browserCallback(_ url: URL) -> URL {
+        guard url.baseURL == nil, url.fragment == "", url.absoluteString.hasSuffix("#") else { return url }
+        return URL(string: String(url.absoluteString.dropLast())) ?? url
+    }
+
     private func finish(_ id: UUID, _ url: URL?, _ error: Error?) {
         guard id == activeID, let completion else { return }
         activeID = nil
@@ -325,7 +334,7 @@ final class LoginBrowser {
         timeout?.cancel()
         session?.cancel()
         session = nil
-        if let url, error == nil, let code = pending.consume(url, id: id) {
+        if let url, error == nil, let code = pending.consume(browserCallback(url), id: id) {
             completion.resume(returning: code)
         } else {
             _ = pending.finish(id)
