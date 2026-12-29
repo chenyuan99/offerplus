@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import AuthenticationServices
 import Supabase
@@ -8,11 +9,12 @@ import WidgetKit
 // Supabase publishes after persisting. Reject late refresh writes at the storage boundary,
 // including when a sign-out or a different login has already replaced the stored account.
 final class AccountStorage: AuthLocalStorage, @unchecked Sendable {
-    static let shared = AccountStorage()
     @TaskLocal static var attempt: UUID?
-    private let keychain = KeychainLocalStorage()
+    private let keychain: any AuthLocalStorage
     private let lock = NSLock()
     private var login: (id: UUID, method: LoginMethod)?
+
+    init(keychain: any AuthLocalStorage) { self.keychain = keychain }
 
     @MainActor
     func authorizing(_ method: LoginMethod, action: @MainActor () async throws -> Void) async throws {
@@ -72,14 +74,17 @@ private extension LoginMethod {
     }
 }
 
+#if os(iOS)
+let accountStorage = AccountStorage(keychain: KeychainLocalStorage())
 let supabase = SupabaseClient(
     supabaseURL: Config.supabaseURL,
     supabaseKey: Config.supabaseAnonKey,
     options: SupabaseClientOptions(
-        auth: .init(storage: AccountStorage.shared, flowType: .pkce,
+        auth: .init(storage: accountStorage, flowType: .pkce,
                     emitLocalSessionAsInitialSession: true)
     )
 )
+#endif
 
 // MARK: - Auth State
 
@@ -94,9 +99,18 @@ class AuthState: ObservableObject {
     @Published private(set) var providers = [String]()
     var sessionOwner: UUID? { supabase.auth.currentUser?.id }
     var email: String? { supabase.auth.currentUser?.email }
-    private let pendingEmail = PendingEmailLink(defaults: .standard)
+    private let defaults: UserDefaults
+    private var pendingEmail: PendingEmailLink { PendingEmailLink(defaults: defaults) }
     private var authenticating = false
-    private let browser = LoginBrowser()
+    private let browser: LoginBrowser
+    private let linkedInEnabled: Bool
+
+    init(defaults: UserDefaults = .standard, linkedInEnabled: Bool = LoginProviders.rollout,
+         browser: LoginBrowser? = nil) {
+        self.defaults = defaults
+        self.linkedInEnabled = linkedInEnabled
+        self.browser = browser ?? LoginBrowser()
+    }
 
     private func beginLogin() throws {
         guard !authenticating, owner == nil, supabase.auth.currentSession == nil else {
@@ -116,7 +130,7 @@ class AuthState: ObservableObject {
             isLoading = false
             syncExtensionSession(session: state.session)
             if state.session == nil {
-                TrackerTab.clear()
+                TrackerTab.clear(defaults: defaults)
                 await CooldownStore.removeReminders()
             } else {
                 browser.cancel()
@@ -125,10 +139,12 @@ class AuthState: ObservableObject {
     }
 
     private func syncExtensionSession(session: Session?) {
+        #if os(iOS)
         SharedSession.replace(with: session.map {
             SharedSession(owner: $0.user.id, accessToken: $0.accessToken)
         })
         WidgetCenter.shared.reloadAllTimelines()
+        #endif
     }
 
     func signInWithApple(_ result: Result<ASAuthorization, Error>, nonce: String) async throws {
@@ -139,7 +155,7 @@ class AuthState: ObservableObject {
         }
         try beginLogin()
         defer { authenticating = false }
-        try await AccountStorage.shared.authorizing(.apple) {
+        try await accountStorage.authorizing(.apple) {
             try await supabase.auth.signInWithIdToken(
                 credentials: .init(provider: .apple, idToken: token, nonce: nonce)
             )
@@ -176,7 +192,7 @@ class AuthState: ObservableObject {
     func signIn(_ method: LoginMethod, email: String, password: String) async throws {
         try beginLogin()
         defer { authenticating = false }
-        try await AccountStorage.shared.authorizing(method) {
+        try await accountStorage.authorizing(method) {
             switch method {
             case .password:
                 try await supabase.auth.signIn(email: email, password: password)
@@ -209,7 +225,7 @@ class AuthState: ObservableObject {
                 openingLink = false
                 authenticating = false
             }
-            try await AccountStorage.shared.authorizing(.email) {
+            try await accountStorage.authorizing(.email) {
                 _ = try await supabase.auth.exchangeCodeForSession(authCode: code)
                 try verifyLogin()
             }
@@ -220,7 +236,7 @@ class AuthState: ObservableObject {
     }
 
     private func signInWithProvider(_ method: LoginMethod) async throws {
-        guard let provider = method.browserProvider, method != .linkedin || LoginProviders.rollout else {
+        guard let provider = method.browserProvider, method != .linkedin || linkedInEnabled else {
             throw URLError(.unsupportedURL)
         }
         let url = try supabase.auth.getOAuthSignInURL(
@@ -234,24 +250,47 @@ class AuthState: ObservableObject {
     }
 
     func signOut() async throws {
-        AccountStorage.shared.invalidate()
+        accountStorage.invalidate()
         browser.cancel()
         pendingEmail.clear()
-        TrackerTab.clear()
+        TrackerTab.clear(defaults: defaults)
         syncExtensionSession(session: nil)
         try await supabase.auth.signOut(scope: .local)
     }
 }
 
+@MainActor
+protocol LoginSession: AnyObject {
+    func start() -> Bool
+    func cancel()
+}
+
+extension ASWebAuthenticationSession: LoginSession {}
+
 // Keep the browser and continuation together. Only the callback captured by this
 // system session can end the attempt, even if a previous session calls back late.
 @MainActor
-private final class LoginBrowser {
+final class LoginBrowser {
+    typealias Factory = @MainActor (URL, @escaping ASWebAuthenticationSession.CompletionHandler) -> any LoginSession
+    private let makeSession: Factory
+    private let duration: Duration
     private var pending = PendingLogin()
-    private var session: ASWebAuthenticationSession?
+    private var session: (any LoginSession)?
     private var timeout: Task<Void, Never>?
     private var completion: CheckedContinuation<String, Error>?
     private var activeID: UUID?
+
+    init(duration: Duration = .seconds(180), makeSession: @escaping Factory = { url, completion in
+        let browser = ASWebAuthenticationSession(url: url, callbackURLScheme: LoginMethod.scheme,
+                                                 completionHandler: completion)
+        #if os(iOS)
+        browser.presentationContextProvider = PresentationContextProvider.shared
+        #endif
+        return browser
+    }) {
+        self.duration = duration
+        self.makeSession = makeSession
+    }
 
     func run(_ url: URL) async throws -> String {
         guard let id = pending.start() else { throw URLError(.cannotLoadFromNetwork) }
@@ -259,14 +298,13 @@ private final class LoginBrowser {
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 completion = continuation
-                let browser = ASWebAuthenticationSession(url: url, callbackURLScheme: LoginMethod.scheme) {
+                let browser = makeSession(url) {
                     [weak self] callback, error in
                     Task { @MainActor in self?.finish(id, callback, error) }
                 }
-                browser.presentationContextProvider = PresentationContextProvider.shared
                 session = browser
-                timeout = Task { [weak self] in
-                    do { try await Task.sleep(for: .seconds(180)) } catch { return }
+                timeout = Task { [weak self, duration] in
+                    do { try await Task.sleep(for: duration) } catch { return }
                     self?.finish(id, nil, URLError(.timedOut))
                 }
                 if !browser.start() { finish(id, nil, URLError(.cannotLoadFromNetwork)) }
@@ -296,6 +334,7 @@ private final class LoginBrowser {
     }
 }
 
+#if os(iOS)
 // MARK: - ASWebAuthenticationSession presentation context
 
 private final class PresentationContextProvider: NSObject, ASWebAuthenticationPresentationContextProviding {
@@ -384,3 +423,4 @@ class ApplicationService {
             .execute()
     }
 }
+#endif

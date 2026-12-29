@@ -2,13 +2,6 @@ import AppKit
 import Foundation
 import SwiftUI
 
-@MainActor
-final class AuthState: ObservableObject {
-    var owner: UUID?
-    var sessionOwner: UUID?
-    func signOut() async throws { owner = nil }
-}
-
 // In-memory service for the standalone macOS tests. The iOS build uses Supabase.
 @MainActor
 final class ApplicationService {
@@ -619,6 +612,7 @@ struct TrackerTests {
         await feedback()
         await transitions()
         await archive()
+        try await AuthTests.run()
         print("Tracker and sign-in tests passed")
     }
 
