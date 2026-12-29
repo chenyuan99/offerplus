@@ -1,3 +1,6 @@
+import Foundation
+
+#if os(iOS)
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -9,14 +12,15 @@ final class ShareViewController: UIViewController {
         view.backgroundColor = .systemBackground
         let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
         let providers = items.flatMap { $0.attachments ?? [] }
-        let initialAccount = account
+        let attempt = ShareSave(session: SharedSession.current)
         Task { [self] in
             let link = await sharedLink(providers)
-            let form = SaveRoleView(owner: initialAccount == account ? initialAccount : nil, cancel: { [weak self] in
+            let owner = attempt?.matches(SharedSession.current) == true ? attempt?.owner : nil
+            let form = SaveRoleView(owner: owner, cancel: { [weak self] in
                 self?.extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
-            }, save: { [weak self] listing in
-                guard let self else { throw CancellationError() }
-                return try await self.submit(listing)
+            }, save: { listing in
+                guard let attempt else { throw ShareSaveFailure.session }
+                return try await attempt.submit(listing)
             }, finished: { [weak self] in
                 self?.extensionContext?.completeRequest(returningItems: nil)
             }, link: link)
@@ -30,10 +34,6 @@ final class ShareViewController: UIViewController {
             view.addSubview(child.view)
             child.didMove(toParent: self)
         }
-    }
-
-    private var account: UUID? {
-        SharedSession.current?.owner
     }
 
     private func sharedLink(_ providers: [NSItemProvider]) async -> String {
@@ -50,25 +50,81 @@ final class ShareViewController: UIViewController {
         }
         return ""
     }
+}
+#endif
 
-    // Reuse the widget's short-lived access token. Refresh credentials stay in the app.
-    private func submit(_ listing: Listing) async throws -> ListingReceipt {
-        guard let session = SharedSession.authorized(SharedSession.current, for: listing.expectedOwner) else {
-            throw URLError(.userAuthenticationRequired)
-        }
+//= openspec/changes/add-ios-linkedin/specs/ios-linkedin/spec.md#requirement-session-isolation
+//# The app SHALL reject stale credentials and isolate widget records and share requests across sign-out and account changes.
+@MainActor
+final class ShareSave {
+    // Only correlate the app's Keychain session. Supabase authenticates the
+    // bearer and checks expected_owner. A fresh login gets a new session_id.
+    private struct Claims: Decodable {
+        let sub: UUID
+        let sessionId: UUID
+        let exp: TimeInterval
+    }
+
+    let owner: UUID
+    private let sessionID: UUID
+    private var submitted = false
+
+    init?(session: SharedSession?) {
+        guard let session, let claims = Self.claims(session) else { return nil }
+        owner = session.owner
+        sessionID = claims.sessionId
+    }
+
+    private static func claims(_ session: SharedSession) -> Claims? {
+        let parts = session.accessToken.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 3, !parts.contains(where: { $0.isEmpty }) else { return nil }
+        var payload = parts[1].replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        payload += String(repeating: "=", count: (4 - payload.utf8.count % 4) % 4)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        guard let data = Data(base64Encoded: payload),
+              let claims = try? decoder.decode(Claims.self, from: data),
+              claims.sub == session.owner, claims.exp > Date().timeIntervalSince1970 else { return nil }
+        return claims
+    }
+
+    func matches(_ session: SharedSession?) -> Bool {
+        guard let session, session.owner == owner else { return false }
+        return Self.claims(session)?.sessionId == sessionID
+    }
+
+    //= openspec/changes/upgrade-ios-tracker/specs/ios-opportunities/spec.md#requirement-saved-roles
+    //# The app and Share Extension SHALL require review of an HTTPS listing and save it to the signed-in account without applying.
+    func submit(
+        _ listing: Listing,
+        current: () -> SharedSession? = { SharedSession.current },
+        send: (URLRequest) async throws -> (Data, URLResponse) = { try await URLSession.shared.data(for: $0) }
+    ) async throws -> ListingReceipt {
         var request = URLRequest(url: Config.supabaseURL.appendingPathComponent("rest/v1/rpc/tailor_listing"))
         request.httpMethod = "POST"
         request.timeoutInterval = 20
-        request.setValue("Bearer " + session.accessToken, forHTTPHeaderField: "Authorization")
         request.setValue(Config.supabaseAnonKey, forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(listing)
-        guard SharedSession.current == session else { throw URLError(.userAuthenticationRequired) }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard SharedSession.current == session else { throw URLError(.userAuthenticationRequired) }
-        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
-            throw URLError(.badServerResponse)
+
+        guard !submitted, let session = SharedSession.authorized(current(), for: listing.expectedOwner),
+              matches(session) else { throw ShareSaveFailure.session }
+        submitted = true
+        request.setValue("Bearer " + session.accessToken, forHTTPHeaderField: "Authorization")
+        let result = try? await send(request)
+        guard matches(current()) else { throw ShareSaveFailure.session }
+        guard let (data, response) = result, let http = response as? HTTPURLResponse else {
+            throw ShareSaveFailure.unconfirmed
         }
-        return try JSONDecoder().decode(ListingReceipt.self, from: data)
+        if [401, 403].contains(http.statusCode) { throw ShareSaveFailure.denied }
+        guard (200...299).contains(http.statusCode),
+              let receipt = try? JSONDecoder().decode(ListingReceipt.self, from: data) else {
+            throw ShareSaveFailure.unconfirmed
+        }
+        switch (receipt.savedJobId, receipt.applicationId) {
+        case (.some, nil): return receipt
+        case (nil, let id?) where id > 0: return receipt
+        default: throw ShareSaveFailure.unconfirmed
+        }
     }
 }

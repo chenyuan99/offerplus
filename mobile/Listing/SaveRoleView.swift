@@ -11,6 +11,7 @@ struct SaveRoleView: View {
     @State private var busy = false
     @State private var error: String?
     @State private var receipt: String?
+    @State private var shareFailure: ShareSaveFailure?
 
     private var listing: Listing? {
         owner.flatMap { Listing(owner: $0, link: link, company: company, title: title) }
@@ -22,6 +23,8 @@ struct SaveRoleView: View {
                 if let receipt {
                     Label(receipt, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                     Button("Done", action: finished)
+                } else if let shareFailure {
+                    Text(shareFailure.rawValue)
                 } else if owner == nil {
                     Text("Open OfferPlus and sign in, then share the job again.")
                 } else {
@@ -59,12 +62,14 @@ struct SaveRoleView: View {
     }
 
     @MainActor private func submit() async {
-        guard !busy, let listing else { return }
+        guard !busy, receipt == nil, shareFailure == nil, let listing else { return }
         busy = true
         defer { busy = false }
         do {
             guard let message = try await save(listing).message else { throw URLError(.badServerResponse) }
             receipt = message
+        } catch let failure as ShareSaveFailure {
+            shareFailure = failure
         } catch {
             self.error = "Couldn’t save. Check your connection and open OfferPlus to refresh your sign-in, then retry."
         }

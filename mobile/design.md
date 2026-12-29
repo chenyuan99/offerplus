@@ -84,7 +84,7 @@ Deletion requires a signed-in owner, typed confirmation and a final destructive 
 
 ### Saved Jobs
 
-The app and Share Extension use the same review form. Check the HTTPS link, company and title before saving. The listing service reuses matching bookmarks and preserves descriptions. Reopen the app if a share session expires.
+The app and Share Extension use the same review form. Check the HTTPS link, company and title before saving. The listing service reuses matching bookmarks and preserves descriptions. Keep each Share sheet tied to the sign-in that opened it. After an uncertain save, hide the form and ask the user to check Saved Jobs and Applications before sharing again.
 
 ### Reapply
 

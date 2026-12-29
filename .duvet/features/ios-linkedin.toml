@@ -1,0 +1,2 @@
+sources = ["mobile/OffersPlusShare/ShareViewController.swift"]
+tests = ["mobile/Tests/test_redirects.py"]

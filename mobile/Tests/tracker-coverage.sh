@@ -2,6 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+python3 -I Tests/test_redirects.py
 tracker="$RUNNER_TEMP/tracker"
 package="$RUNNER_TEMP/tracker-package"
 mkdir -p "$package"
@@ -11,6 +12,7 @@ for source in \
   OffersPlus/Models/Application.swift OffersPlus/Utils/CompanyNameExtractor.swift \
   OffersPlus/ViewModels/DashboardViewModel.swift OffersPlus/Views/Auth/LoginView.swift \
   OffersPlus/Views/Application/AddApplicationView.swift OffersPlus/Services/SupabaseService.swift \
+  Listing/Listing.swift OffersPlusShare/ShareViewController.swift Tests/ShareTests.swift \
   Credentials/SharedSession.swift Shared/OwlfferView.swift Tests/TrackerTests.swift Tests/AuthTests.swift
 do
   mkdir -p "$package/mobile/$(dirname "$source")"

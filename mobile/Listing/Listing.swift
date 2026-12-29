@@ -60,3 +60,9 @@ struct Listing: Encodable {
         self.title = title
     }
 }
+
+enum ShareSaveFailure: String, Error {
+    case session = "Your sign-in changed. Open OfferPlus and check Saved Jobs and Applications in the original account."
+    case denied = "OfferPlus couldn’t save this job. Open the app and check your sign-in."
+    case unconfirmed = "We couldn’t confirm the save. Check Saved Jobs and Applications before sharing again."
+}
