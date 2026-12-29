@@ -65,9 +65,9 @@ async function loopback(t, rest) {
 }
 
 // Replace just the Keychain subprocess, even on machines with a built helper.
-async function stdio(t, origin) {
+async function stdio(t, origin, allowRead = true) {
   const mock = `import cp from 'node:child_process'; import {syncBuiltinESMExports} from 'node:module';
-    cp.spawnSync=(_,args)=>({status:args[0]==='read'?0:1,stdout:'mcp_'+'f'.repeat(64)});
+    cp.spawnSync=(_,args)=>({status:args[0]==='read' && ${allowRead}?0:1,stdout:'mcp_'+'f'.repeat(64)});
     syncBuiltinESMExports();`;
   const transport = new StdioClientTransport({
     command: process.execPath,
@@ -175,6 +175,17 @@ test('paired stdio and real Agent API enforce account, permissions, redaction an
   state.active = false;
   await writer.call('list_applications', {}, true);
   await assert.rejects(stdio(t, origin));
+});
+
+test('denying a Keychain read stops stdio before any request and allows a fresh start', async (t) => {
+  const { rest } = fixture();
+  const request = t.mock.method(rest, 'request');
+  const origin = await loopback(t, rest);
+  await assert.rejects(stdio(t, origin, false));
+  assert.equal(request.mock.callCount(), 0);
+  const reader = await stdio(t, origin);
+  assert.deepEqual(await reader.call('list_applications'), [{ id: 1, job_title: 'Test job' }]);
+  assert.ok(request.mock.callCount() > 0);
 });
 
 test('paired receipts reject originals and identify text-only requests before and after approval', async (t) => {

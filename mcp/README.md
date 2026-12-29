@@ -30,7 +30,7 @@ node src/index.js connect https://your-project.supabase.co
 }
 ```
 
-The terminal creates a random bearer locally and displays its SHA-256 fingerprint. The server stores only the digest. Activation needs the credential and the matching approval ID. The helper stores one connection per project in macOS Keychain. When the helper reads it, verify the macOS prompt and allow access once. Never select Always Allow. Browser sign-out and session changes do not switch the assistant's account. The server checks the connection on every call. Paired mode never substitutes a browser session, Chrome grant or personal key.
+The terminal creates a random bearer locally and displays its SHA-256 fingerprint. The server stores only the digest. Activation needs the credential and the matching approval ID. The helper stores one connection per project in macOS Keychain. When the helper reads it, verify the macOS prompt and allow access once. Never select Always Allow. The helper refuses to read an item if any decrypt rule allows a trusted app or omits the passphrase prompt. If you previously granted permanent access, revoke the connection in Profile, remove only its matching item in Keychain Access and pair again. Browser sign-out and session changes do not switch the assistant's account. The server checks the connection on every call. Paired mode never substitutes a browser session, Chrome grant or personal key.
 
 Use Tab and Shift+Tab to navigate, Space to toggle a permission and Enter on a button. At narrow widths and 200% zoom, scroll vertically through the full request before deciding.
 
@@ -59,7 +59,11 @@ Stop on a blocked, failed or uncertain eligibility check. Untracked does not est
 
 Apply `supabase/migrations/20261229030000_local_mcp.sql` before the Agent API, website and client. No provider change is required. To roll back, stop paired clients, withdraw paired setup and API routes, then review and run `supabase/scripts/rollback_local_mcp.sql`. This destroys grants, pending proposals and replay records. Approved records remain. Reconcile previous actions before issuing new requests. Declined or completed requests discard their payloads. Expired payloads are cleared lazily on another proposal from that connection or a visit to connection settings. Disconnecting clears pending payloads.
 
-Run `npm test` in `mcp/` for stdio tests with synthetic credentials and a simulated Keychain. Run `deno test` in `supabase/functions/` and the disposable PostgreSQL integration suite in `agent-api/integration/run.sh` there. Before release, use a disposable macOS VM with its own empty Keychain and a synthetic local project. Build the helper, pair through the terminal and quit the client. Restart it, deny the macOS passphrase prompt and verify no read occurs. Restart again and approve once to verify a read under the same synthetic account. Check that a new process prompts again even with the Keychain unlocked. Run disconnect, verify the next read is blocked, then restart and confirm the helper reports no saved item and the client requires pairing again. Check that a locked Keychain fails closed. A temporary home directory on a personal Mac does not isolate Keychain access.
+Run `npm test` in `mcp/` for stdio tests with synthetic credentials and a simulated Keychain. Run `deno test` in `supabase/functions/` and the disposable PostgreSQL integration suite in `agent-api/integration/run.sh` there.
+
+### Separate macOS release check
+
+The automated stdio tests simulate Keychain. The real prompt and storage round trip still needs verification. Before release, use a disposable macOS VM with its own empty Keychain and a synthetic local project. Build the helper, pair through the terminal and quit the client. Restart it, deny the macOS passphrase prompt and verify no read occurs. Restart again and approve once to verify a read under the same synthetic account. Check that a new process prompts again even with the Keychain unlocked. Run disconnect, verify the next read is blocked, then restart and confirm the helper reports no saved item and the client requires pairing again. Check that a locked Keychain fails closed. A temporary home directory on a personal Mac does not isolate Keychain access.
 
 ## Existing session integrations
 
