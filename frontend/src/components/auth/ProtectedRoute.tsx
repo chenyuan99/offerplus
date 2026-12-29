@@ -1,63 +1,69 @@
+import { sessionId, verifiedMethod } from '../../lib/sessionMethod';
+import { VerifiedOwner } from './verifiedOwner';
 import { ReactNode, useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { OwlfferLoader } from '../OwlfferLoader';
 
 export default function ProtectedRoute({ children }: Readonly<{ children: ReactNode }>) {
-  const [loading, setLoading] = useState(true);
+  const [owner, setOwner] = useState<{ id: string; email?: string; method?: string }>();
   const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
+    let live = true;
+    let revision = 0;
+    let verified: string | undefined;
+    let verifiedSession: string | null;
     const checkSession = async () => {
+      const request = ++revision;
       try {
-        // First check if we have an active session
         const { data: { session }, error } = await supabase.auth.getSession();
-        
-        if (error) throw error;
-        
-        if (!session) {
-          // If no session, redirect to login with a return URL
+        if (request !== revision) return;
+        if (error || !session) {
+          setOwner(undefined);
           const redirectTo = encodeURIComponent(location.pathname + location.search);
           navigate(`/login?redirectTo=${redirectTo}`, { replace: true });
-        } else {
-          // If we have a session, verify the user is still valid
-          const { data: { user }, error: userError } = await supabase.auth.getUser();
-          
-          if (userError || !user) {
-            await supabase.auth.signOut();
-            navigate('/login', { replace: true });
-          } else {
-            setLoading(false);
-          }
+          return;
         }
-      } catch (error) {
-        console.error('Error checking session:', error);
-        navigate('/login', { replace: true });
-      } finally {
-        if (loading) {
-          setLoading(false);
+        const { data: { user }, error: userError } = await supabase.auth.getUser(session.access_token);
+        if (request !== revision) return;
+        if (userError || !user || session.user.id !== user.id) {
+          setOwner(undefined);
+          if (!user) await supabase.auth.signOut();
+          if (request === revision) navigate('/login', { replace: true });
+          return;
+        }
+        verified = user.id;
+        verifiedSession = sessionId(session);
+        setOwner({ id: user.id, email: user.email, method: verifiedMethod(session, user) });
+      } catch {
+        if (request === revision) {
+          setOwner(undefined);
+          navigate('/login', { replace: true });
         }
       }
     };
 
     void checkSession();
-
-    // Set up auth state listener
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session) {
-        navigate('/login', { replace: true });
-      }
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'INITIAL_SESSION' || (event !== 'USER_UPDATED' && session && session.user.id === verified && sessionId(session) === verifiedSession)) return;
+      revision++;
+      verified = undefined;
+      setOwner(undefined);
+      if (session) queueMicrotask(() => { if (live) void checkSession(); });
+      else navigate('/login', { replace: true });
     });
-
     return () => {
-      subscription?.unsubscribe();
+      live = false;
+      revision++;
+      subscription.unsubscribe();
     };
-  }, [navigate, location, loading]);
+  }, [navigate, location]);
 
   //= openspec/changes/animate-account-loading/specs/account-loading/spec.md#requirement-sign-in-status
   //# Protected route checks and sign-in callbacks SHALL show a waiting loader with step-specific text until completion.
-  if (loading) {
+  if (!owner) {
     return (
       <OwlfferLoader
         mood="waiting"
@@ -67,5 +73,5 @@ export default function ProtectedRoute({ children }: Readonly<{ children: ReactN
     );
   }
 
-  return <>{children}</>;
+  return <VerifiedOwner.Provider key={owner.id} value={owner}>{children}</VerifiedOwner.Provider>;
 }

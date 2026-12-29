@@ -1,3 +1,5 @@
+import ProviderCallback from './pages/auth/ProviderCallback';
+import { providerReturn } from './lib/signInAttempt';
 import { lazy, Suspense, useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
@@ -113,11 +115,9 @@ function AppContent() {
                 <RegisterPage />
               </PublicRoute>
             } />
-            <Route path="/auth/callback" element={
-              <PublicRoute>
-                <Callback />
-              </PublicRoute>
-            } />
+            <Route path="/auth/apple" element={<ProviderCallback />} />
+            <Route path="/auth/callback" element={providerReturn(new URL(window.location.href)) ? <ProviderCallback /> : <Callback />} />
+            <Route path="/auth/update-password" element={<Callback />} />
             <Route path="/check-email" element={
               <PublicRoute>
                 <CheckEmail />

@@ -1,10 +1,10 @@
 import { Owlffer } from '../components/Owlffer';
-import { Component } from 'react';
+import { Component, useState } from 'react';
 import Auth from '../components/auth/Auth';
 
 //= openspec/changes/restore-registration/specs/registration/spec.md#requirement-registration-recovery
 //# The registration page SHALL keep a sign-in link and a retry action available if the form fails to render.
-class RegistrationForm extends Component {
+class RegistrationForm extends Component<{ onBusy: (busy: boolean) => void }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -12,7 +12,7 @@ class RegistrationForm extends Component {
   }
 
   render() {
-    if (!this.state.failed) return <Auth view="sign_up" />;
+    if (!this.state.failed) return <Auth view="sign_up" onBusy={this.props.onBusy} />;
 
     return (
       <div className="space-y-4 text-center">
@@ -32,6 +32,7 @@ class RegistrationForm extends Component {
 //= openspec/changes/integrate-owlffer-discovery/specs/discovery-feedback/spec.md#requirement-account-feedback
 //# Login and registration SHALL greet visitors and show mail on the email instructions screen and after a successful login link request.
 export default function RegisterPage() {
+  const [busy, setBusy] = useState(false);
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-md">
@@ -41,18 +42,15 @@ export default function RegisterPage() {
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">
           Or{' '}
-          <a
-            href="/login"
-            className="font-medium text-[#861F41] hover:text-[#621531]"
-          >
-            sign in to your existing account
-          </a>
+          {busy
+            ? <span>sign in to your existing account</span>
+            : <a href="/login" className="font-medium text-[#861F41] hover:text-[#621531]">sign in to your existing account</a>}
         </p>
       </div>
 
       <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
         <div className="bg-white py-8 px-4 shadow-sm sm:rounded-lg sm:px-10">
-          <RegistrationForm />
+          <RegistrationForm onBusy={setBusy} />
         </div>
       </div>
     </div>

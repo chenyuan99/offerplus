@@ -1,9 +1,30 @@
+import { clearSignInReturn } from '../components/auth/signInReturn';
+import { accountChanged, callbackStorage } from './signInAttempt';
+import { forgetMethod } from './sessionMethod';
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl = import.meta.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+function sessionStorageAdapter() {
+  try {
+    return globalThis.localStorage ? callbackStorage : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    detectSessionInUrl: false,
+    storage: sessionStorageAdapter(),
+  },
+});
+
+supabase.auth.onAuthStateChange(event => {
+  if (event === 'SIGNED_OUT') { clearSignInReturn(); forgetMethod(); }
+  if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') accountChanged();
+});
 
 // Export auth types for better TypeScript support
 export type { Session, User, AuthChangeEvent } from '@supabase/supabase-js';

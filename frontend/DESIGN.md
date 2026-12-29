@@ -74,6 +74,10 @@ OfferPlus is a modern job application tracking system built with React, TypeScri
 </button>
 ```
 
+#### Provider buttons
+
+When available, Continue with Apple leads the provider choices. Match LinkedIn's full width, 44px minimum height and focus treatment. Use a black surface with white lettering in light mode and reverse them in dark mode. Wrap labels on narrow screens. Keep the chosen button focused and aria-disabled with one live progress message. Disable every alternative, including email, until the attempt finishes. Restore focus on cancellation, timeout or error.
+
 #### Card
 - **Base**: `bg-white rounded-lg shadow`
 - **Elevated**: `shadow-lg` for important content
@@ -341,6 +345,10 @@ When adding a new form or employer search control, include stories for keyboard 
 ### Structured résumé editing
 
 Use a labeled file picker and a review step before replacing a draft. Group short fields in a scrollable panel and keep full source in a labeled, expandable monospace editor. Show which actions send data to the renderer. Keep native exports and plain text layout controls separate.
+
+### Email links and recovery
+
+Tell users to open the link in the same browser within ten minutes. Give an action for each registration error without indicating whether the account exists. For recovery, label both new-password fields and require an explicit update. Offer sign-in after success and a way to request a fresh link after expiry. Use the stronger gray input border on light surfaces and the control border in dark mode.
 
 ## Swelist guide
 

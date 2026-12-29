@@ -94,7 +94,7 @@ describe('account feedback', () => {
     expect(pose('hello')).toBeInTheDocument();
     fireEvent.change(email, { target: { value: 'visitor@example.test' } });
     fireEvent.click(submit);
-    expect(await screen.findByText('Request failed')).toBeVisible();
+    expect(await screen.findByText(/Could not send your login link/)).toBeVisible();
     expect(pose('mail')).toBeNull();
     fireEvent.click(submit);
     expect(pose('mail')).toBeNull();

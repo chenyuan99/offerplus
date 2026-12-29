@@ -29,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
 });
 
@@ -78,11 +79,13 @@ it('keeps the profile hidden and preserves the return path on redirect', async (
 
 it('replaces the callback status with the authentication error', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
-  window.history.replaceState(null, '', '/auth/callback#access_token=example&refresh_token=example');
-  auth.setSession.mockReturnValueOnce(slowResponse({ error: new Error('Link expired') }));
+  window.history.replaceState(null, '', '/auth/callback?mail=request&code=synthetic');
+  vi.stubGlobal('navigator', { ...navigator, locks: { request: (_: string, work: () => void) => work() } });
+  auth.getSession.mockReturnValueOnce(slowResponse({ data: { session: null } }));
   render(<MemoryRouter><Callback /></MemoryRouter>);
   await checkLoader('Signing you in…', 'waiting');
-  expect(screen.getByText('Link expired')).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent('no longer valid');
+  expect(auth.setSession).not.toHaveBeenCalled();
 });
 
 //= openspec/changes/animate-account-loading/specs/account-loading/spec.md#requirement-profile-startup

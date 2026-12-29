@@ -1,7 +1,8 @@
+import { VerifiedOwner } from '../components/auth/verifiedOwner';
 import { Outcomes, Timeline } from '../career/History';
 import { Panel, download } from '../career/ui';
 import { original, type HistoryRow } from '../career/events';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Archive, CalendarClock, Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
 import type { Application, ApplicationStatus } from '../types/supabase';
@@ -26,12 +27,16 @@ type TrackedApplication = Application & { resume_opportunities?: { description: 
 
 const ITEMS_PER_PAGE = 10;
 
-async function loadApplications(archived: boolean) {
+async function loadApplications(archived: boolean, owner?: string) {
   try {
-    const response=await supabase.from('applications').select('*,resume_opportunities(description),application_resume_versions(resume_versions(id,name))')
-      .eq('is_archived', archived).order('date_applied', { ascending: false });
+    const read = <Columns extends string,>(columns: Columns) => {
+      const query = supabase.from('applications').select(columns).eq('is_archived', archived);
+      if (owner) query.eq('user_id', owner);
+      return query.order('date_applied', { ascending: false });
+    };
+    const response = await read('*,resume_opportunities(description),application_resume_versions(resume_versions(id,name))');
     if (!response.error) return response;
-    return await supabase.from('applications').select('*').eq('is_archived', archived).order('date_applied', { ascending: false });
+    return await read('*');
   } catch (error) {
     return { data: null, error };
   }
@@ -66,6 +71,8 @@ export function Dashboard() {
 }
 
 function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
+  const account = useContext(VerifiedOwner)?.id;
+  const [reading, setReading] = useState(true);
   const [restoring, setRestoring] = useState<number | null>(null);
   const [restoreMessage, setRestoreMessage] = useState('');
   const [applications, setApplications] = useState<TrackedApplication[]>([]);
@@ -93,13 +100,13 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
     setApplications(current => current.map(app => ({ ...app, resume_confirmations: byId.get(app.id) })));
   }, []);
 
-  const fetchApplications = useCallback(() => {
+  const readApplications = useCallback(() => {
     const load = ++latestLoad.current;
-    return loadApplications(archived).then(({ data, error }) => {
+    return loadApplications(archived, account).then(({ data, error }) => {
       if (load !== latestLoad.current) return;
-      if (error || !data) {
+      if (error || !data || (account && data.some(row => row.user_id !== account))) {
         setError('Failed to fetch applications');
-        console.error('Error fetching applications:', error);
+        setApplications([]);
       } else {
         setApplications(data);
         setError(null);
@@ -107,18 +114,24 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
         const owner = data[0]?.user_id;
         if (owner) void attachConfirmations(load, owner);
       }
+      setReading(false);
       setLoading(false);
     });
-  }, [archived, attachConfirmations]);
+  }, [account, archived, attachConfirmations]);
+
+  const fetchApplications = useCallback(() => {
+    setReading(true);
+    return readApplications();
+  }, [readApplications]);
 
   useEffect(() => {
-    void fetchApplications();
+    void readApplications();
     window.addEventListener('focus', fetchApplications);
     return () => {
       latestLoad.current += 1;
       window.removeEventListener('focus', fetchApplications);
     };
-  }, [fetchApplications]);
+  }, [fetchApplications, readApplications]);
 
   const refreshApplications = async () => {
     setSyncing(true);
@@ -214,7 +227,8 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
         {error && (
           <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex items-start">
             <AlertCircle className="h-5 w-5 text-red-600 mr-3 shrink-0 mt-0.5" />
-            <p className="text-red-800">{error}</p>
+            <p role="alert" className="text-red-800">{error}</p>
+            <button type="button" className="ml-3 underline text-red-800" onClick={() => void fetchApplications()}>Retry</button>
           </div>
         )}
 
@@ -299,8 +313,8 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
               ))}
             </ul>
           ) : (
-            <EmptyApplications archived={archived} search={search} statusFilter={statusFilter}
-              clearSearch={() => setSearch('')} />
+            <EmptyApplications reading={reading} archived={archived} search={search}
+              statusFilter={statusFilter} clearSearch={() => setSearch('')} />
           )}
         </div>}
 
@@ -362,13 +376,20 @@ function ApplicationHeader({ archived, restoreMessage }: Readonly<{ archived: bo
   );
 }
 
-function EmptyApplications({ archived, search, statusFilter, clearSearch }: Readonly<{
+//= openspec/changes/add-apple-web-sign-in/specs/apple-web/spec.md#requirement-tracker-isolation
+//# Protected views SHALL discard state on account change and offer original-method guidance and sign-out only after a successful empty tracker read, with retry on failure.
+//= openspec/changes/add-apple-web-sign-in/specs/apple-web/spec.md#requirement-empty-account
+//# The unfiltered empty tracker SHALL show only verified current session details, omit unknown methods, and hide account guidance on pending or failed reads.
+function EmptyApplications({ reading, archived, search, statusFilter, clearSearch }: Readonly<{
+  reading: boolean;
   archived: boolean;
   search: string;
   statusFilter: ApplicationStatus | null;
   clearSearch: () => void;
 }>) {
   const navigate = useNavigate();
+  const identity = useContext(VerifiedOwner);
+  if (reading) return <OwlfferLoader mood="waiting" message="Loading applications…" />;
   if (search || statusFilter) {
     return (
       <div className="p-12 text-center">
@@ -389,9 +410,19 @@ function EmptyApplications({ archived, search, statusFilter, clearSearch }: Read
   }
   if (archived) return <p className="p-12 text-center text-gray-600">No archived applications</p>;
   return (
-    <div className="p-12 text-center">
+    <div className="px-4 py-12 text-center sm:px-12">
       <div className="mb-3 flex justify-center"><Owlffer mood="calm" size={96} /></div>
       <p className="text-gray-600 mb-4">No applications found</p>
+      {identity && (identity.email || identity.method) && (
+        <p className="mb-2 wrap-anywhere text-sm font-medium text-gray-900">
+          Signed in{identity.method && ' with ' + identity.method}{identity.email && ' as ' + identity.email}.
+        </p>
+      )}
+      <p className="mb-4 text-sm text-gray-700">
+        Expected to see applications?{' '}
+        <button type="button" className="underline text-[#861F41]" onClick={() => void supabase.auth.signOut()}>Sign out</button>
+        {' '}and try your original sign-in method.
+      </p>
       <button
         onClick={() => navigate('/add-application')}
         className="inline-flex items-center gap-2 px-4 py-2 bg-[#861F41] text-white rounded-md hover:bg-[#621531] transition-colors font-medium"

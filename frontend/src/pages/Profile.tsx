@@ -42,9 +42,30 @@ interface ResumeInfo {
   fileType: string;
 }
 
+//= openspec/changes/add-apple-web-sign-in/specs/apple-web/spec.md#requirement-account-continuity
+//# Web sign-in SHALL use the Supabase Apple identity and account ID, display saved names or email, explain private relay and report linked methods from identities.
+const methods = new Map([
+  ['apple', 'Apple'], ['google', 'Google'], ['github', 'GitHub'],
+  ['linkedin_oidc', 'LinkedIn'], ['email', 'Email'],
+]);
+
 export function Profile() {
   const navigate = useNavigate();
   const [user, setUser] = useState<ExtendedUser | null>(null);
+  const [saved, setSaved] = useState<{ id: string; username: string }>();
+  const linked = [...new Set(user?.identities?.filter(identity => identity.user_id === user.id)
+    .map(identity => methods.get(identity.provider) ?? identity.provider))];
+  const hasApple = linked.includes('Apple');
+  const id = user?.id;
+  useEffect(() => {
+    if (!id || !hasApple) return;
+    let active = true;
+    void supabase.from('profiles').select('id,username').eq('id', id).maybeSingle().then(({ data }) => {
+      if (active && data?.id === id && data.username) setSaved(data);
+    });
+    return () => { active = false; };
+  }, [id, hasApple]);
+
   const [address, setAddress] = useState<Address>({
     street1: '',
     street2: '',
@@ -81,6 +102,10 @@ export function Profile() {
   };
 
   const { first_name, last_name, username: userUsername } = getUserMetadata();
+
+  const displayName = (saved && saved.id === id && saved.username) ||
+    [first_name, last_name].filter(Boolean).join(' ') || user?.user_metadata?.full_name ||
+    user?.user_metadata?.username || user?.email;
 
   useEffect(() => {
     const checkSession = async () => {
@@ -259,18 +284,22 @@ export function Profile() {
           <h2 className="text-xl font-semibold text-gray-900 mb-6">Account Information</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <p className="block text-sm font-medium text-gray-700">Username</p>
+              <p className="block text-sm font-medium text-gray-700">{hasApple ? 'Display name' : 'Username'}</p>
               <div className="mt-2 p-3 bg-gray-50 rounded-md border border-gray-200">
-                <p className="text-gray-900 font-medium">@{userUsername}</p>
+                <p className="text-gray-900 font-medium wrap-anywhere">{hasApple ? displayName : '@' + userUsername}</p>
               </div>
             </div>
             <div>
               <p className="block text-sm font-medium text-gray-700">Email Address</p>
               <div className="mt-2 p-3 bg-gray-50 rounded-md border border-gray-200">
-                <p className="text-gray-900">{user?.email}</p>
+                <p className="text-gray-900 wrap-anywhere">{user?.email}</p>
+                {/@privaterelay\.appleid\.com$/i.test(user?.email ?? '') && (
+                  <p className="mt-2 text-sm text-gray-700">Apple’s private relay forwards messages to your inbox without sharing your personal email.</p>
+                )}
               </div>
             </div>
           </div>
+          {linked.length > 0 && <p className="mt-4 text-sm text-gray-700">Sign-in methods: {linked.join(', ')}</p>}
         </div>
 
         {/* Profile Details Form */}

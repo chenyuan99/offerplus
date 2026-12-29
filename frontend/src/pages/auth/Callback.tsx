@@ -1,109 +1,108 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { authService } from '../../services/authService';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { OwlfferLoader } from '../../components/OwlfferLoader';
+import { RecoveryForm } from '../../components/auth/RecoveryForm';
+import { completeMail, type Recovery } from '../../services/mailAuth';
 
-const AuthCallback = () => {
+type State = 'waiting' | 'expired' | 'done' | Recovery;
+
+export default function Callback() {
   const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const passwordRoute = useLocation().pathname === '/auth/update-password';
+  const [state, setState] = useState<State>('waiting');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const saving = useRef(false);
 
   useEffect(() => {
-    const handleAuth = async () => {
+    const controller = new AbortController();
+    let recovery: Recovery | undefined;
+    let timer: number;
+    function expire() {
+      controller.abort();
+      window.clearTimeout(timer);
+      recovery?.close();
+      recovery = undefined;
+      setState(previous => previous === 'done' ? previous : 'expired');
+    }
+    function check() {
+      if (recovery && !recovery.current()) expire();
+    }
+    timer = window.setTimeout(expire, 30_000);
+    window.addEventListener('storage', check);
+    window.addEventListener('pagehide', expire);
+    queueMicrotask(async () => {
+      if (controller.signal.aborted) return;
+      const url = new URL(location.href);
+      history.replaceState(history.state, '', url.pathname);
       try {
-        const supabase = authService.getSupabaseClient();
-        // Parse hash fragment (OAuth tokens are in #access_token=...)
-        const hash = window.location.hash.substring(1);
-        const params = new URLSearchParams(hash);
-        const accessToken = params.get('access_token');
-        const refreshToken = params.get('refresh_token');
-        const type = params.get('type');
-        const next = params.get('next') || '/dashboard';
-
-        if (type === 'signup') {
-          // Handle new user signup flow if needed
-          navigate('/onboarding');
+        const result = await completeMail(url, controller.signal);
+        window.clearTimeout(timer);
+        if (result === 'signed-in') {
+          if (!controller.signal.aborted) navigate('/dashboard', { replace: true });
           return;
         }
-
-
-        if (accessToken && refreshToken) {
-          // Set the session in the client
-          const { error: sessionError } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-
-          if (sessionError) throw sessionError;
-
-          // Get the user to ensure the session is set
-          const { data: { user }, error: userError } = await supabase.auth.getUser();
-          if (userError || !user) throw new Error('Failed to get user after authentication');
-
-          // Redirect to the intended page or home
-          navigate(next);
-        } else {
-          throw new Error('Missing authentication tokens');
-        }
-      } catch (error) {
-        console.error('Authentication error:', error);
-        setError(error instanceof Error ? error.message : 'Failed to authenticate');
-      } finally {
-        setIsLoading(false);
+        if (controller.signal.aborted) return result.close();
+        recovery = result;
+        if (!result.current()) return expire();
+        timer = window.setTimeout(expire, result.expires - Date.now());
+        setState(result);
+      } catch {
+        if (!controller.signal.aborted) expire();
       }
+    });
+    return () => {
+      window.removeEventListener('storage', check);
+      window.removeEventListener('pagehide', expire);
+      window.clearTimeout(timer);
+      controller.abort();
+      recovery?.close();
     };
-
-    void handleAuth();
   }, [navigate]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving.current || typeof state === 'string') return;
+    const fields = new FormData(event.currentTarget);
+    const password = fields.get('password');
+    if (typeof password !== 'string' || !password || password !== fields.get('confirmation')) {
+      setError('Enter the same new password in both fields.');
+      return;
+    }
+    saving.current = true;
+    setBusy(true);
+    setError('');
+    const result = await state.update(password);
+    if (result === 'retry') {
+      setError('Could not update your password. Check your new password and try again.');
+    } else {
+      state.close();
+      setState(result);
+    }
+    setBusy(false);
+    saving.current = false;
+  }
 
   //= openspec/changes/animate-account-loading/specs/account-loading/spec.md#requirement-sign-in-status
   //# Protected route checks and sign-in callbacks SHALL show a waiting loader with step-specific text until completion.
-  if (isLoading) {
-    return (
-      <OwlfferLoader
-        mood="waiting"
-        message="Signing you in…"
-        className="min-h-[60vh] bg-gray-50"
-      />
-    );
+  if (state === 'waiting') {
+    return <OwlfferLoader mood="waiting" message={passwordRoute ? 'Checking your reset link…' : 'Signing you in…'} className="min-h-[60vh] bg-gray-50" />;
   }
 
-
-  if (error) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-        <div className="max-w-md w-full bg-white p-8 rounded-lg shadow-md text-center">
-          <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100">
-            <svg aria-hidden="true"
-              className="h-6 w-6 text-red-600"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </div>
-          <h2 className="mt-3 text-lg font-medium text-gray-900">Authentication Error</h2>
-          <p className="mt-2 text-sm text-gray-500">{error}</p>
-          <div className="mt-6">
-            <button
-              onClick={() => navigate('/login')}
-              className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-xs text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
-            >
-              Back to Login
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return null;
-};
-
-export default AuthCallback;
+  const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#861F41]';
+  return <div className="mx-auto my-12 max-w-md space-y-5 rounded-lg bg-white p-5 text-gray-900 shadow-sm">
+    {typeof state === 'string' ? <>
+      {state === 'done'
+        ? <output>Password updated. Sign in with your new password.</output>
+        : <p role="alert">This link is no longer valid. Request a new link or sign in again.</p>}
+      <Link to={passwordRoute ? '/register' : '/login'} state={passwordRoute ? { formView: 'sign_in' } : undefined} replace
+        className={'inline-block py-3 text-[#861F41] underline ' + focus}>
+        {passwordRoute ? 'Sign in with a password or request a reset' : 'Back to sign in'}
+      </Link>
+    </> : <>
+      <h1 className="text-2xl font-bold">Choose a new password</h1>
+      <RecoveryForm busy={busy} error={error} onSubmit={submit}
+        onCancel={() => { state.close(); navigate('/login', { replace: true }); }} />
+    </>}
+  </div>;
+}

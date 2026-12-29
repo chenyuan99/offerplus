@@ -179,3 +179,18 @@ html[data-theme="dark"] [class~="hover:text-[#5865F2]"]:hover { color: #b4bdff; 
 html[data-theme="dark"] :is([class~="file:bg-blue-50"], [class~="file:bg-blue-100"])::file-selector-button { background-color: #1b3454; }
 html[data-theme="dark"] [class~="file:text-blue-700"]::file-selector-button { color: #a3caff; }
 html[data-theme="dark"] :is([class~="hover:file:bg-blue-100"], [class~="hover:file:bg-blue-200"]):hover::file-selector-button { background-color: #274665; }
+
+.apple-sign-in { background: #000; color: #fff; }
+html[data-theme="dark"] .apple-sign-in { background: #fff; color: #000; }
+html[data-theme="dark"] .apple-sign-in:focus-visible { outline-color: var(--op-accent); }
+.provider-button { min-height: 44px; overflow-wrap: anywhere; }
+@media (max-width: 360px) {
+  .provider-button { padding-inline: 0.25rem; }
+}
+
+/* Let the group intercept a press on an unavailable choice before a
+   browser moves focus from the active button to the document body. */
+.auth-choices :disabled { pointer-events: none; }
+.auth-choices [aria-busy="true"] { cursor: progress; }
+
+.auth-choices input { border-color: var(--op-control-border, #6B7280); }
