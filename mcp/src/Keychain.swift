@@ -23,7 +23,20 @@ case "read":
 case "add":
     var item = query
     item[kSecValueData as String] = FileHandle.standardInput.readDataToEndOfFile()
-    item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+    // A locally compiled CLI uses the file-based macOS Keychain (Apple TN3137).
+    // Trust no executable implicitly, including this helper. Require the
+    // Keychain passphrase for decrypting the item, even when already unlocked.
+    let label = "OfferPlus Local MCP" as CFString
+    let trusted = [] as CFArray
+    var access: SecAccess?
+    guard SecAccessCreate(label, trusted, &access) == errSecSuccess,
+          let access,
+          let entries = SecAccessCopyMatchingACLList(access, kSecACLAuthorizationDecrypt) as? [SecACL],
+          !entries.isEmpty else { exit(1) }
+    for entry in entries {
+        guard SecACLSetContents(entry, trusted, label, .requirePassphase) == errSecSuccess else { exit(1) }
+    }
+    item[kSecAttrAccess as String] = access
     status = SecItemAdd(item as CFDictionary, nil)
 case "remove":
     status = SecItemDelete(query as CFDictionary)

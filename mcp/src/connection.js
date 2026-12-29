@@ -50,7 +50,7 @@ export function api(origin, credential) {
       });
       if (response.ok) {
         const text = await response.text();
-        if (text.includes(credential)) throw new Error();
+        if (text.includes(credential)) throw new Error('Unsafe response');
         return JSON.parse(text);
       }
     } catch {
@@ -69,18 +69,7 @@ export async function manage(command, origin, store = keychain, ask = promptId) 
     throw new LocalError('Use connect, --paired or disconnect.');
   const current = store('read', origin);
   if (command === '--paired') return api(origin, current);
-  if (command === 'disconnect') {
-    if (current) {
-      try {
-        await api(origin, current)('disconnect');
-      } catch (error) {
-        if (!(error instanceof NeedsConnection)) throw error;
-      }
-      store('remove', origin);
-    }
-    console.error('Local connection cleared. Verify disconnection in Profile.');
-    return;
-  }
+  if (command === 'disconnect') return disconnect(origin, current, store);
   if (current) {
     try {
       await api(origin, current)('status');
@@ -91,6 +80,18 @@ export async function manage(command, origin, store = keychain, ask = promptId) 
     }
   }
   return pair(origin, store, ask);
+}
+
+async function disconnect(origin, current, store) {
+  if (current) {
+    try {
+      await api(origin, current)('disconnect');
+    } catch (error) {
+      if (!(error instanceof NeedsConnection)) throw error;
+    }
+    store('remove', origin);
+  }
+  console.error('Local connection cleared. Verify disconnection in Profile.');
 }
 
 async function pair(origin, store, ask) {

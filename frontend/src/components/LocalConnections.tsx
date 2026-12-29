@@ -5,7 +5,7 @@ import { LoadingSpinner } from './ui/LoadingSpinner';
 const permissions = {
   applications: 'Add or update applications',
   snapshots: 'Save résumé text versions',
-  receipts: 'Record submitted résumé versions',
+  receipts: 'Record submitted résumés (text only, no PDF or DOCX)',
 };
 type Permission = keyof typeof permissions;
 type Account = { id: string; email?: string };
@@ -58,8 +58,8 @@ function Review({
       {receipt && (
         <>
           <p>
-            Check the employer receipt and the exact saved version. Approval changes both links. This records text only
-            and sends nothing to the employer.
+            Check the employer receipt and the exact saved version. Approval changes both links. This records text only.
+            If you need to preserve the original PDF or DOCX, decline this request. Nothing is sent to the employer.
           </p>
           <p>Current links and receipt</p>
           <pre className="whitespace-pre-wrap text-sm">{JSON.stringify(item.target?.current, null, 2)}</pre>
@@ -114,7 +114,12 @@ function Consent({
       return;
     }
     setError('');
-    pair({ p_expected: account.id, p_challenge: fingerprint.trim(), p_allow: allow, p_scopes: allow ? scopes : [] });
+    pair({
+      p_expected: account.id,
+      p_challenge: fingerprint.trim(),
+      p_allow: allow,
+      p_scopes: allow ? scopes : [],
+    });
     setFingerprint('');
     setScopes([]);
   }
@@ -180,10 +185,24 @@ function Consent({
   );
 }
 
+function approvalNotice(operation?: Proposal['operation']) {
+  const detail = operation === 'record_resume_submission' ? ' Text only. No PDF or DOCX was saved.' : '';
+  return 'Approved.' + detail + ' Check the saved record and have the assistant read it back.';
+}
+
+function operationNotice(operation: string, result: unknown, change?: Proposal['operation']) {
+  if (operation === 'mcp_pair')
+    return typeof result === 'string' && result
+      ? 'Enter this public connection ID in your terminal within five minutes. ' + result
+      : 'Denied. Press Return in your terminal to cancel.';
+  if (operation === 'mcp_disconnect') return 'Disconnected. The next tool call will be blocked.';
+  return (result as { state: string }).state === 'approved' ? approvalNotice(change) : 'No change was approved.';
+}
+
 async function rpc(name: string, fields: Record<string, unknown>) {
-  if (window.top !== window.self) throw Error();
+  if (window.top !== window.self) throw new Error('Open OfferPlus directly.');
   const { data, error } = await supabase.rpc(name, fields);
-  if (error) throw Error();
+  if (error) throw new Error('Connection request failed.');
   return data;
 }
 
@@ -209,32 +228,19 @@ export function LocalConnections({
       active = false;
     };
   }, [account.id, call]);
-  async function run(operation?: string, fields: Record<string, unknown> = {}) {
+  async function run(operation?: string, fields: Record<string, unknown> = {}, change?: Proposal['operation']) {
     setError(false);
     setBusy(true);
     setNotice('');
     try {
       if (operation === 'switch') {
         const { error } = await supabase.auth.signOut({ scope: 'local' });
-        if (error) throw Error();
+        if (error) throw new Error('Sign out failed.');
         window.location.assign('/login');
         return;
       }
       if (operation) {
-        const result = await call(operation, fields);
-        if (operation === 'mcp_pair')
-          setNotice(
-            result
-              ? 'Enter this public connection ID in your terminal within five minutes. ' + result
-              : 'Denied. Press Return in your terminal to cancel.',
-          );
-        if (operation === 'mcp_disconnect') setNotice('Disconnected. The next tool call will be blocked.');
-        if (operation === 'mcp_decide')
-          setNotice(
-            (result as { state: string }).state === 'approved'
-              ? 'Approved. Check the saved record and have the assistant read it back.'
-              : 'No change was approved.',
-          );
+        setNotice(operationNotice(operation, await call(operation, fields), change));
       }
       setConnections((await call('mcp_dashboard', { p_expected: account.id })) as Connection[]);
     } catch {
@@ -256,11 +262,7 @@ export function LocalConnections({
           switchAccount={() => void run('switch')}
         />
       )}
-      {notice && (
-        <p role="status" className="rounded-lg bg-gray-50 p-3 font-medium">
-          {notice}
-        </p>
-      )}
+      {notice && <output className="block rounded-lg bg-gray-50 p-3 font-medium">{notice}</output>}
       {error && (
         <p role="alert">
           Couldn’t verify the result. Check the account and refresh this list before retrying. If setup is unavailable,
@@ -290,7 +292,11 @@ export function LocalConnections({
               item={item}
               busy={busy}
               decide={(allow) =>
-                void run('mcp_decide', { p_connection: c.id, p_key: item.id, p_allow: allow, p_target: item.target })
+                void run(
+                  'mcp_decide',
+                  { p_connection: c.id, p_key: item.id, p_allow: allow, p_target: item.target },
+                  item.operation,
+                )
               }
             />
           ))}

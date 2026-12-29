@@ -145,5 +145,8 @@ async function requestChange(rest: Rest, grant: { id: string; scopes: string[] }
     p_payload: operation === 'record_resume_submission' ? fields : proposal(operation, fields),
   })
   if (!result) throw new ApiError(403, 'Unavailable')
+  if (operation === 'record_resume_submission' && ['pending', 'approved'].includes(result.state)) {
+    return { ...result, idempotency_key, provenance: 'text_only' }
+  }
   return { ...result, idempotency_key }
 }

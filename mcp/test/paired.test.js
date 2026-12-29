@@ -35,7 +35,7 @@ function fixture() {
       if (state.failure) throw Error('private upstream details');
       if (path === '/rpc/mcp_propose') {
         state.requests.push(body);
-        return Response.json({ state: 'pending' });
+        return Response.json(state.outcome ?? { state: 'pending' });
       }
       if (path === '/rpc/get_resume_submission' && body.p_owner === owner) return Response.json({ submission: null });
       return fake.rest.request(path, options);
@@ -92,6 +92,7 @@ async function stdio(t, origin) {
   });
   await client.connect(transport);
   return {
+    describe: async (name) => (await client.listTools()).tools.find((tool) => tool.name === name)?.description,
     tools: async () => (await client.listTools()).tools.map((tool) => tool.name).sort(),
     call: async (name, args = {}, error = false) => {
       const response = await client.callTool({ name, arguments: args });
@@ -174,6 +175,44 @@ test('paired stdio and real Agent API enforce account, permissions, redaction an
   state.active = false;
   await writer.call('list_applications', {}, true);
   await assert.rejects(stdio(t, origin));
+});
+
+test('paired receipts reject originals and identify text-only requests before and after approval', async (t) => {
+  const { state, rest } = fixture();
+  state.scopes = ['receipts'];
+  const origin = await loopback(t, rest);
+  const client = await stdio(t, origin);
+  const name = 'record_resume_submission';
+  const receipt = {
+    confirm: true,
+    application_id: 1,
+    version_id: crypto.randomUUID(),
+    idempotency_key: crypto.randomUUID(),
+    occurred_on: '2025-01-01',
+    method: 'Portal',
+    requisition: 'Test',
+  };
+  const pdf = Buffer.from('%PDF-1.4\n%%EOF');
+  const original = { ...receipt, file_name: 'test.pdf', file_base64: pdf.toString('base64'), sha256: digest(pdf) };
+  assert.match(await client.call(name, original, true), /Unrecognized keys/);
+  const rejected = await fetch(origin + '/agent-api/mcp/' + name, {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token },
+    body: JSON.stringify(original),
+  });
+  assert.equal(rejected.status, 400);
+  assert.deepEqual(state.requests, []);
+  assert.match(await client.describe(name), /text only/i);
+  const proposed = await client.call(name, receipt);
+  assert.equal(proposed.state, 'pending');
+  assert.equal(proposed.provenance, 'text_only');
+  assert.match(proposed.message, /text only/i);
+  state.outcome = { state: 'approved', recorded_event_id: crypto.randomUUID() };
+  const approved = await client.call(name, receipt);
+  assert.equal(approved.recorded_event_id, state.outcome.recorded_event_id);
+  assert.equal(approved.provenance, 'text_only');
+  assert.match(approved.message, /text only/i);
+  assert.deepEqual(state.requests[0], state.requests[1]);
 });
 
 test('local setup cancels, reconnects after expiry, and removes revoked credentials', async (t) => {

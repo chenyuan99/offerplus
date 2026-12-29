@@ -44,9 +44,10 @@ export function pairedServer(scopes, request) {
         try {
           const result = await request(name, args);
           if (!permission) return output(result);
-          if (result?.state === 'pending') return output({ ...result, message: pending });
+          const scope = name === 'record_resume_submission' ? 'Text only. No PDF or DOCX is stored. ' : '';
+          if (result?.state === 'pending') return output({ ...result, message: scope + pending });
           if (result?.state === 'approved')
-            return output({ ...result, message: 'Verify the current record before reporting success.' });
+            return output({ ...result, message: scope + 'Verify the current record before reporting success.' });
           return output(
             { state: result?.state, error: 'No approval confirmed. Check this request in OfferPlus.' },
             true,
@@ -103,7 +104,7 @@ export function pairedServer(scopes, request) {
   );
   register(
     'record_resume_submission',
-    'After verifying a past receipt, propose replacing the draft and submitted pointers with the exact owned text version.',
+    'Text only. Never substitute text for a requested PDF or DOCX. After verifying a past receipt, propose linking the exact saved version as draft and submission.',
     {
       application_id: id,
       version_id: z.string().uuid(),

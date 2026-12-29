@@ -43,7 +43,7 @@ describe('local MCP consent', () => {
     await user.click(screen.getByText(/Allow selected/));
     expect(screen.getByRole('alert')).toHaveTextContent(/64 characters/);
     await user.type(screen.getByRole('textbox'), fingerprint);
-    await user.click(screen.getByRole('checkbox', { name: /submitted/ }));
+    await user.click(screen.getByRole('checkbox', { name: /submitted.*text only/i }));
     await user.click(screen.getByText(/Allow selected/));
     await screen.findByText(/public-id/);
     expect(call).toHaveBeenCalledWith('mcp_pair', {
@@ -85,7 +85,7 @@ describe('local MCP consent', () => {
       p_target: target,
       p_allow: true,
     });
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/Approved/));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/Approved.*text only/i));
     await user.click(screen.getByText('Disconnect'));
     expect(call).toHaveBeenCalledWith('mcp_disconnect', { p_id: 'client' });
   });

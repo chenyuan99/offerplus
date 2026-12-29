@@ -10,6 +10,19 @@ const guide = 'https://github.com/chenyuan99/offerplus/tree/develop/mcp';
 const code = 'whitespace-pre-wrap rounded-lg bg-gray-50 p-4 text-sm [overflow-wrap:anywhere]';
 const link = 'font-medium text-[#861F41] underline focus-visible:outline-2 focus-visible:outline-[#861F41]';
 
+function AccountSetup({ user }: Readonly<{ user: User | null | undefined }>) {
+  if (user === undefined) return <LoadingSpinner text="Checking account" />;
+  if (user) return <LocalConnections account={user} setup key={user.id} />;
+  return (
+    <p>
+      <Link to="/login" className={link}>
+        Sign in
+      </Link>{' '}
+      and return here to choose the account and permissions.
+    </p>
+  );
+}
+
 export function McpDocs() {
   const [user, setUser] = useState<User | null>();
   useEffect(() => {
@@ -29,7 +42,7 @@ export function McpDocs() {
         <h1 className="text-3xl font-bold">Connect your local assistant</h1>
         <p>
           Use OfferPlus with a trusted MCP client on your Mac. Your browser session stays here. Keychain stores the
-          connection for up to seven days.
+          connection for up to seven days. Check the macOS prompt when the helper reads it and allow access once.
         </p>
       </header>
       <section className="space-y-3">
@@ -50,18 +63,7 @@ node src/index.js connect ${origin}`}</pre>
           needed.
         </p>
       </section>
-      {user === undefined ? (
-        <LoadingSpinner text="Checking account" />
-      ) : user ? (
-        <LocalConnections account={user} setup key={user.id} />
-      ) : (
-        <p>
-          <Link to="/login" className={link}>
-            Sign in
-          </Link>{' '}
-          and return here to choose the account and permissions.
-        </p>
-      )}
+      <AccountSetup user={user} />
       <section className="space-y-3">
         <h2 className="text-xl font-semibold">2. Start the assistant after pairing</h2>
         <p>

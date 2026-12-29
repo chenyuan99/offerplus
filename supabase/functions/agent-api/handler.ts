@@ -160,6 +160,18 @@ async function agentRoute(req: Request, url: URL, path: string, rest: Rest, call
   return applicationRoute(req, url, path, applicationsFor(rest, caller))
 }
 
+async function handleLocalMcp(req: Request, rest: Rest, path: string, authorization: string | null) {
+  const headers = { ...CORS, 'Cache-Control': 'no-store' }
+  try {
+    if (req.method !== 'POST' || !path.startsWith('/mcp/')) throw new ApiError(401, 'Wrong audience')
+    const result = await localMcp(rest, authorization, path.slice(5), await readResumeBody(req))
+    return Response.json(result, { headers })
+  } catch (error) {
+    const status = error instanceof ApiError ? error.status : 502
+    return Response.json({ error: 'Local MCP request unavailable' }, { status, headers })
+  }
+}
+
 export async function handle(req: Request, rest: Rest, config?: ExtensionConfig): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
 
@@ -170,15 +182,7 @@ export async function handle(req: Request, rest: Rest, config?: ExtensionConfig)
   const authorization = req.headers.get('Authorization')
   // Never route a local credential to the broader personal-key or Chrome API.
   if (path.startsWith('/mcp/') || /^Bearer\s+mcp_/i.test(authorization ?? '')) {
-    const headers = { ...CORS, 'Cache-Control': 'no-store' }
-    try {
-      if (req.method !== 'POST' || !path.startsWith('/mcp/')) throw new ApiError(401,'Wrong audience')
-      const result = await localMcp(rest,authorization,path.slice(5),await readResumeBody(req))
-      return Response.json(result,{headers})
-    } catch (error) {
-      const status = error instanceof ApiError ? error.status : 502
-      return Response.json({error:'Local MCP request unavailable'},{status,headers})
-    }
+    return handleLocalMcp(req, rest, path, authorization)
   }
   const keySave = req.method === 'POST' && path === '/saved-jobs' && authorization?.startsWith('Bearer op_')
   if (!keySave && /^\/(auth\/extension|saved-jobs|jobs\/check|h1b\/employer-summary)(\/|$)/.test(path)) {

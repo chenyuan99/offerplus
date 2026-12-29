@@ -68,7 +68,7 @@ BEGIN
   ELSIF p_action IS DISTINCT FROM 'check' OR NOT c.activated THEN
     RETURN NULL;
   END IF;
-  RETURN jsonb_build_object('id',c.id,'user_id',c.user_id,'scopes',c.scopes,'expires_at',c.expires_at);
+  RETURN (SELECT to_jsonb(grant_info) FROM (SELECT c.id,c.user_id,c.scopes,c.expires_at) AS grant_info);
 END $$;
 
 CREATE OR REPLACE FUNCTION public.mcp_disconnect(p_id uuid)
@@ -86,9 +86,10 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
 DECLARE
   c public.mcp_connections;
   r public.mcp_requests;
-  permission text := CASE p_operation WHEN 'create_application' THEN 'applications'
-    WHEN 'update_application' THEN 'applications' WHEN 'save_resume_version' THEN 'snapshots'
-    WHEN 'record_resume_submission' THEN 'receipts' END;
+  permission text := CASE
+    WHEN p_operation IN ('create_application','update_application') THEN 'applications'
+    WHEN p_operation='save_resume_version' THEN 'snapshots'
+    WHEN p_operation='record_resume_submission' THEN 'receipts' END;
   digest bytea := sha256(convert_to(jsonb_build_array(p_operation,p_payload)::text,'UTF8'));
 BEGIN
   SELECT * INTO c FROM public.mcp_connections WHERE id=p_connection AND activated
@@ -121,9 +122,10 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
   SELECT jsonb_build_object('company',a.company_name,'title',a.job_title,
     'updated_at',a.updated_at,'version',v.name,'resume_text',v.resume_text,
     'current',CASE WHEN v.id IS NOT NULL THEN public.get_resume_submission(a.user_id,a.id) END)
-  FROM public.applications a LEFT JOIN public.resume_versions v
-    ON v.user_id=a.user_id AND v.id=(body->>'version_id')::uuid
-  WHERE a.user_id=auth.uid() AND a.id=(body->>'application_id')::bigint AND a.deleted_at IS NULL
+  FROM jsonb_to_record(body) AS target(application_id bigint,version_id uuid)
+  JOIN public.applications a ON a.id=target.application_id
+  LEFT JOIN public.resume_versions v ON v.user_id=a.user_id AND v.id=target.version_id
+  WHERE a.user_id=auth.uid() AND a.deleted_at IS NULL
     AND (NOT body ? 'version_id' OR v.id IS NOT NULL)
 $$;
 REVOKE ALL ON FUNCTION public.mcp_target(jsonb) FROM PUBLIC,anon,authenticated,service_role;
@@ -152,6 +154,7 @@ CREATE OR REPLACE FUNCTION public.mcp_decide(p_connection uuid,p_key uuid,p_allo
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE
   owner_id uuid := auth.uid();
+  application_key constant text := 'application_id';
   r public.mcp_requests;
   body jsonb;
   app_id bigint;
@@ -165,25 +168,26 @@ BEGIN
     AND connection_id=p_connection FOR UPDATE;
   IF r.payload IS NULL THEN RETURN r.outcome; END IF;
   body := r.payload;
-  IF p_allow IS TRUE AND r.expires_at>clock_timestamp() AND body ? 'application_id' THEN
-    PERFORM FROM public.applications WHERE user_id=owner_id AND id=(body->>'application_id')::bigint
+  IF p_allow IS TRUE AND r.expires_at>clock_timestamp() AND body ? application_key THEN
+    SELECT t.application_id,t.version_id INTO app_id,version_id
+      FROM jsonb_to_record(body) AS t(application_id bigint,version_id uuid);
+    PERFORM FROM public.applications WHERE user_id=owner_id AND id=app_id
       AND deleted_at IS NULL FOR UPDATE;
     IF NOT FOUND OR p_target IS NULL OR public.mcp_target(body) IS DISTINCT FROM p_target THEN
       RAISE EXCEPTION 'Check the current application and version';
     END IF;
   END IF;
   IF r.expires_at<=clock_timestamp() OR p_allow IS NOT TRUE THEN
-    result := '{"state":"denied"}';
+    result := jsonb_build_object('state','denied');
   ELSIF r.operation='save_resume_version' THEN
     INSERT INTO public.resume_versions(user_id,name,resume_text)
       VALUES(owner_id,body->>'name',body->>'resume_text') RETURNING id INTO version_id;
     result := jsonb_build_object('version_id',version_id);
   ELSIF r.operation='record_resume_submission' THEN
-    app_id := (body->>'application_id')::bigint;
-    result := public.record_resume_submission(owner_id,app_id,(body->>'version_id')::uuid,p_key,
+    result := public.record_resume_submission(owner_id,app_id,version_id,p_key,
       (body->>'occurred_on')::date,body->>'method',body->>'requisition',true);
     IF result IS NULL THEN RAISE EXCEPTION 'Application or version unavailable'; END IF;
-    result := jsonb_build_object('application_id',app_id,'recorded_event_id',result->'recorded_event_id');
+    result := jsonb_build_object(application_key,app_id,'recorded_event_id',result->'recorded_event_id');
   ELSE
     PERFORM set_config('request.headers','{"x-offerplus-source":"local-mcp"}',true);
     IF r.operation='create_application' THEN
@@ -191,7 +195,6 @@ BEGIN
         VALUES(owner_id,body->>'company_name',body->>'job_title',body->>'job_link',body->>'company_link',
           body->>'status',(body->>'date_applied')::timestamptz,body->>'notes') RETURNING id INTO app_id;
     ELSIF r.operation='update_application' THEN
-      app_id := (body->>'application_id')::bigint;
       body := body->'updates';
       UPDATE public.applications SET company_name=coalesce(body->>'company_name',company_name),
         job_title=coalesce(body->>'job_title',job_title),job_link=coalesce(body->>'job_link',job_link),
@@ -203,7 +206,7 @@ BEGIN
     ELSE
       RAISE EXCEPTION 'Unknown operation';
     END IF;
-    result := jsonb_build_object('application_id',app_id);
+    result := jsonb_build_object(application_key,app_id);
   END IF;
   result := jsonb_build_object('state','approved') || result;
   UPDATE public.mcp_requests SET payload=NULL,outcome=result WHERE user_id=owner_id AND action_id=p_key;
