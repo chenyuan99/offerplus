@@ -37,6 +37,7 @@ struct ActiveApplicationsEntry: TimelineEntry {
     let date: Date
     let apps: [WidgetApp]
     let isSignedIn: Bool
+    var owner: UUID?
 
     var interviews: [WidgetApp] { apps.filter { $0.status == "interview" } }
     var oas:        [WidgetApp] { apps.filter { $0.status == "oa" } }
@@ -81,7 +82,7 @@ struct ActiveApplicationsProvider: TimelineProvider {
     private func loadCached() -> ActiveApplicationsEntry {
         let session = SharedSession.current
         let apps = session?.cachedRows.flatMap { try? JSONDecoder().decode([WidgetApp].self, from: $0) }
-        return ActiveApplicationsEntry(date: .now, apps: apps ?? [], isSignedIn: session != nil)
+        return ActiveApplicationsEntry(date: .now, apps: apps ?? [], isSignedIn: session != nil, owner: session?.owner)
     }
 
     private func fetchLive(completion: @escaping (ActiveApplicationsEntry) -> Void) {
@@ -93,6 +94,7 @@ struct ActiveApplicationsProvider: TimelineProvider {
         let baseURL = Config.supabaseURL.absoluteString
         var comps = URLComponents(string: "\(baseURL)/rest/v1/applications")!
         comps.queryItems = [
+            URLQueryItem(name: "user_id", value: "eq." + session.owner.uuidString),
             URLQueryItem(name: "status", value: "in.(oa,vo,interview)"),
             URLQueryItem(name: "select",  value: "id,company_name,job_title,status"),
             URLQueryItem(name: "order",   value: "date_applied.desc"),
@@ -104,10 +106,10 @@ struct ActiveApplicationsProvider: TimelineProvider {
         req.setValue(Config.supabaseAnonKey, forHTTPHeaderField: "apikey")
 
         URLSession.shared.dataTask(with: req) { data, _, _ in
-            if SharedSession.current?.owner == session.owner, let data,
+            if SharedSession.current == session, let data,
                let apps = try? JSONDecoder().decode([WidgetApp].self, from: data) {
                 SharedSession.cache(data, owner: session.owner)
-                completion(ActiveApplicationsEntry(date: .now, apps: apps, isSignedIn: true))
+                completion(ActiveApplicationsEntry(date: .now, apps: apps, isSignedIn: true, owner: session.owner))
             } else {
                 completion(self.loadCached())
             }
@@ -362,7 +364,8 @@ struct OffersPlusWidgetEntryView: View {
     //= openspec/changes/integrate-owlffer-companions/specs/companion-feedback/spec.md#requirement-widget-prompts
     //# The widget SHALL show a static sign-in or empty prompt, giving sign-out precedence over cached records and preserving populated lists.
     var body: some View {
-        if let prompt = WidgetPrompt(isSignedIn: entry.isSignedIn, hasApplications: !entry.apps.isEmpty) {
+        let valid = entry.isSignedIn && (entry.owner == nil || entry.owner == SharedSession.current?.owner)
+        if let prompt = WidgetPrompt(isSignedIn: valid, hasApplications: !entry.apps.isEmpty) {
             promptView(prompt)
         } else {
             switch family {

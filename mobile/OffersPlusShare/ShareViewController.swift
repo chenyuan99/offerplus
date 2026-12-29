@@ -9,9 +9,10 @@ final class ShareViewController: UIViewController {
         view.backgroundColor = .systemBackground
         let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
         let providers = items.flatMap { $0.attachments ?? [] }
+        let initialAccount = account
         Task { [self] in
             let link = await sharedLink(providers)
-            let form = SaveRoleView(owner: account, cancel: { [weak self] in
+            let form = SaveRoleView(owner: initialAccount == account ? initialAccount : nil, cancel: { [weak self] in
                 self?.extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
             }, save: { [weak self] listing in
                 guard let self else { throw CancellationError() }
@@ -52,7 +53,7 @@ final class ShareViewController: UIViewController {
 
     // Reuse the widget's short-lived access token. Refresh credentials stay in the app.
     private func submit(_ listing: Listing) async throws -> ListingReceipt {
-        guard let session = SharedSession.current, session.owner == listing.expectedOwner else {
+        guard let session = SharedSession.authorized(SharedSession.current, for: listing.expectedOwner) else {
             throw URLError(.userAuthenticationRequired)
         }
         var request = URLRequest(url: Config.supabaseURL.appendingPathComponent("rest/v1/rpc/tailor_listing"))
@@ -62,7 +63,9 @@ final class ShareViewController: UIViewController {
         request.setValue(Config.supabaseAnonKey, forHTTPHeaderField: "apikey")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONEncoder().encode(listing)
+        guard SharedSession.current == session else { throw URLError(.userAuthenticationRequired) }
         let (data, response) = try await URLSession.shared.data(for: request)
+        guard SharedSession.current == session else { throw URLError(.userAuthenticationRequired) }
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }

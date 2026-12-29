@@ -13,7 +13,12 @@ struct DashboardView: View {
     @State private var showingArchive = false
     @State private var showingSettings = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @StateObject private var vm = DashboardViewModel()
+    @StateObject private var vm: DashboardViewModel
+
+    init(owner: UUID) {
+        self.owner = owner
+        _vm = StateObject(wrappedValue: DashboardViewModel(account: owner))
+    }
     @State private var showingAddSheet = false
     @State private var selectedApp: Application?
 
@@ -77,6 +82,18 @@ struct DashboardView: View {
                                 vm.clearFilters()
                                 showingAddSheet = true
                             }.buttonStyle(.borderedProminent).disabled(!vm.canAdd)
+                            if let label = DashboardViewModel.accountLabel(
+                                owner: owner, sessionOwner: authState.sessionOwner, email: authState.email
+                            ) {
+                                Text(label).privacySensitive()
+                            }
+                            Text("Expected saved applications? Sign out and try your original sign-in method.")
+                            Button("Sign out") {
+                                Task {
+                                    do { try await authState.signOut() }
+                                    catch { vm.error = "Couldn’t sign out. Try again." }
+                                }
+                            }.buttonStyle(.bordered).controlSize(.large)
                         }.padding(.vertical)
                     } else if vm.filtered.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
@@ -190,7 +207,7 @@ struct DashboardView: View {
                 }
             }
             .sheet(isPresented: $showingArchive, onDismiss: { Task { await vm.load() } }) {
-                ApplicationArchiveView()
+                ApplicationArchiveView(owner: owner)
             }
             .sheet(isPresented: $showingSettings) { SettingsView().environmentObject(authState) }
             .sheet(isPresented: $showingAddSheet, onDismiss: { Task { await vm.finishAdding() } }) {
@@ -250,7 +267,11 @@ struct DashboardView: View {
 
 private struct ApplicationArchiveView: View {
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var vm = DashboardViewModel(archived: true)
+    @StateObject private var vm: DashboardViewModel
+
+    init(owner: UUID) {
+        _vm = StateObject(wrappedValue: DashboardViewModel(archived: true, account: owner))
+    }
 
     var body: some View {
         NavigationStack {

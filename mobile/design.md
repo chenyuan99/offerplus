@@ -61,6 +61,12 @@ Status colors use system semantic colors so they adapt correctly to light/dark m
 
 ## Components
 
+### Sign-in
+
+Show enabled methods in Apple, Google, LinkedIn, GitHub, then email order. Keep the native Apple control. Use matching full-width bordered buttons for browser providers, with a decorative 24 pt LinkedIn mark. Wrap the label and keep a 44 pt minimum target. The selected row alone shows progress. Cancellation returns focus quietly. Announce a neutral retry message on failure. Stack help links at accessibility sizes.
+
+Restore Applications, Saved or Reapply only for the current account. A successful empty Applications read identifies the current account, offers sign-out and suggests the original method. Failed reads keep a retry action after dismissing the error.
+
 ### Account settings
 
 The profile button in Applications opens Settings. The summary shows connected providers. Open Your profile to see the email address and extension connection. The logo switch uses initials when off. Help, privacy and terms are also accessible before sign-in.

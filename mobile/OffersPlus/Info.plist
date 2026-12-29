@@ -8,6 +8,8 @@
 	<false/>
 	<key>OfferPlusWebsiteHost</key>
 	<string>www.offerplus.io</string>
+	<key>OfferPlusLinkedInEnabled</key>
+	<string>$(OFFERPLUS_IOS_LINKEDIN)</string>
 	<key>LogoDevToken</key>
 	<string>$(LOGO_DEV_PUBLISHABLE_KEY)</string>
 	<key>CFBundleDevelopmentRegion</key>

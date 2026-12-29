@@ -2,6 +2,32 @@ import Foundation
 import Combine
 import WidgetKit
 
+//= openspec/changes/add-ios-linkedin/specs/ios-linkedin/spec.md#requirement-account-continuity
+//# The app SHALL restore only a supported tab and tracker rows for the authenticated account ID.
+enum TrackerTab: String, Codable {
+    case applications, saved, reapply
+
+    private struct Destination: Codable {
+        let owner: UUID
+        let tab: TrackerTab
+    }
+
+    static func restore(owner: UUID, defaults: UserDefaults = .standard) -> Self {
+        guard let data = defaults.data(forKey: "trackerDestination"),
+              let destination = try? JSONDecoder().decode(Destination.self, from: data),
+              destination.owner == owner else { return .applications }
+        return destination.tab
+    }
+
+    func remember(owner: UUID, defaults: UserDefaults = .standard) {
+        defaults.set(try? JSONEncoder().encode(Destination(owner: owner, tab: self)), forKey: "trackerDestination")
+    }
+
+    static func clear(defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: "trackerDestination")
+    }
+}
+
 struct TrackerNotice: Identifiable, Equatable {
     enum Kind { case saved, interview, offer, accepted }
     let id = UUID()
@@ -14,12 +40,11 @@ struct TrackerNotice: Identifiable, Equatable {
 
 @MainActor
 class DashboardViewModel: ObservableObject {
-    #if os(iOS)
-    private let widgetOwner = SharedSession.current?.owner
-    #endif
+    private let account: UUID?
     private let archived: Bool
 
-    init(archived: Bool = false) {
+    init(archived: Bool = false, account: UUID? = nil) {
+        self.account = account
         self.archived = archived
     }
 
@@ -45,6 +70,14 @@ class DashboardViewModel: ObservableObject {
     var canAdd: Bool { !saving && !isLoading && !needsVerification }
 
     var needsRetry: Bool { (!loaded || error != nil) && applications.isEmpty }
+
+    //= openspec/changes/add-ios-linkedin/specs/ios-linkedin/spec.md#requirement-account-recovery
+    //# The app SHALL show authenticated methods only and distinguish empty tracker sign-out guidance from failed read retry.
+    static func accountLabel(owner: UUID, sessionOwner: UUID?, email: String?) -> String? {
+        guard owner == sessionOwner else { return nil }
+        if let email, !email.isEmpty { return "Signed in as \(email)" }
+        return "OfferPlus account \(owner.uuidString.prefix(8))"
+    }
 
     //= openspec/changes/integrate-owlffer-ios/specs/ios-mascot/spec.md#requirement-welcome-and-first-application
     //# The iOS app SHALL greet users at sign-in and show the calm mascot only on a successfully loaded empty tracker.
@@ -125,11 +158,11 @@ class DashboardViewModel: ObservableObject {
         error = nil
         do {
             let service = ApplicationService.shared
-            if let owner = verificationOwner {
+            if let owner = account ?? verificationOwner {
                 guard try await service.sessionOwner() == owner else { throw URLError(.userAuthenticationRequired) }
             }
             let rows = try await service.fetchAll(archived: archived)
-            if let owner = verificationOwner {
+            if let owner = account ?? verificationOwner {
                 guard try await service.sessionOwner() == owner,
                       rows.allSatisfy({ $0.user_id.flatMap(UUID.init(uuidString:)) == owner })
                 else { throw URLError(.userAuthenticationRequired) }
@@ -143,7 +176,8 @@ class DashboardViewModel: ObservableObject {
             }
             if !archived { cacheActiveApplicationsForWidget() }
         } catch {
-            if !needsVerification { self.error = error.localizedDescription }
+            if applications.isEmpty { loaded = false }
+            if !needsVerification { self.error = "Couldn’t load applications. Try again." }
         }
         isLoading = false
     }
@@ -160,7 +194,7 @@ class DashboardViewModel: ObservableObject {
             .filter { [.oa, .vo, .interview].contains($0.status) }
             .prefix(20)
             .map { Slim(id: $0.id, company_name: $0.company_name, job_title: $0.job_title, status: $0.status.rawValue) }
-        if let widgetOwner, let data = try? JSONEncoder().encode(active) {
+        if let widgetOwner = account, let data = try? JSONEncoder().encode(active) {
             SharedSession.cache(data, owner: widgetOwner)
             WidgetCenter.shared.reloadAllTimelines()
         }

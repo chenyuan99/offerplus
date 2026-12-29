@@ -3,7 +3,9 @@ import Security
 
 //= openspec/changes/prepare-ios-store/specs/store-accounts/spec.md#requirement-sharing
 //# The iOS targets SHALL use shared Keychain credentials and isolate cached applications by account.
-struct SharedSession: Codable {
+//= openspec/changes/add-ios-linkedin/specs/ios-linkedin/spec.md#requirement-session-isolation
+//# The app SHALL reject stale credentials and isolate widget records and share requests across sign-out and account changes.
+struct SharedSession: Codable, Equatable {
     let owner: UUID
     let accessToken: String
 
@@ -16,6 +18,10 @@ struct SharedSession: Codable {
     ]
 
     private static var defaults: UserDefaults? { UserDefaults(suiteName: group) }
+
+    static func authorized(_ session: Self?, for owner: UUID) -> Self? {
+        session?.owner == owner ? session : nil
+    }
 
     static var current: SharedSession? {
         var lookup = query
@@ -64,7 +70,7 @@ struct SharedSession: Codable {
     }
 
     var cachedRows: Data? {
-        guard let data = Self.defaults?.data(forKey: "activeApplications") else { return nil }
+        guard Self.current == self, let data = Self.defaults?.data(forKey: "activeApplications") else { return nil }
         return (try? JSONDecoder().decode(Snapshot.self, from: data))?.data(for: owner)
     }
 }

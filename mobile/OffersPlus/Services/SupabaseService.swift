@@ -3,11 +3,81 @@ import AuthenticationServices
 import Supabase
 import WidgetKit
 
+//= openspec/changes/add-ios-linkedin/specs/ios-linkedin/spec.md#requirement-session-isolation
+//# The app SHALL reject stale credentials and isolate widget records and share requests across sign-out and account changes.
+// Supabase publishes after persisting. Reject late refresh writes at the storage boundary,
+// including when a sign-out or a different login has already replaced the stored account.
+final class AccountStorage: AuthLocalStorage, @unchecked Sendable {
+    static let shared = AccountStorage()
+    @TaskLocal static var attempt: UUID?
+    private let keychain = KeychainLocalStorage()
+    private let lock = NSLock()
+    private var login: (id: UUID, method: LoginMethod)?
+
+    @MainActor
+    func authorizing(_ method: LoginMethod, action: @MainActor () async throws -> Void) async throws {
+        let id = UUID()
+        lock.withLock { login = (id, method) }
+        defer { invalidate() }
+        try await Self.$attempt.withValue(id) { try await action() }
+    }
+
+    func invalidate() {
+        lock.withLock { login = nil }
+    }
+
+    func store(key: String, value: Data) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        if let session = try? JSONDecoder().decode(Session.self, from: value) {
+            try validate(session, key: key)
+        }
+        try keychain.store(key: key, value: value)
+    }
+
+    private func validate(_ session: Session, key: String) throws {
+        // KeychainLocalStorage throws for a missing item on the first sign-in.
+        let current = try? keychain.retrieve(key: key)
+        guard let attempt = Self.attempt else {
+            // Allow SDK format migrations of existing records. Never recreate a deleted session.
+            guard let current else { throw URLError(.userAuthenticationRequired) }
+            if let stored = try? JSONDecoder().decode(Session.self, from: current),
+               stored.user.id != session.user.id { throw URLError(.userAuthenticationRequired) }
+            return
+        }
+        guard let login, login.id == attempt, !Task.isCancelled, current == nil else {
+            throw URLError(.userAuthenticationRequired)
+        }
+        if let provider = login.method.browserProvider {
+            guard session.user.identities?.contains(where: {
+                $0.provider == provider.rawValue && $0.userId == session.user.id
+            }) == true else { throw URLError(.userAuthenticationRequired) }
+        }
+    }
+
+    func retrieve(key: String) throws -> Data? { try keychain.retrieve(key: key) }
+    func remove(key: String) throws {
+        try lock.withLock { try keychain.remove(key: key) }
+    }
+}
+
+private extension LoginMethod {
+    var browserProvider: Provider? {
+        switch self {
+        case .google: return .google
+        case .github: return .github
+        case .linkedin: return .linkedinOIDC
+        case .apple, .email, .password: return nil
+        }
+    }
+}
+
 let supabase = SupabaseClient(
     supabaseURL: Config.supabaseURL,
     supabaseKey: Config.supabaseAnonKey,
     options: SupabaseClientOptions(
-        auth: .init(emitLocalSessionAsInitialSession: true)
+        auth: .init(storage: AccountStorage.shared, flowType: .pkce,
+                    emitLocalSessionAsInitialSession: true)
     )
 )
 
@@ -24,16 +94,33 @@ class AuthState: ObservableObject {
     @Published private(set) var providers = [String]()
     var sessionOwner: UUID? { supabase.auth.currentUser?.id }
     var email: String? { supabase.auth.currentUser?.email }
-    private let pendingLinkKey = "awaitingEmailSignIn"
+    private let pendingEmail = PendingEmailLink(defaults: .standard)
+    private var authenticating = false
+    private let browser = LoginBrowser()
+
+    private func beginLogin() throws {
+        guard !authenticating, owner == nil, supabase.auth.currentSession == nil else {
+            throw URLError(.userAuthenticationRequired)
+        }
+        authenticating = true
+        pendingEmail.clear()
+    }
 
     func initialize() async {
         for await state in supabase.auth.authStateChanges {
-            providers = state.session?.user.identities?.map { $0.provider }.sorted() ?? []
+            guard state.session?.accessToken == supabase.auth.currentSession?.accessToken else { continue }
+            providers = state.session?.user.identities?.filter { $0.userId == state.session?.user.id }
+                .map { $0.provider }.sorted() ?? []
             owner = state.session?.user.id
-            if isAuthenticated { UserDefaults.standard.removeObject(forKey: pendingLinkKey) }
+            if isAuthenticated { pendingEmail.clear() }
             isLoading = false
             syncExtensionSession(session: state.session)
-            if state.session == nil { await CooldownStore.removeReminders() }
+            if state.session == nil {
+                TrackerTab.clear()
+                await CooldownStore.removeReminders()
+            } else {
+                browser.cancel()
+            }
         }
     }
 
@@ -50,9 +137,14 @@ class AuthState: ObservableObject {
               let token = String(data: identity, encoding: .utf8) else {
             throw URLError(.userAuthenticationRequired)
         }
-        try await supabase.auth.signInWithIdToken(
-            credentials: .init(provider: .apple, idToken: token, nonce: nonce)
-        )
+        try beginLogin()
+        defer { authenticating = false }
+        try await AccountStorage.shared.authorizing(.apple) {
+            try await supabase.auth.signInWithIdToken(
+                credentials: .init(provider: .apple, idToken: token, nonce: nonce)
+            )
+            try verifyLogin()
+        }
     }
 
     func deleteAccount(_ confirmation: DeletionRequest) async throws {
@@ -82,29 +174,45 @@ class AuthState: ObservableObject {
     private struct Receipt: Decodable { let deleted: UUID }
 
     func signIn(_ method: LoginMethod, email: String, password: String) async throws {
-        switch method {
-        case .password:
-            try await supabase.auth.signIn(email: email, password: password)
-        case .email:
-            try await supabase.auth.signInWithOTP(
-                email: email, redirectTo: LoginMethod.callback, shouldCreateUser: false
-            )
-            UserDefaults.standard.set(true, forKey: pendingLinkKey)
-        case .google, .github:
-            UserDefaults.standard.removeObject(forKey: pendingLinkKey)
-            try await signInWithProvider(method)
+        try beginLogin()
+        defer { authenticating = false }
+        try await AccountStorage.shared.authorizing(method) {
+            switch method {
+            case .password:
+                try await supabase.auth.signIn(email: email, password: password)
+            case .email:
+                try await supabase.auth.signInWithOTP(
+                    email: email, redirectTo: LoginMethod.emailCallback, shouldCreateUser: false
+                )
+                pendingEmail.sent()
+                return
+            case .google, .linkedin, .github:
+                try await signInWithProvider(method)
+            case .apple:
+                throw URLError(.unsupportedURL)
+            }
+            try verifyLogin()
         }
     }
 
+    private func verifyLogin() throws {
+        guard supabase.auth.currentSession != nil else { throw URLError(.userAuthenticationRequired) }
+    }
+
     func openEmailLink(_ url: URL) async {
-        guard !isAuthenticated, !openingLink, UserDefaults.standard.bool(forKey: pendingLinkKey),
-              url.scheme == LoginMethod.scheme, url.host == LoginMethod.callback?.host else { return }
-        openingLink = true
-        defer { openingLink = false }
+        guard !authenticating, owner == nil, supabase.auth.currentSession == nil else { return }
         do {
-            guard let code = LoginMethod.emailCode(in: url) else { throw URLError(.badURL) }
-            _ = try await supabase.auth.exchangeCodeForSession(authCode: code)
-            UserDefaults.standard.removeObject(forKey: pendingLinkKey)
+            guard let code = try pendingEmail.consume(url) else { return }
+            authenticating = true
+            openingLink = true
+            defer {
+                openingLink = false
+                authenticating = false
+            }
+            try await AccountStorage.shared.authorizing(.email) {
+                _ = try await supabase.auth.exchangeCodeForSession(authCode: code)
+                try verifyLogin()
+            }
             linkError = nil
         } catch {
             linkError = "This sign-in link is invalid or expired. Request a new link."
@@ -112,35 +220,79 @@ class AuthState: ObservableObject {
     }
 
     private func signInWithProvider(_ method: LoginMethod) async throws {
-        try await supabase.auth.signInWithOAuth(
-            provider: method == .google ? .google : .github,
-            redirectTo: LoginMethod.callback,
-            queryParams: method == .google ? [("prompt", "select_account")] : []
-        ) { url in
-            try await withCheckedThrowingContinuation { continuation in
-                let session = ASWebAuthenticationSession(
-                    url: url,
-                    callbackURLScheme: LoginMethod.scheme
-                ) { callbackURL, error in
-                    if let error = error {
-                        continuation.resume(throwing: error)
-                    } else if let callbackURL = callbackURL {
-                        continuation.resume(returning: callbackURL)
-                    } else {
-                        continuation.resume(throwing: URLError(.badServerResponse))
-                    }
-                }
-                session.prefersEphemeralWebBrowserSession = false
-                session.presentationContextProvider = PresentationContextProvider.shared
-                if !session.start() {
-                    continuation.resume(throwing: URLError(.cannotLoadFromNetwork))
-                }
-            }
+        guard let provider = method.browserProvider, method != .linkedin || LoginProviders.rollout else {
+            throw URLError(.unsupportedURL)
         }
+        let url = try supabase.auth.getOAuthSignInURL(
+            provider: provider, redirectTo: LoginMethod.callback,
+            queryParams: method == .google ? [("prompt", "select_account")] : []
+        )
+        let code = try await browser.run(url)
+        try Task.checkCancellation()
+        guard owner == nil, supabase.auth.currentSession == nil else { throw CancellationError() }
+        _ = try await supabase.auth.exchangeCodeForSession(authCode: code)
     }
 
     func signOut() async throws {
+        AccountStorage.shared.invalidate()
+        browser.cancel()
+        pendingEmail.clear()
+        TrackerTab.clear()
+        syncExtensionSession(session: nil)
         try await supabase.auth.signOut(scope: .local)
+    }
+}
+
+// Keep the browser and continuation together. Only the callback captured by this
+// system session can end the attempt, even if a previous session calls back late.
+@MainActor
+private final class LoginBrowser {
+    private var pending = PendingLogin()
+    private var session: ASWebAuthenticationSession?
+    private var timeout: Task<Void, Never>?
+    private var completion: CheckedContinuation<String, Error>?
+    private var activeID: UUID?
+
+    func run(_ url: URL) async throws -> String {
+        guard let id = pending.start() else { throw URLError(.cannotLoadFromNetwork) }
+        activeID = id
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                completion = continuation
+                let browser = ASWebAuthenticationSession(url: url, callbackURLScheme: LoginMethod.scheme) {
+                    [weak self] callback, error in
+                    Task { @MainActor in self?.finish(id, callback, error) }
+                }
+                browser.presentationContextProvider = PresentationContextProvider.shared
+                session = browser
+                timeout = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(180)) } catch { return }
+                    self?.finish(id, nil, URLError(.timedOut))
+                }
+                if !browser.start() { finish(id, nil, URLError(.cannotLoadFromNetwork)) }
+            }
+        } onCancel: {
+            Task { @MainActor in self.finish(id, nil, CancellationError()) }
+        }
+    }
+
+    func cancel() {
+        if let activeID { finish(activeID, nil, CancellationError()) }
+    }
+
+    private func finish(_ id: UUID, _ url: URL?, _ error: Error?) {
+        guard id == activeID, let completion else { return }
+        activeID = nil
+        self.completion = nil
+        timeout?.cancel()
+        session?.cancel()
+        session = nil
+        if let url, error == nil, let code = pending.consume(url, id: id) {
+            completion.resume(returning: code)
+        } else {
+            _ = pending.finish(id)
+            completion.resume(throwing: error ?? URLError(.badURL))
+        }
     }
 }
 

@@ -15,7 +15,7 @@ struct SettingsView: View {
     }
 
     private var providers: String {
-        let names = auth.providers.map { $0 == "github" ? "GitHub" : $0.capitalized }
+        let names = auth.providers.map(LoginProviders.displayName)
         return names.isEmpty ? "Signed in" : names.joined(separator: " · ")
     }
 
