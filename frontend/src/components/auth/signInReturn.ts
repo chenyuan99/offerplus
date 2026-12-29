@@ -1,3 +1,4 @@
+import { readAttempt } from '../../lib/signInAttempt';
 import { useEffect, useMemo } from 'react';
 
 // Record a short-lived intent for a known page. Never store an arbitrary redirect, contact or token.
@@ -13,6 +14,7 @@ const jobGPTParams: Record<string, RegExp> = {
 //= openspec/changes/improve-jobgpt-workspace/specs/jobgpt-workspace/spec.md#requirement-sign-in-return
 //# Provider sign-in SHALL return to a requested JobGPT or referral page using a fixed list of destinations, validated identifiers and a short-lived tab-local record.
 export function knownDestination(redirectTo: string | null): string | null {
+  if (redirectTo?.includes('#')) return null;
   if (redirectTo === '/referrals') return redirectTo;
   const [path, query = ''] = (redirectTo ?? '').split('?', 2);
   if (path !== '/jobgpt') return null;
@@ -33,22 +35,24 @@ export function clearSignInReturn() {
   }
 }
 
-export function rememberSignInReturn(redirectTo: string | null) {
+export function rememberSignInReturn(redirectTo: string | null, attempt?: string) {
   clearSignInReturn();
   const path = knownDestination(redirectTo);
   if (!path) return;
   try {
-    sessionStorage.setItem(key, JSON.stringify({ path, expires: Date.now() + 10 * 60 * 1000 }));
+    sessionStorage.setItem(key, JSON.stringify({ path, attempt, expires: Date.now() + 10 * 60 * 1000 }));
   } catch {
     // The normal dashboard destination still works.
   }
 }
 
-export function readCallbackDestination() {
-  if (window.location.pathname === '/auth/callback') {
+export function readCallbackDestination(attempt?: string) {
+  if (['/auth/callback', '/auth/apple'].includes(window.location.pathname)) {
     try {
       const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null');
-      if (saved?.expires > Date.now() && typeof saved.path === 'string') {
+      if (saved?.attempt === attempt && typeof saved?.path === 'string' &&
+          Number.isSafeInteger(saved.expires) && saved.expires > Date.now() &&
+          saved.expires <= Date.now() + 600_000) {
         return knownDestination(saved.path) ?? '/dashboard';
       }
     } catch {
@@ -60,6 +64,6 @@ export function readCallbackDestination() {
 
 export function useCallbackDestination() {
   const destination = useMemo(() => readCallbackDestination(), []);
-  useEffect(clearSignInReturn, []);
+  useEffect(() => { if (!readAttempt()) clearSignInReturn(); }, []);
   return destination;
 }

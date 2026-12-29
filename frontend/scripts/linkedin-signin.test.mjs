@@ -23,7 +23,11 @@ test('LinkedIn on login and registration starts OIDC with a same-origin callback
     await page.getByRole('button', { name: 'Continue with LinkedIn' }).click();
     const parameters = new URL((await request).url()).searchParams;
     assert.equal(parameters.get('provider'), 'linkedin_oidc');
-    assert.equal(parameters.get('redirect_to'), new URL('/auth/callback', baseURL).href);
+    const callback = new URL(parameters.get('redirect_to'));
+    assert.equal(callback.origin, new URL(baseURL).origin);
+    assert.equal(callback.pathname, '/auth/callback');
+    assert.match(callback.search, /^\?attempt=[a-f0-9-]{36}$/);
+    assert.equal(parameters.get('code_challenge_method').toLowerCase(), 's256');
     await page.waitForURL('**/auth/v1/authorize**');
   }
 });

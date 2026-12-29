@@ -5,7 +5,12 @@ import Login from '../pages/auth/Login';
 import RegisterPage from '../pages/RegisterPage';
 import { clearSignInReturn, readCallbackDestination, rememberSignInReturn } from '../components/auth/signInReturn';
 
+import { readAttempt, discardAttempt } from '../lib/signInAttempt';
 const oauth = vi.hoisted(() => vi.fn());
+vi.mock('@supabase/supabase-js', async importOriginal => ({
+  ...await importOriginal<typeof import('@supabase/supabase-js')>(),
+  createClient: () => ({ auth: { signInWithOAuth: oauth, dispose: vi.fn() } }),
+}));
 vi.mock('../lib/supabase', () => ({
   supabase: { auth: {
     signInWithOAuth: oauth,
@@ -13,16 +18,16 @@ vi.mock('../lib/supabase', () => ({
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
   } },
 }));
-vi.mock('@supabase/auth-ui-react', () => ({ Auth: () => <form aria-label="Registration" /> }));
 
 const settings = vi.fn();
 beforeEach(() => {
   vi.stubGlobal('fetch', settings);
   settings.mockImplementation(async () => Response.json({ external: { linkedin_oidc: true } }));
-  oauth.mockResolvedValue({ data: { url: 'https://auth.example.invalid' }, error: null });
+  oauth.mockImplementation(() => new Promise(() => {}));
 });
 
 afterEach(() => {
+  discardAttempt();
   clearSignInReturn();
   window.history.replaceState(null, '', '/');
   vi.unstubAllGlobals();
@@ -38,13 +43,14 @@ it.each([Login, RegisterPage])('starts LinkedIn OIDC from %s only after a click'
   expect(settings.mock.calls[0][0].pathname).toBe('/auth/v1/settings');
   expect(settings.mock.calls[0][1].credentials).toBe('omit');
   fireEvent.click(button);
-  expect(button).toBeDisabled();
+  expect(button).toHaveAttribute('aria-disabled', 'true');
+  expect(button).toHaveFocus();
   expect(oauth).toHaveBeenCalledWith({
-    provider: 'linkedin_oidc', options: { redirectTo: window.location.origin + '/auth/callback' },
+    provider: 'linkedin_oidc', options: { redirectTo: window.location.origin + '/auth/callback?attempt=' + readAttempt()?.id, skipBrowserRedirect: true },
   });
   expect(readCallbackDestination()).toBe('/dashboard');
   window.history.replaceState(null, '', '/auth/callback');
-  expect(readCallbackDestination()).toBe('/referrals');
+  expect(readCallbackDestination(readAttempt()?.id)).toBe('/referrals');
   clearSignInReturn();
   expect(readCallbackDestination()).toBe('/dashboard');
 });
@@ -86,7 +92,7 @@ it.each(['Google', 'GitHub'])('returns to the requested page after %s sign-in', 
   });
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Sign in with ' + provider })); });
   window.history.replaceState(null, '', '/auth/callback');
-  expect(readCallbackDestination()).toBe('/jobgpt?applicationId=42');
+  expect(readCallbackDestination(readAttempt()?.id)).toBe('/jobgpt?applicationId=42');
 });
 
 it('clears the destination and reports when Google sign-in cannot start', async () => {

@@ -1,3 +1,7 @@
+import { createClient } from '@supabase/supabase-js';
+import { callbackPath, current, guardedCommit, type Attempt, verifierKey } from '../lib/signInAttempt';
+import { publishEmail, requestMail } from './mailAuth';
+import { rememberMethod } from '../lib/sessionMethod';
 /**
  * Unified Authentication and Profile Service
  * Consolidates all auth operations and profile management into a single service
@@ -38,6 +42,71 @@ export type AuthUser = User;
  * ```
  */
 class AuthService {
+  // Isolate PKCE from other providers and keep the exchanged session in memory.
+  private isolatedClient(storage: Record<string, string>, id: string, pkce = true) {
+    return createClient(import.meta.env.NEXT_PUBLIC_SUPABASE_URL, import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+      auth: {
+        storageKey: 'offerplus.oauth.' + id,
+        persistSession: pkce, flowType: pkce ? 'pkce' : 'implicit', detectSessionInUrl: false, autoRefreshToken: false,
+        storage: {
+          getItem: name => storage[name] ?? null,
+          setItem: (name, value) => { storage[name] = value; },
+          removeItem: name => { delete storage[name]; },
+        },
+      },
+    }).auth;
+  }
+
+  async startProvider(attempt: Attempt, active: () => boolean) {
+    const storage = {};
+    const auth = this.isolatedClient(storage, attempt.id);
+    const { data, error } = await auth.signInWithOAuth({
+      provider: attempt.provider,
+      options: {
+        redirectTo: window.location.origin + callbackPath(attempt.provider) + '?attempt=' + attempt.id,
+        skipBrowserRedirect: true,
+      },
+    }).finally(() => auth.dispose());
+    if (!active()) return;
+    if (error || !data.url || !current(attempt)) throw new Error('Provider unavailable');
+    sessionStorage.setItem(verifierKey, JSON.stringify(storage));
+    window.location.assign(data.url);
+  }
+
+  async finishProvider(attempt: Attempt, code: string, verifier: string, active: () => boolean) {
+    const allowed = () => active() && current(attempt);
+    if (!allowed() || (await supabase.auth.getSession()).data.session) return false;
+    const auth = this.isolatedClient(JSON.parse(verifier), attempt.id);
+    const { data, error } = await auth.exchangeCodeForSession(code).finally(() => auth.dispose());
+    const { user, session } = data;
+    if (error || !session || !user?.id || session.user.id !== user.id ||
+        !user.identities?.some(identity => identity.provider === attempt.provider && identity.user_id === user.id) ||
+        !allowed()) return false;
+    const result = await guardedCommit(
+      value => allowed() && JSON.parse(value)?.user?.id === user.id,
+      () => supabase.auth.setSession(session),
+    );
+    if (result.error || result.data.user?.id !== user.id) return false;
+    if (result.data.session) rememberMethod(result.data.session, attempt.provider);
+    return true;
+  }
+
+  // A late signup or password response must not publish a session to the
+  // shared client after timeout, navigation, or a newer attempt.
+  async submitPassword(mode: 'sign_up' | 'sign_in', credentials: { email: string; password: string }, active: () => boolean) {
+    if (mode === 'sign_up') {
+      const result = await requestMail('signup', credentials.email, active, credentials.password);
+      return !result.error;
+    }
+    const auth = this.isolatedClient({}, crypto.randomUUID(), false);
+    try {
+      const { data, error } = await auth.signInWithPassword(credentials);
+      return !error && !!data.session && await publishEmail(data.session, active);
+    } finally {
+      await auth.dispose();
+    }
+  }
+
   /**
    * Sign up with email and password
    * @param credentials User credentials
@@ -48,15 +117,7 @@ class AuthService {
     password: string;
   }): Promise<AuthResponse> {
     try {
-      const { data, error } = await supabase.auth.signUp({
-        email: credentials.email,
-        password: credentials.password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
-        },
-      });
-
-      return { data: { user: data.user, session: data.session }, error };
+      return await requestMail('signup', credentials.email, undefined, credentials.password);
     } catch (error) {
       return { data: null, error: error as AuthError };
     }
@@ -94,16 +155,9 @@ class AuthService {
    * if (!error) console.log('Check your email for login link');
    * ```
    */
-  async signInWithMagicLink(email: string): Promise<AuthResponse> {
+  async signInWithMagicLink(email: string, active?: () => boolean): Promise<AuthResponse> {
     try {
-      const { data, error } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
-        },
-      });
-
-      return { data, error };
+      return await requestMail('login', email, active);
     } catch (error) {
       return { data: null, error: error as AuthError };
     }
@@ -220,13 +274,9 @@ class AuthService {
    * @param email User email address
    * @returns Auth response
    */
-  async resetPassword(email: string): Promise<AuthResponse> {
+  async resetPassword(email: string, active?: () => boolean): Promise<AuthResponse> {
     try {
-      const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth/update-password`,
-      });
-
-      return { data, error };
+      return await requestMail('recovery', email, active);
     } catch (error) {
       return { data: null, error: error as AuthError };
     }
