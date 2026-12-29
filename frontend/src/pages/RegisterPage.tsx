@@ -42,13 +42,9 @@ export default function RegisterPage() {
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600">
           Or{' '}
-          <a
-            href={busy ? undefined : '/login'}
-            aria-disabled={busy}
-            className="font-medium text-[#861F41] hover:text-[#621531]"
-          >
-            sign in to your existing account
-          </a>
+          {busy
+            ? <span>sign in to your existing account</span>
+            : <a href="/login" className="font-medium text-[#861F41] hover:text-[#621531]">sign in to your existing account</a>}
         </p>
       </div>
 

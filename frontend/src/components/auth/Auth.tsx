@@ -19,18 +19,20 @@ type View = keyof typeof views;
 
 export default function Auth({ view = 'sign_in', onBusy }: Readonly<{ view?: View; onBusy?: (busy: boolean) => void }>) {
   const { state } = useLocation();
-  const [mode, setMode] = useState<View>(state?.passwordMode ? 'sign_in' : view);
-  const signIn = useSignInAttempt(true, onBusy, mode === 'sign_in');
+  const [mode, setMode] = useState<View>(state?.formView === 'sign_in' ? 'sign_in' : view);
+  const signIn = useSignInAttempt(true, onBusy, mode === 'sign_in' ? mode : undefined);
   const [action, progress, confirmation] = views[mode];
   const busy = !!signIn.pending;
   const emailPending = signIn.pending === 'email';
 
   function submit(event: FormEvent<HTMLFormElement>) {
     const fields = new FormData(event.currentTarget);
-    const email = String(fields.get('email') ?? '');
-    const password = String(fields.get('password') ?? '');
+    const email = fields.get('email');
+    const password = fields.get('password');
     void signIn.submit(event, async current => {
+      if (typeof email !== 'string') return false;
       if (mode === 'forgotten_password') return !(await authService.resetPassword(email, current)).error;
+      if (typeof password !== 'string') return false;
       return authService.submitPassword(mode, { email, password }, current);
     });
   }
@@ -46,11 +48,11 @@ export default function Auth({ view = 'sign_in', onBusy }: Readonly<{ view?: Vie
     <ProviderChoices register signIn={signIn} />
     <form method="post" aria-label="Registration" className="mt-6 space-y-4 border-t border-gray-300 pt-5" onSubmit={submit} onChange={signIn.edited}>
       <label className="block font-medium text-gray-700">
-        Email address
+        <span>Email address</span>
         <input required disabled={busy} type="email" name="email" autoComplete="email" className={input} />
       </label>
       {mode !== 'forgotten_password' && <label className="block font-medium text-gray-700">
-        Password
+        <span>Password</span>
         <input required disabled={busy} type="password" name="password"
           autoComplete={mode === 'sign_in' ? 'current-password' : 'new-password'} className={input} />
       </label>}

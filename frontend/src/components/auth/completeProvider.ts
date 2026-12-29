@@ -6,7 +6,7 @@ import { authService } from '../../services/authService';
 //# Apple callbacks SHALL consume one current tab-bound attempt and return through validated JobGPT or referral routes with dashboard fallback.
 //= openspec/changes/add-apple-web-sign-in/specs/apple-web/spec.md#requirement-stale-completion
 //# Late or mismatched completions SHALL neither replace the current identity nor consume a newer attempt.
-export async function completeProvider(url: URL, signal: AbortSignal): Promise<{ path: string; method?: Provider; status?: string; passwordMode?: boolean }> {
+export async function completeProvider(url: URL, signal: AbortSignal): Promise<{ path: string; method?: Provider; status?: string; formView?: 'sign_in' }> {
   const attempt = readAttempt();
   const query = url.searchParams;
   if (!attempt || url.origin !== window.location.origin || url.pathname !== callbackPath(attempt.provider) ||
@@ -17,7 +17,7 @@ export async function completeProvider(url: URL, signal: AbortSignal): Promise<{
   const destination = readCallbackDestination(attempt.id);
   const path = attempt.entry + (destination === '/dashboard' ? '' : '?redirectTo=' + encodeURIComponent(destination));
   const method = attempt.provider;
-  const entry = { path, method, ...(attempt.passwordMode ? { passwordMode: true } : {}) };
+  const entry = { path, method, formView: attempt.formView === 'sign_in' ? 'sign_in' as const : undefined };
   const failed = { ...entry, status: 'failed' };
   let timer: number | undefined;
   let open = true;

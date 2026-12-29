@@ -76,13 +76,13 @@ for (const Page of [Login, RegisterPage]) {
     fireEvent(window, Object.assign(new Event('pageshow'), { persisted: true }));
     expect(button).toHaveFocus();
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(sessionStorage.length).toBe(0);
+    expect(sessionStorage).toHaveLength(0);
     fireEvent.click(button);
     act(() => vi.advanceTimersByTime(30_000));
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(button).toBeEnabled();
     expect(other).toBeEnabled();
-    expect(sessionStorage.length).toBe(0);
+    expect(sessionStorage).toHaveLength(0);
   });
 
   it(Page.name + ' catches provider failure without displaying diagnostics', async () => {
@@ -93,7 +93,7 @@ for (const Page of [Login, RegisterPage]) {
     expect(await screen.findByRole('alert')).toHaveTextContent('Try again');
     expect(screen.queryByText(/diagnostic/)).toBeNull();
     expect(button).toHaveFocus();
-    expect(sessionStorage.length).toBe(0);
+    expect(sessionStorage).toHaveLength(0);
   });
 }
 
@@ -115,7 +115,7 @@ it.each(['/referrals', '/jobgpt', '/jobgpt?applicationId=42&prepare=1',
   expect(await finish()).toEqual({ path: destination });
   expect(await finish()).toEqual({ path: '/dashboard' });
   expect(api.setSession).toHaveBeenCalledOnce();
-  expect(sessionStorage.length).toBe(0);
+  expect(sessionStorage).toHaveLength(0);
 });
 
 it.each([null, '/jobgpt#next', '/jobgpt?prepare=1#fragment', '/referrals?next=x',
@@ -144,7 +144,7 @@ it('rejects a missing tab, sign-out, old attempt, expired attempt, rollback and 
   vi.stubEnv('NEXT_PUBLIC_APPLE_WEB', 'false');
   await disabled();
   expect(api.exchangeCodeForSession).not.toHaveBeenCalled();
-  expect(sessionStorage.length).toBe(0);
+  expect(sessionStorage).toHaveLength(0);
 });
 
 it('cancels silently on registration, returns a fixed provider failure and clears intent', async () => {
@@ -153,7 +153,7 @@ it('cancels silently on registration, returns a fixed provider failure and clear
   });
   expect(await callback(null, 'error=server_error')()).toEqual({ path: '/register', method: 'apple', status: 'failed' });
   expect(api.exchangeCodeForSession).not.toHaveBeenCalled();
-  expect(sessionStorage.length).toBe(0);
+  expect(sessionStorage).toHaveLength(0);
 });
 
 it('rejects an exchange with an identity for another account or provider', async () => {
@@ -192,7 +192,7 @@ it('drops invalid, expired and unrelated return records without dropping a valid
     const saved = JSON.parse(sessionStorage.getItem(key)!);
     sessionStorage.setItem(key, JSON.stringify({ ...saved, ...data }));
     expect(await finish()).toEqual({ path: '/dashboard' });
-    expect(sessionStorage.length).toBe(0);
+    expect(sessionStorage).toHaveLength(0);
   }
   expect(api.setSession).toHaveBeenCalledTimes(4);
 });
@@ -211,7 +211,7 @@ it('times out during callback exchange and ignores a late result', async () => {
   release();
   await vi.advanceTimersByTimeAsync(1);
   expect(api.setSession).not.toHaveBeenCalled();
-  expect(sessionStorage.length).toBe(0);
+  expect(sessionStorage).toHaveLength(0);
 });
 
 //= openspec/changes/add-apple-web-sign-in/specs/apple-web/spec.md#requirement-shared-attempt
@@ -331,11 +331,11 @@ it('keeps password login and password recovery inside the registration lock', as
 
 it('keeps password mode on provider cancellation without retaining the fields', async () => {
   history.replaceState(null, '', '/auth/callback');
-  const attempt = beginAttempt(true, 'google', true);
+  const attempt = beginAttempt(true, 'google', 'sign_in');
   sessionStorage.setItem('offerplus.provider.pkce', '{}');
   const url = new URL(location.href + '?attempt=' + attempt.id + '&error=access_denied');
   const state = await completeProvider(url, new AbortController().signal);
-  expect(state).toEqual({ path: '/register', method: 'google', status: 'cancelled', passwordMode: true });
+  expect(state).toEqual({ path: '/register', method: 'google', status: 'cancelled', formView: 'sign_in' });
   render(<MemoryRouter initialEntries={[{ pathname: state.path, state }]}><RegisterPage /></MemoryRouter>);
   expect(screen.getByLabelText('Password')).toHaveValue('');
   expect(screen.getByText('Forgot your password?')).toBeVisible();
@@ -350,4 +350,22 @@ it('explains signup failure without exposing service details or account existenc
   expect(await screen.findByRole('alert')).toHaveTextContent('try a longer password');
   expect(screen.getByRole('alert')).toHaveTextContent('original sign-in method');
   expect(screen.queryByText(/already registered/)).toBeNull();
+});
+
+it('persists only the selected view and attempt metadata when leaving a filled form', async () => {
+  vi.spyOn(authService, 'startProvider').mockResolvedValue(undefined);
+  render(<MemoryRouter><RegisterPage /></MemoryRouter>);
+  await screen.findByText('Continue with LinkedIn');
+  fireEvent.click(screen.getByText('Sign in with a password'));
+  fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'fixture@example.invalid' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: crypto.randomUUID() } });
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in with Google' }));
+  const stored = JSON.parse(sessionStorage.getItem('offerplus.providerAttempt')!);
+  expect(Object.keys(stored).sort()).toEqual(['entry', 'expires', 'formView', 'generation', 'id', 'provider']);
+  expect(stored.formView).toBe('sign_in');
+  expect(stored.provider).toBe('google');
+  expect(stored.entry).toBe('/register');
+  expect(stored.generation).toBe(localStorage.getItem('offerplus.authGeneration'));
+  expect(stored.id).toMatch(/^[a-f0-9-]{36}$/);
+  expect(stored.expires).toBeGreaterThan(Date.now());
 });

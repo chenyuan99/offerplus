@@ -64,8 +64,8 @@ export default function Callback() {
     event.preventDefault();
     if (saving.current || typeof state === 'string') return;
     const fields = new FormData(event.currentTarget);
-    const password = String(fields.get('password') ?? '');
-    if (!password || password !== fields.get('confirmation')) {
+    const password = fields.get('password');
+    if (typeof password !== 'string' || !password || password !== fields.get('confirmation')) {
       setError('Enter the same new password in both fields.');
       return;
     }
@@ -93,9 +93,9 @@ export default function Callback() {
   return <div className="mx-auto my-12 max-w-md space-y-5 rounded-lg bg-white p-5 text-gray-900 shadow-sm">
     {typeof state === 'string' ? <>
       {state === 'done'
-        ? <p role="status">Password updated. Sign in with your new password.</p>
+        ? <output>Password updated. Sign in with your new password.</output>
         : <p role="alert">This link is no longer valid. Request a new link or sign in again.</p>}
-      <Link to={passwordRoute ? '/register' : '/login'} state={{ passwordMode: passwordRoute }} replace
+      <Link to={passwordRoute ? '/register' : '/login'} state={passwordRoute ? { formView: 'sign_in' } : undefined} replace
         className={'inline-block py-3 text-[#861F41] underline ' + focus}>
         {passwordRoute ? 'Sign in with a password or request a reset' : 'Back to sign in'}
       </Link>

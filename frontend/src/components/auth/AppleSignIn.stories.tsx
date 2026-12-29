@@ -12,5 +12,5 @@ export const Ready: Story = {};
 export const Opening: Story = { args: { status: 'pending' } };
 export const OtherMethodPending: Story = { args: { disabled: true } };
 export const RestoredFocus: Story = { args: { status: 'cancelled' } };
-export const Error: Story = { args: { status: 'failed' } };
+export const SignInFailed: Story = { args: { status: 'failed' } };
 export const Unavailable: Story = { render: () => <></> };

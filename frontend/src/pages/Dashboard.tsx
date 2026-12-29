@@ -313,9 +313,8 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
               ))}
             </ul>
           ) : (
-            reading ? <OwlfferLoader mood="waiting" message="Loading applications…" /> :
-              <EmptyApplications archived={archived} search={search} statusFilter={statusFilter}
-              clearSearch={() => setSearch('')} />
+            <EmptyApplications reading={reading} archived={archived} search={search}
+              statusFilter={statusFilter} clearSearch={() => setSearch('')} />
           )}
         </div>}
 
@@ -381,7 +380,8 @@ function ApplicationHeader({ archived, restoreMessage }: Readonly<{ archived: bo
 //# Protected views SHALL discard state on account change and offer original-method guidance and sign-out only after a successful empty tracker read, with retry on failure.
 //= openspec/changes/add-apple-web-sign-in/specs/apple-web/spec.md#requirement-empty-account
 //# The unfiltered empty tracker SHALL show only verified current session details, omit unknown methods, and hide account guidance on pending or failed reads.
-function EmptyApplications({ archived, search, statusFilter, clearSearch }: Readonly<{
+function EmptyApplications({ reading, archived, search, statusFilter, clearSearch }: Readonly<{
+  reading: boolean;
   archived: boolean;
   search: string;
   statusFilter: ApplicationStatus | null;
@@ -389,6 +389,7 @@ function EmptyApplications({ archived, search, statusFilter, clearSearch }: Read
 }>) {
   const navigate = useNavigate();
   const identity = useContext(VerifiedOwner);
+  if (reading) return <OwlfferLoader mood="waiting" message="Loading applications…" />;
   if (search || statusFilter) {
     return (
       <div className="p-12 text-center">

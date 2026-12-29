@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import { authService } from '../../services/authService';
-import { accountChanged, atSessionBoundary, generation, beginAttempt, discardAttempt, readAttempt, providerLabels, type Provider } from '../../lib/signInAttempt';
+import { accountChanged, atSessionBoundary, generation, beginAttempt, discardAttempt, readAttempt, providerLabels, type Attempt, type Provider } from '../../lib/signInAttempt';
 import { clearSignInReturn, rememberSignInReturn } from './signInReturn';
 
 type Method = Provider | 'email';
@@ -21,7 +21,7 @@ function release(attempt: Active) {
 //# Each entry screen SHALL accept one active provider or email submission, keep focus and progress on its control, and release all choices on recovery.
 //= openspec/changes/add-apple-web-sign-in/specs/apple-web/spec.md#requirement-attempt-recovery
 //# Each screen SHALL start one Apple attempt, restore focus silently on cancellation and announce a single recoverable error on failure or timeout.
-export function useSignInAttempt(register: boolean, onBusy?: (busy: boolean) => void, passwordMode = false) {
+export function useSignInAttempt(register: boolean, onBusy?: (busy: boolean) => void, formView?: Attempt['formView']) {
   const { state } = useLocation();
   const [params] = useSearchParams();
   const active = useRef<Active | null>(null);
@@ -95,7 +95,7 @@ export function useSignInAttempt(register: boolean, onBusy?: (busy: boolean) => 
 
   function start(method: Provider, button: HTMLButtonElement) {
     return run(method, button, async (request, current) => {
-      const attempt = beginAttempt(register, method, passwordMode);
+      const attempt = beginAttempt(register, method, formView);
       request.id = attempt.id;
       rememberSignInReturn(params.get('redirectTo'), attempt.id);
       await authService.startProvider(attempt, current);

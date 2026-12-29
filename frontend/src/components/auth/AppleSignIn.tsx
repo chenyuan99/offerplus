@@ -45,8 +45,10 @@ export function AppleSignIn({ signIn }: Readonly<{ signIn: SignIn }>) {
 
   if (!enabled) return enabled === false && signIn.failed === 'apple'
     ? <p role="alert">Could not sign in with Apple. Try another method.</p> : null;
-  const status = signIn.pending === 'apple' ? 'pending' : signIn.failed === 'apple'
-    ? 'failed' : signIn.restore === 'apple' ? 'cancelled' : 'idle';
+  let status: Status = 'idle';
+  if (signIn.pending === 'apple') status = 'pending';
+  else if (signIn.failed === 'apple') status = 'failed';
+  else if (signIn.restore === 'apple') status = 'cancelled';
   return <AppleButton status={status} disabled={signIn.control('apple').disabled}
     onClick={button => signIn.start('apple', button)} />;
 }

@@ -21,8 +21,8 @@ export function callbackPath(provider: Provider) {
 }
 
 export function providerReturn(url: URL) {
-  return url.pathname.toLowerCase().replace(/\/+$/, '') === '/auth/apple' ||
-    (url.pathname.toLowerCase().replace(/\/+$/, '') === '/auth/callback' && url.searchParams.has('attempt'));
+  return /^\/auth\/apple\/*$/i.test(url.pathname) ||
+    (/^\/auth\/callback\/*$/i.test(url.pathname) && url.searchParams.has('attempt'));
 }
 
 export interface Attempt {
@@ -31,12 +31,13 @@ export interface Attempt {
   entry: '/login' | '/register';
   expires: number;
   generation: string | null;
-  passwordMode?: boolean;
+  formView?: 'sign_in';
 }
 
-export function beginAttempt(register: boolean, provider: Provider = 'apple', passwordMode = false): Attempt {
+export function beginAttempt(register: boolean, provider: Provider = 'apple', formView?: Attempt['formView']): Attempt {
   const attempt: Attempt = {
-    id: crypto.randomUUID(), provider, passwordMode,
+    id: crypto.randomUUID(), provider,
+    formView: register && formView === 'sign_in' ? 'sign_in' : undefined,
     entry: register ? '/register' : '/login',
     generation: localStorage.getItem(generationKey),
     expires: Date.now() + 600_000,
