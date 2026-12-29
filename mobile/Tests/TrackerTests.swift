@@ -612,6 +612,7 @@ struct TrackerTests {
         await feedback()
         await transitions()
         await archive()
+        try await ShareTests.run()
         try await AuthTests.run()
         print("Tracker and sign-in tests passed")
     }
