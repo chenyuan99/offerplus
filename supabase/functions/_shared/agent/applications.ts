@@ -6,8 +6,10 @@ import type { Rest } from './rest.ts'
 import type { Caller } from './auth.ts'
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  readonly status: number
+  constructor(status: number, message: string) {
     super(message)
+    this.status = status
   }
 }
 
@@ -100,7 +102,7 @@ export function applicationsFor(rest: Rest, caller: Caller, source = 'agent-api'
     const res = await rest.request(`/${table}?${qs}`, { method, body, headers })
     const data = await res.json().catch(() => null)
     if (!res.ok) {
-      console.error(`agent-api ${method} ${table} failed`, res.status, data)
+      console.error(`agent-api ${method} ${table} failed`, res.status)
       throw new ApiError(502, 'Database request failed')
     }
     return data
