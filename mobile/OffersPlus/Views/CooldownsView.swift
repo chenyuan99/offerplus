@@ -4,19 +4,23 @@ struct TrackerTabs: View {
     @StateObject private var cooldowns: CooldownStore
     @Environment(\.scenePhase) private var phase
 
+    @State private var selection: TrackerTab
+
     init(owner: UUID) {
+        _selection = State(initialValue: TrackerTab.restore(owner: owner))
         _cooldowns = StateObject(wrappedValue: CooldownStore(owner: owner))
     }
 
     var body: some View {
-        TabView {
-            DashboardView(owner: cooldowns.owner)
+        TabView(selection: $selection) {
+            DashboardView(owner: cooldowns.owner).tag(TrackerTab.applications)
                 .tabItem { Label("Applications", systemImage: "briefcase") }
-            SavedJobsView(owner: cooldowns.owner)
+            SavedJobsView(owner: cooldowns.owner).tag(TrackerTab.saved)
                 .tabItem { Label("Saved", systemImage: "bookmark") }
-            CooldownsView(store: cooldowns)
+            CooldownsView(store: cooldowns).tag(TrackerTab.reapply)
                 .tabItem { Label("Reapply", systemImage: "calendar.badge.clock") }
         }
+        .onChange(of: selection) { $0.remember(owner: cooldowns.owner) }
         .task(id: phase) { if phase == .active { await cooldowns.refresh() } }
     }
 }

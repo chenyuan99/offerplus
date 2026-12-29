@@ -2,13 +2,6 @@ import AppKit
 import Foundation
 import SwiftUI
 
-@MainActor
-final class AuthState: ObservableObject {
-    var owner: UUID?
-    var sessionOwner: UUID?
-    func signOut() async throws { owner = nil }
-}
-
 // In-memory service for the standalone macOS tests. The iOS build uses Supabase.
 @MainActor
 final class ApplicationService {
@@ -611,18 +604,22 @@ struct TrackerTests {
         accountControls()
         filtersAndLogos()
         login()
+        callbacks()
+        try emailUpgrade()
+        await accountContinuity()
         await loading()
         await tracker()
         await feedback()
         await transitions()
         await archive()
+        try await AuthTests.run()
         print("Tracker and sign-in tests passed")
     }
 
     //= openspec/changes/improve-ios-tracker/specs/improve-ios-tracker/spec.md#requirement-account-access
     //# The iOS login screen SHALL support passwordless email and GitHub alongside password and Google.
     static func login() {
-        precondition(LoginMethod.allCases.count == 4)
+        precondition(LoginMethod.allCases.count == 6)
         precondition(LoginMethod.google.available(email: "", password: ""))
         precondition(LoginMethod.github.available(email: "", password: ""))
         precondition(!LoginMethod.password.available(email: "user@example.org", password: ""))
@@ -634,6 +631,7 @@ struct TrackerTests {
         expected.scheme = "io.offerplus"
         expected.host = "login-callback"
         precondition(components == expected)
+        components.host = "email-callback"
         let sample = URLQueryItem(name: "code", value: "sample")
         components.queryItems = [sample]
         precondition(components.url.flatMap(LoginMethod.emailCode) == sample.value)
@@ -644,9 +642,149 @@ struct TrackerTests {
         components.queryItems = [sample]
         components.host = "another-host"
         precondition(components.url.flatMap(LoginMethod.emailCode) == nil)
-        components.host = callback.host
+        components.host = LoginMethod.emailCallback.host
         components.scheme = "https"
         precondition(components.url.flatMap(LoginMethod.emailCode) == nil)
+    }
+
+    //= openspec/changes/add-ios-linkedin/specs/ios-linkedin/spec.md#requirement-email-link-upgrades
+    //# The app SHALL redeem a pending legacy or current email link once on its original redirect independently of LinkedIn availability.
+    static func emailUpgrade() throws {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let pending = PendingEmailLink(defaults: defaults)
+        let old = URL(string: "io.offerplus://login-callback?code=old")!
+        let new = URL(string: "io.offerplus://email-callback?code=new")!
+        let invalid = URL(string: "io.offerplus://email-callback?code=a&code=b")!
+        func expect(_ url: URL, _ value: String?) throws {
+            let result = try pending.consume(url)
+            precondition(result == value)
+        }
+
+        try expect(old, nil)
+        defaults.set(true, forKey: "awaitingEmailSignIn")
+        try expect(new, nil)
+        try expect(old, "old")
+        try expect(old, nil)
+
+        defaults.set(true, forKey: "awaitingEmailSignIn")
+        pending.sent()
+        try expect(old, nil)
+        try expect(invalid, nil)
+        try expect(new, "new")
+        try expect(new, nil)
+        try expect(old, nil)
+
+        pending.sent(now: Date(timeIntervalSince1970: 0))
+        do {
+            _ = try pending.consume(new)
+            preconditionFailure("Expired link accepted")
+        } catch let error as URLError {
+            precondition(error.code == .timedOut)
+        }
+        try expect(new, nil)
+        defaults.set(true, forKey: "awaitingEmailSignIn")
+        pending.clear()
+        try expect(old, nil)
+        pending.sent()
+        pending.clear()
+        try expect(new, nil)
+    }
+
+    //= openspec/changes/add-ios-linkedin/specs/ios-linkedin/spec.md#requirement-provider-availability
+    //# The app SHALL offer LinkedIn only with both iOS rollout and LinkedIn OIDC enabled and start one sign-in at a time.
+    //= openspec/changes/add-ios-linkedin/specs/ios-linkedin/spec.md#requirement-pending-callback
+    //# The app SHALL consume only one exact OAuth code callback for the current system session using explicit provider mapping and PKCE.
+    //= openspec/changes/add-ios-linkedin/specs/ios-linkedin/spec.md#requirement-sign-in-recovery
+    //# The app SHALL restore accessible choices after cancellation and announce a retry after failure or timeout.
+    static func callbacks() {
+        let all = LoginProviders(external: ["google": true, "github": true, "linkedin_oidc": true])
+        precondition(all.buttons(rollout: false) == [.google, .github])
+        precondition(all.buttons(rollout: true) == [.google, .linkedin, .github])
+        precondition(LoginProviders(external: ["linkedin": true]).buttons(rollout: true).isEmpty)
+        precondition(LoginProviders(external: ["linkedin_oidc": false]).buttons(rollout: true).isEmpty)
+        precondition(LoginMethod.linkedin.rawValue == "Continue with LinkedIn")
+        precondition(LoginProviders.displayName("linkedin_oidc") == "LinkedIn")
+        let base = "io.offerplus://login-callback"
+        let valid = URL(string: base + "?code=sample")!
+        precondition(LoginMethod.emailCode(in: valid) == nil)
+        var pending = PendingLogin()
+        let cancelled = pending.start()!
+        precondition(pending.start() == nil && pending.finish(cancelled))
+        let current = pending.start()!
+        precondition(pending.consume(valid, id: cancelled) == nil)
+        precondition(pending.consume(valid, id: current) == "sample")
+        precondition(pending.consume(valid, id: current) == nil)
+        let timeout = pending.start()!
+        precondition(pending.consume(valid, id: timeout, now: .now + .seconds(181)) == nil)
+        for suffix in ["", "?code=", "?error=access_denied", "?code=x&code=y", "?code=x#token",
+                       "?code=x&state=y", "/?code=x", ":91?code=x", "?code=%20", "?code=x#",
+                       "@elsewhere?code=x", "?code=x&error=denied", "?code=x%26code=y"] {
+            let attempt = pending.start()!
+            precondition(pending.consume(URL(string: base + suffix)!, id: attempt) == nil)
+            precondition(pending.consume(valid, id: attempt) == nil)
+        }
+        for address in ["io.offerplus://email-callback", "https://login-callback", "io.offerplus://user@login-callback"] {
+            let attempt = pending.start()!
+            precondition(pending.consume(URL(string: address + "?code=x")!, id: attempt) == nil)
+        }
+    }
+
+    //= openspec/changes/add-ios-linkedin/specs/ios-linkedin/spec.md#requirement-account-continuity
+    //# The app SHALL restore only a supported tab and tracker rows for the authenticated account ID.
+    //= openspec/changes/add-ios-linkedin/specs/ios-linkedin/spec.md#requirement-account-recovery
+    //# The app SHALL show authenticated methods only and distinguish empty tracker sign-out guidance from failed read retry.
+    //= openspec/changes/add-ios-linkedin/specs/ios-linkedin/spec.md#requirement-session-isolation
+    //# The app SHALL reject stale credentials and isolate widget records and share requests across sign-out and account changes.
+    static func accountContinuity() async {
+        let web = UUID(), other = UUID()
+        let address = "fixture@example.invalid"
+        precondition(DashboardViewModel.accountLabel(owner: web, sessionOwner: web, email: address) == "Signed in as " + address)
+        precondition(DashboardViewModel.accountLabel(owner: web, sessionOwner: other, email: address) == nil)
+        precondition(DashboardViewModel.accountLabel(owner: web, sessionOwner: nil, email: address) == nil)
+        precondition(DashboardViewModel.accountLabel(owner: web, sessionOwner: web, email: nil) == "OfferPlus account " + web.uuidString.prefix(8))
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        TrackerTab.saved.remember(owner: web, defaults: defaults)
+        precondition(TrackerTab.restore(owner: web, defaults: defaults) == .saved)
+        precondition(TrackerTab.restore(owner: other, defaults: defaults) == .applications)
+        TrackerTab.clear(defaults: defaults)
+        precondition(TrackerTab.restore(owner: web, defaults: defaults) == .applications)
+        defaults.set(Data("unsupported".utf8), forKey: "trackerDestination")
+        precondition(TrackerTab.restore(owner: web, defaults: defaults) == .applications)
+
+        let service = ApplicationService.shared
+        defer { service.signedInOwner = nil; service.rows = []; service.fail = false; service.onFetch = nil }
+        service.signedInOwner = web
+        service.fail = false
+        service.rows = [Application(id: 8417, user_id: web.uuidString, job_title: "Private fixture",
+                                    status: .interview, date_applied: "2026-01-01", created_at: "", updated_at: "")]
+        let returning = DashboardViewModel(account: web)
+        await returning.load()
+        precondition(returning.applications.map(\.id) == [8417])
+        service.onFetch = { service.signedInOwner = other }
+        let interrupted = DashboardViewModel(account: web)
+        await interrupted.load()
+        precondition(interrupted.needsRetry && interrupted.applications.isEmpty)
+        service.onFetch = nil
+        let fresh = DashboardViewModel(account: other)
+        await fresh.load()
+        precondition(fresh.needsRetry && !fresh.showFirstApplication && fresh.applications.isEmpty)
+        service.rows = []
+        await fresh.load()
+        precondition(fresh.showFirstApplication && !fresh.needsRetry)
+        service.fail = true
+        await fresh.load()
+        fresh.error = nil // Dismissing a failed refresh must not imply an empty account.
+        precondition(!fresh.showFirstApplication && fresh.needsRetry)
+
+        let previous = SharedSession(owner: web, accessToken: "fixture")
+        let refreshed = SharedSession(owner: web, accessToken: "new fixture")
+        precondition(previous != refreshed && SharedSession.authorized(refreshed, for: web) == refreshed)
+        precondition(SharedSession.authorized(nil, for: web) == nil)
+        precondition(SharedSession.authorized(previous, for: other) == nil)
     }
 
     //= openspec/changes/animate-application-loading/specs/tracker-loading/spec.md#requirement-loading-applications
