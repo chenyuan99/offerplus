@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { CooldownTracker } from '../components/CooldownTracker';
 
 //= openspec/changes/add-reapply-page/specs/reapply-page/spec.md#requirement-reapply-page
-//# Signed-in users SHALL manage employer cooldowns on a Reapply page reached from the account menu and the dashboard.
+//# Signed-in users SHALL manage employer cooldowns on a Reapply page reached from the main navigation and the dashboard.
 export function Reapply() {
   const { state } = useLocation();
   const navigate = useNavigate();

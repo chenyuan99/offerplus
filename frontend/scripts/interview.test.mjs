@@ -46,6 +46,9 @@ test('a guest can find a question and track completion on a phone', async t => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.locator('html[data-theme="dark"]').waitFor();
   const active = page.locator('nav a[href="/interview"][aria-current="page"]');
-  assert.equal(await active.evaluate(el => getComputedStyle(el).textDecorationLine), 'underline');
+  assert.deepEqual(await active.evaluate(el => {
+    const underline = getComputedStyle(el, '::after');
+    return [getComputedStyle(el).fontWeight, underline.height, underline.bottom, underline.backgroundColor];
+  }), ['700', '2px', '0px', 'rgb(239, 172, 194)']);
   assert.equal(await active.evaluate(el => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
 });

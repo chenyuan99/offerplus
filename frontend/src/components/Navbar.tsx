@@ -1,6 +1,8 @@
-import { useState, useRef, useEffect } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, FileText, BarChart2, LogOut, User as UserIcon, ChevronDown, Briefcase, CalendarClock, MessagesSquare } from 'lucide-react';
+import { useCallback, useState, useRef, useEffect, type KeyboardEvent } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Menu, X, User as UserIcon, ChevronDown } from 'lucide-react';
+import { useInstallOffer } from '../hooks/useInstallOffer';
+import { useThemePreference } from '../hooks/useThemePreference';
 import { supabase, type User as SupabaseUser } from '../lib/supabase';
 import { ThemeSelector } from './ThemeSelector';
 import { InstallApp } from './InstallApp';
@@ -10,15 +12,9 @@ interface NavbarProps {
   setIsMenuOpen: (isOpen: boolean) => void;
 }
 
-export function Navbar({
-  isMenuOpen,
-  setIsMenuOpen
-}: Readonly<NavbarProps>) {
-  const location = useLocation();
+export function Navbar(props: Readonly<NavbarProps>) {
   const navigate = useNavigate();
   const [user, setUser] = useState<SupabaseUser | null>(null);
-  const [showUserMenu, setShowUserMenu] = useState(false);
-  const userMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Check for existing session
@@ -36,378 +32,236 @@ export function Navbar({
     };
   }, []);
 
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
-        setShowUserMenu(false);
-      }
-    }
+  async function signOut() {
+    await supabase.auth.signOut();
+    navigate('/login');
+  }
 
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
+  return <NavbarView {...props} account={user} signOut={signOut} />;
+}
 
-  //= openspec/changes/redesign-homepage/specs/redesign-homepage/spec.md#requirement-accessible-navigation
-  //# The mobile menu SHALL contain keyboard focus, close on Escape and restore focus to the trigger.
+//= openspec/changes/simplify-top-navigation/specs/top-navigation/spec.md#requirement-responsive-destinations
+//# The fixed 64px navigation SHALL show signed-in page links in two ordered text groups without icons, counts or Add Application.
+const PAGES = [
+  ['/dashboard', 'Dashboard'],
+  ['/saved-jobs', 'Saved Jobs'],
+  ['/referrals', 'Referrals'],
+  ['/reapply', 'Reapply'],
+];
+const INTERVIEW = ['/interview', 'InterviewGPT'];
+const TOOLS = [['/jobgpt', 'JobGPT'], ['/resumegpt', 'ResumeGPT'], INTERVIEW];
+const PUBLIC_PAGES = [INTERVIEW, ['/login', 'Login'], ['/register', 'Register']];
+
+const FOCUS = 'focus-visible:outline-2 focus-visible:outline-[#861F41]';
+const INSET_FOCUS = `${FOCUS} focus-visible:-outline-offset-2`;
+const ROW = `flex min-h-11 items-center rounded-md px-3 hover:bg-gray-100 ${INSET_FOCUS}`;
+
+//= openspec/changes/simplify-top-navigation/specs/top-navigation/spec.md#requirement-current-destination
+//# Only the current destination SHALL have bold text, a 2px brand underline and aria-current="page".
+function destinationStyle(active: boolean) {
+  return active
+    ? 'font-bold text-gray-900 underline decoration-2 decoration-[var(--op-accent,#861F41)] underline-offset-4'
+    : 'font-medium text-gray-700';
+}
+
+function Destinations({ signedIn, close }: Readonly<{ signedIn: boolean; close: () => void }>) {
+  return (signedIn ? [PAGES, TOOLS] : [PUBLIC_PAGES]).map(group => (
+    <div key={group[0][0]} className="flex flex-col border-b border-gray-200 py-2 lg:flex-row lg:items-center lg:border-0 lg:py-0">
+      {group.map(([to, label]) => (
+        <NavLink
+          key={to}
+          to={to}
+          end={to !== '/interview'}
+          onClick={close}
+          className={({ isActive }) => {
+            if (to === '/register' && !isActive) {
+              return `flex min-h-11 items-center rounded-md px-3 font-medium lg:ml-4 lg:bg-[#861F41] lg:text-white lg:hover:bg-[#621531] focus-visible:outline-offset-2 ${FOCUS}`;
+            }
+            return `${ROW} lg:relative lg:h-16 lg:rounded-none lg:px-2.5 ${destinationStyle(isActive)} ${
+              isActive ? 'lg:no-underline lg:after:absolute lg:after:inset-x-0 lg:after:bottom-0 lg:after:h-0.5 lg:after:bg-[var(--op-accent,#861F41)]' : ''
+            }`;
+          }}
+        >
+          {label}
+        </NavLink>
+      ))}
+    </div>
+  ));
+}
+
+//= openspec/changes/redesign-homepage/specs/redesign-homepage/spec.md#requirement-accessible-navigation
+//# The mobile menu SHALL contain keyboard focus, close on Escape and restore focus to the trigger.
+function containTab(event: KeyboardEvent<HTMLDialogElement>) {
+  if (event.key !== 'Tab' || (event.target as Element).closest('dialog') !== event.currentTarget) return;
+  const controls = event.currentTarget.querySelectorAll<HTMLElement>('a, button, input:checked');
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  if (event.target === (event.shiftKey ? first : last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
+}
+
+interface NavbarViewProps extends NavbarProps {
+  account: Pick<SupabaseUser, 'email'> | null;
+  signOut: () => void;
+}
+
+export function NavbarView({ isMenuOpen, setIsMenuOpen, account, signOut }: Readonly<NavbarViewProps>) {
+  // Keep subscriptions alive even when both menus are closed.
+  const theme = useThemePreference();
+  const offer = useInstallOffer();
+  const [showAccount, setShowAccount] = useState(false);
+  const accountRef = useRef<HTMLDivElement>(null);
+  const accountButton = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const location = useLocation();
+
+  const close = useCallback(() => {
+    setShowAccount(false);
+    setIsMenuOpen(false);
+  }, [setIsMenuOpen]);
+
+  useEffect(() => {
+    if (!showAccount && !isMenuOpen) return;
+    const desktop = globalThis.matchMedia('(min-width: 64rem)');
+    desktop.addEventListener('change', close);
+    return () => desktop.removeEventListener('change', close);
+  }, [showAccount, isMenuOpen, close]);
 
   useEffect(() => {
     if (!isMenuOpen) return;
     const dialog = dialogRef.current;
     const trigger = triggerRef.current;
-    const desktop = globalThis.matchMedia('(min-width: 64rem)');
-    const closeOnDesktop = () => {
-      if (desktop.matches) setIsMenuOpen(false);
-    };
     dialog?.showModal();
-    desktop.addEventListener('change', closeOnDesktop);
     return () => {
-      desktop.removeEventListener('change', closeOnDesktop);
       dialog?.close();
       trigger?.focus();
     };
-  }, [isMenuOpen, setIsMenuOpen]);
+  }, [isMenuOpen]);
 
-  const handleLogout = async () => {
-    setIsMenuOpen(false);
-    await supabase.auth.signOut();
-    navigate('/login');
-  };
+  useEffect(() => {
+    if (!showAccount) return;
+    function outside(event: Event) {
+      if (!accountRef.current?.contains(event.target as Node)) setShowAccount(false);
+    }
+    function escape(event: globalThis.KeyboardEvent) {
+      if (event.key === 'Escape' && !accountRef.current?.querySelector('dialog[open]')) {
+        setShowAccount(false);
+        accountButton.current?.focus();
+      }
+    }
 
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [showAccount]);
+
+  // Browser history and session changes can also navigate without a link click.
+  const previous = useRef({ location, email: account?.email });
+  useEffect(() => {
+    const { location: lastLocation, email } = previous.current;
+    previous.current = { location, email: account?.email };
+    if (lastLocation !== location || (email && email !== account?.email)) close();
+  }, [location, account?.email, close]);
+
+  //= openspec/changes/simplify-top-navigation/specs/top-navigation/spec.md#requirement-account-disclosure
+  //# Signed-in navigation SHALL reveal the email only inside the open menu, followed by Profile, Install OfferPlus when available, Theme and Sign out.
+  const controls = account && (
+    <div className="p-1.5 text-sm text-gray-900">
+      <p className="px-3 pt-2 wrap-anywhere text-gray-600">{account.email}</p>
+      <NavLink to="/profile" end onClick={close} className={({ isActive }) => `${ROW} ${destinationStyle(isActive)}`}>
+        Profile
+      </NavLink>
+      <InstallApp offer={offer} inMenu />
+      <div className="my-1 border-y border-gray-200 px-3 pt-2">
+        <span className="text-gray-600">Theme</span>
+        <ThemeSelector {...theme} inMenu />
+      </div>
+      <button type="button" className={`${ROW} w-full`} onClick={() => { close(); signOut(); }}>
+        Sign out
+      </button>
+    </div>
+  );
+
+  //= openspec/changes/simplify-top-navigation/specs/top-navigation/spec.md#requirement-public-navigation
+  //# Signed-out navigation SHALL offer InterviewGPT, Login and Register with the theme switch in the bar.
   return (
     <>
-      {/* Top Navbar */}
-      <nav className="fixed top-0 left-0 right-0 bg-white shadow-xs z-50">
-        <div className="max-w-7xl mx-auto px-2 min-[360px]:px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
-            <div className="flex items-center">
-              <Link to="/" className="text-xl min-[360px]:text-2xl font-bold tracking-tight">
-                <span className="text-[#861F41]">OfferPlus</span>
-              </Link>
-            </div>
-
-            <div className="ml-auto mr-3 hidden lg:flex lg:items-center lg:space-x-1">
-              {user ? (
-                <>
-                  <Link
-                    to="/dashboard"
-                    className={`px-2 py-2 rounded-md text-sm font-medium ${
-                      location.pathname === '/dashboard'
-                        ? 'bg-gray-100 text-gray-900'
-                        : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
-                    }`}
-                  >
-                    <span className="flex items-center">
-                      <BarChart2 className="hidden xl:block h-4 w-4 mr-2" />
-                      Dashboard
-                    </span>
-                  </Link>
-                  <Link
-                    to="/saved-jobs"
-                    aria-current={location.pathname === '/saved-jobs' ? 'page' : undefined}
-                    className={`px-2 py-2 rounded-md text-sm font-medium ${
-                      location.pathname === '/saved-jobs'
-                        ? 'bg-gray-100 text-gray-900'
-                        : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
-                    }`}
-                  >
-                    <span className="flex items-center">
-                      <Briefcase className="hidden xl:block h-4 w-4 mr-2" />
-                      Saved Jobs
-                    </span>
-                  </Link>
-                  <Link
-                    to="/add-application"
-                    className={`px-2 py-2 rounded-md text-sm font-medium ${
-                      location.pathname === '/add-application'
-                        ? 'bg-gray-100 text-gray-900'
-                        : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
-                    }`}
-                  >
-                    <span className="flex items-center">
-                      <FileText className="hidden xl:block h-4 w-4 mr-2" />
-                      Add Application
-                    </span>
-                  </Link>
-                  <NavLink
-                    to="/referrals"
-                    className="rounded-md px-2 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 aria-[current=page]:bg-gray-100 aria-[current=page]:text-gray-900"
-                  >
-                    Referrals
-                  </NavLink>
-                  <Link
-                    to="/jobgpt"
-                    className={`px-2 py-2 rounded-md text-sm font-medium ${
-                      location.pathname === '/jobgpt'
-                        ? 'bg-gray-100 text-gray-900'
-                        : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
-                    }`}
-                  >
-                    JobGPT
-                  </Link>
-                  <Link
-                    to="/resumegpt"
-                    aria-current={location.pathname === '/resumegpt' ? 'page' : undefined}
-                    className={`px-2 py-2 rounded-md text-sm font-medium ${
-                      location.pathname === '/resumegpt'
-                        ? 'bg-gray-100 text-gray-900'
-                        : 'text-gray-700 hover:text-gray-900 hover:bg-gray-50'
-                    }`}
-                  >
-                    ResumeGPT
-                  </Link>
-                  {/* User Menu */}
-                  <div className="relative ml-3" ref={userMenuRef}>
-                    <button
-                      onClick={() => setShowUserMenu(!showUserMenu)}
-                      className="flex items-center space-x-2 text-sm text-gray-700 hover:text-gray-900 rounded-md focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#861F41] focus-visible:ring-offset-2"
-                    >
-                      <div className="h-8 w-8 rounded-full bg-gray-200 flex items-center justify-center">
-                        {user?.email ? (
-                          <span className="text-sm font-medium text-gray-600">
-                            {user.email.charAt(0).toUpperCase()}
-                          </span>
-                        ) : (
-                          <UserIcon className="h-5 w-5 text-gray-500" />
-                        )}
-                      </div>
-                      <span className="hidden xl:block max-w-36 truncate">{user.email}</span>
-                      <ChevronDown className="h-4 w-4" />
-                    </button>
-
-                    {/* Dropdown Menu */}
-                    {showUserMenu && (
-                      <div className="absolute right-0 mt-2 w-48 rounded-md shadow-lg py-1 bg-white ring-1 ring-black ring-opacity-5">
-                        <Link
-                          to="/profile"
-                          className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                          onClick={() => setShowUserMenu(false)}
-                        >
-                          <div className="flex items-center">
-                            <UserIcon className="h-4 w-4 mr-2" />
-                            {user.email}
-                          </div>
-                        </Link>
-                        <NavLink
-                          to="/interview"
-                          className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 aria-[current=page]:underline underline-offset-4"
-                          onClick={() => setShowUserMenu(false)}
-                        >
-                          <MessagesSquare aria-hidden="true" className="h-4 w-4 mr-2" />
-                          InterviewGPT
-                        </NavLink>
-                        <NavLink
-                          to="/reapply"
-                          className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 aria-[current=page]:underline underline-offset-4"
-                          onClick={() => setShowUserMenu(false)}
-                        >
-                          <CalendarClock aria-hidden="true" className="h-4 w-4 mr-2" />
-                          Reapply
-                        </NavLink>
-                        <button
-                          onClick={handleLogout}
-                          className="flex items-center w-full px-4 py-2 text-sm text-left text-gray-700 hover:bg-gray-100"
-                        >
-                          <LogOut className="h-4 w-4 mr-2" />
-                          Sign out
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <div className="flex space-x-4">
-                  <NavLink
-                    to="/interview"
-                    className="rounded-md px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 aria-[current=page]:underline underline-offset-4"
-                  >
-                    InterviewGPT
-                  </NavLink>
-                  <Link
-                    to="/login"
-                    className="text-gray-700 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium"
-                  >
-                    Login
-                  </Link>
-                  <Link
-                    to="/register"
-                    className="bg-[#861F41] text-white hover:bg-[#621531] px-3 py-2 rounded-md text-sm font-medium"
-                  >
-                    Register
-                  </Link>
+      <nav className="fixed inset-x-0 top-0 z-50 bg-white text-gray-900 shadow-xs">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-1 px-2 min-[360px]:gap-2 min-[360px]:px-4 sm:px-6 lg:gap-5 lg:px-8">
+          <NavLink to="/" end onClick={close} className={`mr-auto ${account ? 'lg:mr-0' : ''} text-xl font-bold tracking-tight text-[#861F41] aria-[current=page]:underline decoration-2 underline-offset-4 min-[360px]:text-2xl ${INSET_FOCUS}`}>
+            OfferPlus
+          </NavLink>
+          <div className={`hidden items-center gap-5 text-sm whitespace-nowrap lg:flex ${account ? 'mr-auto' : ''}`}>
+            <Destinations signedIn={!!account} close={close} />
+          </div>
+          {account ? (
+            <div className="relative hidden h-full items-center lg:flex" ref={accountRef}>
+              <button
+                type="button"
+                ref={accountButton}
+                aria-label="Account menu"
+                aria-expanded={showAccount}
+                onClick={() => setShowAccount(!showAccount)}
+                className={`flex min-h-11 items-center gap-2 rounded-md px-1 hover:bg-gray-50 ${INSET_FOCUS}`}
+              >
+                <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-gray-200 text-sm font-semibold">
+                  {account.email?.charAt(0).toUpperCase() || <UserIcon className="size-5" />}
+                </span>
+                <ChevronDown aria-hidden="true" className="size-4" />
+              </button>
+              {showAccount && (
+                <div className="absolute top-full right-0 max-h-[calc(100dvh-4rem)] w-64 overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
+                  {controls}
                 </div>
               )}
             </div>
-
-            <div className="flex items-center gap-1 min-[360px]:gap-2">
-              <InstallApp />
-              <ThemeSelector />
-              {/* Mobile menu button */}
-              <div className="flex items-center lg:hidden">
-                <button
-                  ref={triggerRef}
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-expanded={isMenuOpen}
-                  onClick={() => setIsMenuOpen(true)}
-                  className="inline-flex items-center justify-center p-2 rounded-md text-gray-700 hover:text-gray-900 hover:bg-gray-100 focus:outline-hidden focus:ring-2 focus:ring-inset focus:ring-indigo-500"
-                >
-                  <span className="sr-only">Open main menu</span>
-                  <Menu className="size-6" aria-hidden="true" />
-                </button>
-              </div>
-            </div>
-          </div>
+          ) : (
+            <>
+              <InstallApp offer={offer} />
+              <ThemeSelector {...theme} />
+            </>
+          )}
+          <button
+            ref={triggerRef}
+            type="button"
+            aria-label="Open main menu"
+            aria-haspopup="dialog"
+            aria-expanded={isMenuOpen}
+            onClick={() => setIsMenuOpen(true)}
+            className={`rounded-md p-2 text-gray-700 hover:bg-gray-100 lg:hidden ${INSET_FOCUS}`}
+          >
+            <Menu className="size-6" aria-hidden="true" />
+          </button>
         </div>
       </nav>
 
-      {/* Mobile menu */}
       {isMenuOpen && (
         <dialog
           ref={dialogRef}
           aria-label="Main menu"
           className="fixed inset-x-0 top-0 m-0 max-h-dvh w-full max-w-none overflow-y-auto overscroll-contain bg-white text-gray-900 shadow-xl backdrop:bg-black/40"
-          onCancel={() => setIsMenuOpen(false)}
+          onCancel={event => { if (event.target === event.currentTarget) close(); }}
+          onKeyDown={containTab}
+          onClick={event => { if (event.target === event.currentTarget) close(); }}
         >
           <div className="flex h-16 items-center justify-between border-b border-gray-200 px-4">
             <span className="font-semibold">Menu</span>
-            <button type="button" className="p-2.5" aria-label="Close main menu" onClick={() => setIsMenuOpen(false)}>
+            <button type="button" className={`p-2.5 ${INSET_FOCUS}`} aria-label="Close main menu" onClick={close}>
               <X className="size-6" aria-hidden="true" />
             </button>
           </div>
-          <div className="space-y-1 p-2 wrap-anywhere">
-            <NavLink
-              to="/interview"
-              className="block px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-100 aria-[current=page]:underline underline-offset-4"
-              onClick={() => setIsMenuOpen(false)}
-            >
-              InterviewGPT
-            </NavLink>
-            {user ? (
-              <>
-                <Link
-                  to="/dashboard"
-                  className={`block px-3 py-2 text-base font-medium ${
-                    location.pathname === '/dashboard'
-                      ? 'bg-gray-100 text-gray-900'
-                      : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100'
-                  }`}
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  <span className="flex items-center">
-                    <BarChart2 className="h-5 w-5 mr-3" />
-                    Dashboard
-                  </span>
-                </Link>
-                <Link
-                  to="/saved-jobs"
-                  aria-current={location.pathname === '/saved-jobs' ? 'page' : undefined}
-                  className={`block px-3 py-2 text-base font-medium ${
-                    location.pathname === '/saved-jobs'
-                      ? 'bg-gray-100 text-gray-900'
-                      : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100'
-                  }`}
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  <span className="flex items-center">
-                    <Briefcase className="h-5 w-5 mr-3" />
-                    Saved Jobs
-                  </span>
-                </Link>
-                <Link
-                  to="/add-application"
-                  className={`block px-3 py-2 text-base font-medium ${
-                    location.pathname === '/add-application'
-                      ? 'bg-gray-100 text-gray-900'
-                      : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100'
-                  }`}
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  <span className="flex items-center">
-                    <FileText className="h-5 w-5 mr-3" />
-                    Add Application
-                  </span>
-                </Link>
-                <NavLink
-                  to="/referrals"
-                  className="block px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-100 aria-[current=page]:bg-gray-100 aria-[current=page]:text-gray-900"
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  Referrals
-                </NavLink>
-                <Link
-                  to="/jobgpt"
-                  className={`block px-3 py-2 text-base font-medium ${
-                    location.pathname === '/jobgpt'
-                      ? 'bg-gray-100 text-gray-900'
-                      : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100'
-                  }`}
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  JobGPT
-                </Link>
-                <Link
-                  to="/resumegpt"
-                  aria-current={location.pathname === '/resumegpt' ? 'page' : undefined}
-                  className={`block px-3 py-2 text-base font-medium ${
-                    location.pathname === '/resumegpt'
-                      ? 'bg-gray-100 text-gray-900'
-                      : 'text-gray-700 hover:text-gray-900 hover:bg-gray-100'
-                  }`}
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  ResumeGPT
-                </Link>
-                <NavLink
-                  to="/reapply"
-                  className="flex items-center px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-100 aria-[current=page]:underline underline-offset-4"
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  <CalendarClock aria-hidden="true" className="h-5 w-5 mr-3" />
-                  Reapply
-                </NavLink>
-                <Link
-                  to="/profile"
-                  className="block px-3 py-2 text-base font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-100"
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  <span className="flex items-center">
-                    <UserIcon className="h-5 w-5 mr-3" />
-                    {user?.email || 'Profile'}
-                  </span>
-                </Link>
-                <button
-                  onClick={handleLogout}
-                  className="block w-full text-left px-3 py-2 text-base font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-100"
-                >
-                  <span className="flex items-center">
-                    <LogOut className="h-5 w-5 mr-3" />
-                    Logout
-                  </span>
-                </button>
-              </>
-            ) : (
-              <>
-                <Link
-                  to="/login"
-                  className="block px-3 py-2 text-base font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-100"
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  Login
-                </Link>
-                <Link
-                  to="/register"
-                  className="block px-3 py-2 text-base font-medium text-gray-700 hover:text-gray-900 hover:bg-gray-100"
-                  onClick={() => setIsMenuOpen(false)}
-                >
-                  Register
-                </Link>
-              </>
-            )}
+          <div className="px-1.5">
+            <Destinations signedIn={!!account} close={close} />
           </div>
+          {controls}
         </dialog>
       )}
     </>

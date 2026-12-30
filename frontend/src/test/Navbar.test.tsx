@@ -1,15 +1,26 @@
-import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { Navbar } from '../components/Navbar';
 
+vi.mock('../lib/supabase', () => ({
+  supabase: { auth: {
+    getSession: async () => ({ data: { session: null } }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe: vi.fn() } } }),
+  } },
+}));
+
 describe('Navbar', () => {
+  afterEach(() => {
+    localStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+  });
+
   const renderNavbar = (props = {}) => {
     return render(
-      <BrowserRouter>
+      <MemoryRouter>
         <Navbar isMenuOpen={false} setIsMenuOpen={() => {}} {...props} />
-      </BrowserRouter>
+      </MemoryRouter>
     );
   };
 
@@ -19,10 +30,17 @@ describe('Navbar', () => {
     expect(screen.getByRole('radiogroup', { name: 'Color theme' })).toBeInTheDocument();
   });
 
+  //= openspec/changes/simplify-top-navigation/specs/top-navigation/spec.md#requirement-public-navigation
+  //# Signed-out navigation SHALL offer InterviewGPT, Login and Register with the theme switch in the bar.
   it('renders navigation links for a signed-out user', () => {
     renderNavbar();
-    expect(screen.getByText('Login')).toBeInTheDocument();
-    expect(screen.getByText('Register')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Account menu' })).toBeNull();
+    for (const name of ['InterviewGPT', 'Login', 'Register']) {
+      fireEvent.click(screen.getByRole('link', { name }));
+      expect(screen.getByRole('link', { current: 'page' })).toHaveTextContent(name);
+    }
+    fireEvent.click(screen.getByRole('radio', { name: 'Dark' }));
+    expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
   });
 
   it('toggles mobile menu when button is clicked', () => {

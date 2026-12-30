@@ -114,10 +114,11 @@ When available, Continue with Apple leads the provider choices. Match LinkedIn's
 - Focus states match brand colors
 
 #### Navbar
-- Fixed top navigation (z-50)
-- Responsive mobile menu
-- User dropdown with auth actions
-- Navigation links with active states
+- Keep the bar fixed at 64px high (z-50). From 1024px, show signed-in destinations in one row. Group Dashboard, Saved Jobs, Referrals and Reapply, then leave a wider gap before JobGPT, ResumeGPT and InterviewGPT. Use text only. Keep counts and Add Application off both menus.
+- Mark only the current destination with bold text, a 2px brand underline and `aria-current="page"`. Use the light accent in dark mode. Keep keyboard focus visible independently.
+- Show an initial and chevron for the account button. Only the open menu reveals the email. Let long addresses wrap. Follow with Profile, Install OfferPlus when eligible, Theme and Sign out. Enter or Space opens the disclosure. Escape closes it and restores button focus. An outside press dismisses it.
+- Signed-out visitors get InterviewGPT, Login, Register and the theme switch. Keep the existing install action when the browser offers installation or supports iOS instructions. Hide it after installation and in standalone mode.
+- Below 1024px use a full-width modal menu with the same two groups followed by account controls, or the three public links for visitors. Keep Tab inside and return focus to the trigger on Escape.
 
 #### Footer
 
@@ -252,7 +253,7 @@ import { Search, Plus, ChevronDown } from 'lucide-react';
 
 ## Theme selection
 
-[ThemeSelector](src/components/ThemeSelector.tsx) offers Light, Dark and System in the navigation. The browser saves the selection locally. System follows the operating system preference.
+[ThemeSelector](src/components/ThemeSelector.tsx) offers Light, Dark and System. Use labeled radios in the signed-in account or mobile menu and the icon switch in the signed-out bar. The browser saves the selection locally. System follows the operating system preference.
 
 Check new surfaces, text, borders and focus indicators in both modes. The [theme stylesheet](src/styles/theme.css) adapts Tailwind utilities using the root `data-theme` attribute. Preserve the original colors of logos and images.
 
