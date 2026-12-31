@@ -48,10 +48,9 @@ beforeEach(() => {
 //= openspec/changes/add-reapply-page/specs/reapply-page/spec.md#requirement-reapply-page
 //# Signed-in users SHALL manage employer cooldowns on a Reapply page reached from the main navigation and the dashboard.
 describe('Reapply page', () => {
-  it('opens from the dashboard with the form closed until requested', async () => {
-    openApp();
-    fireEvent.click(await screen.findByRole('link', { name: 'Reapply' }));
-    expect(screen.getByRole('heading', { name: 'Reapply' })).toBeVisible();
+  it('opens directly with the form closed until requested', async () => {
+    openApp('/reapply');
+    expect(await screen.findByRole('heading', { name: 'Reapply' })).toBeVisible();
     const add = await screen.findByRole('button', { name: 'Add cooldown' });
     expect(screen.queryByRole('form')).toBeNull();
     fireEvent.click(add);

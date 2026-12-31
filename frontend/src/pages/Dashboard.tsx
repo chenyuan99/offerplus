@@ -4,7 +4,7 @@ import { Panel, download } from '../career/ui';
 import { original, type HistoryRow } from '../career/events';
 import { useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Archive, CalendarClock, Plus, Search, BarChart3, ChevronLeft, ChevronRight, RefreshCw, AlertCircle } from 'lucide-react';
+import { Archive, CalendarClock, Plus, Search, BarChart3, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import type { Application, ApplicationStatus } from '../types/supabase';
 import { supabase } from '../lib/supabase';
 import { OwlfferLoader } from '../components/OwlfferLoader';
@@ -82,8 +82,7 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [showStats, setShowStats] = useState(true);
-  const [syncing, setSyncing] = useState(false);
-  const { cooldowns, unavailable: cooldownsUnavailable, refresh: refreshCooldowns } = useCooldowns();
+  const { cooldowns, unavailable: cooldownsUnavailable } = useCooldowns();
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -132,15 +131,6 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
       window.removeEventListener('focus', fetchApplications);
     };
   }, [fetchApplications, readApplications]);
-
-  const refreshApplications = async () => {
-    setSyncing(true);
-    try {
-      await Promise.all([fetchApplications(), refreshCooldowns()]);
-    } finally {
-      setSyncing(false);
-    }
-  };
 
   const restore = async (app: TrackedApplication) => {
     setRestoring(app.id);
@@ -216,12 +206,15 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
 
   const stats = calculateStats();
 
-
+  //= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-dashboard-controls
+  //# The dashboard SHALL place Import from Simplify beside Add application and confirmed outcomes after the application list, keeping search and Stats without duplicate Saved jobs, Reapply or manual Refresh controls.
   return (
     <div className="min-h-screen bg-gray-50 py-8 sm:py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <ApplicationHeader archived={archived} restoreMessage={restoreMessage} />
-        {!archived && applications[0]?.user_id && <Panel title="Confirmed outcomes by resume"><Outcomes key={applications[0].user_id} owner={applications[0].user_id}/></Panel>}
+        <ApplicationHeader archived={archived} restoreMessage={restoreMessage} onImported={() => {
+          setCurrentPage(1);
+          void fetchApplications();
+        }} />
         <ApplicationNotice key={location.key} />
         {/* Error Alert */}
         {error && (
@@ -231,11 +224,6 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
             <button type="button" className="ml-3 underline text-red-800" onClick={() => void fetchApplications()}>Retry</button>
           </div>
         )}
-
-        {!archived && <SimplifyImport onImported={() => {
-          setCurrentPage(1);
-          void fetchApplications();
-        }} />}
 
         {/* Stats Section */}
         {!archived && showStats && applications.length > 0 && (
@@ -253,47 +241,29 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
         )}
 
         {/* Toolbar */}
-        <div className="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div className="w-full sm:flex-1">
+        <div className="mb-6 flex items-center gap-3">
+          <div className="min-w-0 flex-1">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
               <input
                 type="text"
                 aria-label="Search by job title or company"
-                placeholder="Search by job title or company..."
+                placeholder="Job title or company"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41]"
+                className="w-full pl-10 pr-4 py-2 placeholder:text-gray-600 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41]"
               />
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-3 w-full sm:w-auto">
-            <button className="text-sm text-[#861F41] font-semibold" onClick={() => navigate('/saved-jobs')}>
-              Saved jobs
-            </button>
-            <Link to="/reapply" className="inline-flex items-center text-sm text-[#861F41] font-semibold">Reapply</Link>
-            {!archived && <button
-              onClick={() => setShowStats(!showStats)}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
-              aria-label="Toggle statistics" aria-expanded={showStats}
-            >
-              <BarChart3 className="h-5 w-5" />
-              <span className="hidden sm:inline">Stats</span>
-            </button>}
-
-            <button
-              onClick={refreshApplications}
-              disabled={syncing}
-              className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 disabled:opacity-50 transition-colors"
-              title="Reload applications from the database"
-            >
-              <RefreshCw className="h-5 w-5" />
-              <span className="text-sm font-medium">{syncing ? 'Refreshing…' : 'Refresh'}</span>
-            </button>
-
-
-          </div>
+          {!archived && <button
+            onClick={() => setShowStats(!showStats)}
+            className="flex shrink-0 items-center justify-center gap-2 px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
+            aria-label="Toggle statistics" aria-expanded={showStats}
+          >
+            <BarChart3 className="h-5 w-5" />
+            <span className="hidden sm:inline">Stats</span>
+          </button>}
         </div>
 
         {resumeUnavailable && (
@@ -344,12 +314,23 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
             </button>
           </div>
         )}
+        {!archived && applications[0]?.user_id && (
+          <div className="mt-6">
+            <Panel title="Confirmed outcomes by resume">
+              <Outcomes key={applications[0].user_id} owner={applications[0].user_id} />
+            </Panel>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-function ApplicationHeader({ archived, restoreMessage }: Readonly<{ archived: boolean; restoreMessage: string }>) {
+function ApplicationHeader({ archived, restoreMessage, onImported }: Readonly<{
+  archived: boolean;
+  restoreMessage: string;
+  onImported: () => void;
+}>) {
   const navigate = useNavigate();
   return (
     <>
@@ -360,10 +341,15 @@ function ApplicationHeader({ archived, restoreMessage }: Readonly<{ archived: bo
           <Archive aria-hidden="true" className="size-4" />
           {archived ? 'Back to applications' : 'View archive'}
         </Link>
-        {!archived && <button type="button" onClick={() => navigate('/add-application')}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#861F41] px-4 font-medium text-white hover:bg-[#621531]">
-          <Plus aria-hidden="true" className="size-4" /><span>Add<span className="hidden sm:inline"> application</span></span>
-        </button>}
+        {!archived && (
+          <div className="flex w-full flex-wrap items-center gap-2 text-sm sm:text-base lg:contents">
+            <button type="button" aria-label="Add application" onClick={() => navigate('/add-application')}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#861F41] px-3 font-medium text-white hover:bg-[#621531] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#861F41]">
+              <Plus aria-hidden="true" className="size-4" /><span>Add<span className="hidden min-[380px]:inline"> application</span></span>
+            </button>
+            <SimplifyImport onImported={onImported} />
+          </div>
+        )}
       </div>
 
       {archived && (

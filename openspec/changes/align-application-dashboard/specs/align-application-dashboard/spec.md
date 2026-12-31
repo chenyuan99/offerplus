@@ -31,3 +31,22 @@ The dashboard SHALL use the employer website or name for the logo and show emplo
 
 - **WHEN** the image fails or no logo token is configured
 - **THEN** the row shows employer initials and can display a new logo after an edit
+
+### Requirement: Dashboard controls
+
+The dashboard SHALL place Import from Simplify beside Add application and confirmed outcomes after the application list, keeping search and Stats without duplicate Saved jobs, Reapply or manual Refresh controls.
+
+#### Scenario: Review tracked applications
+
+- **WHEN** the current list has applications
+- **THEN** the header groups the two capture actions, Stats toggles the existing tiles and confirmed outcomes open below the list and pagination
+
+#### Scenario: Return after changes
+
+- **WHEN** the dashboard regains focus
+- **THEN** the list reloads automatically and a failed read still offers Retry
+
+#### Scenario: Navigate to related pages
+
+- **WHEN** a user needs saved jobs or cooldowns
+- **THEN** the main navigation offers Saved Jobs and Reapply and application-specific cooldown links remain available

@@ -166,13 +166,16 @@ it('clears an unmatched status filter without losing the application', async () 
   expect(screen.getByText(trackedRole.job_title)).toBeVisible();
 });
 
-it('refreshes the tracker from the database on demand', async () => {
-  order.mockResolvedValueOnce({ data: [] }).mockResolvedValue({ data: [trackedRole] });
+it('reloads on return and retries failed reads without a manual Refresh control', async () => {
+  order.mockResolvedValueOnce({ data: [] })
+    .mockResolvedValueOnce({ error: 'offline' })
+    .mockResolvedValueOnce({ error: 'offline' })
+    .mockResolvedValue({ data: [trackedRole] });
   render(<MemoryRouter><Dashboard /></MemoryRouter>);
   expect(await screen.findByText('No applications found')).toBeVisible();
-  const refresh = screen.getByRole('button', { name: 'Refresh' });
-  expect(refresh).toHaveAttribute('title', 'Reload applications from the database');
-  fireEvent.click(refresh);
+  expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+  fireEvent.focus(window);
+  fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
   expect(await screen.findByText(trackedRole.job_title)).toBeVisible();
-  expect(refresh).toBeEnabled();
+  expect(screen.queryByRole('alert')).toBeNull();
 });
