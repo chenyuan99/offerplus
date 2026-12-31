@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import { Navbar } from '../components/Navbar';
 import { CompanyDetail } from '../pages/CompanyDetail';
-import { Dashboard } from '../pages/Dashboard';
+import { VerifiedDashboard } from './VerifiedDashboard';
 
 vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 vi.mock('../lib/supabase', () => ({
@@ -16,8 +16,9 @@ vi.mock('../lib/supabase', () => ({
       select: () => ({
         eq: () => ({
           data: [],
+          eq() { return this; },
           order: async () => ({ data: [{
-            id: 42, company_name: 'Example Labs', job_title: 'Engineer',
+            id: 42, user_id: 'owner', company_name: 'Example Labs', job_title: 'Engineer',
             status: 'applied', date_applied: '2026-01-01', notes: 'Private note',
           }] }),
         }),
@@ -41,11 +42,12 @@ it.each([
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/company/:companyName" element={<CompanyDetail />} />
-        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/dashboard" element={<VerifiedDashboard />} />
         <Route path="/referrals" element={<Destination />} />
       </Routes>
     </MemoryRouter>
   );
+  if (path === '/dashboard') fireEvent.click(await screen.findByRole('button', { name: /Details for/ }));
   const link = await screen.findByRole('link', { name });
   expect(link).toHaveAttribute('href', '/referrals');
   fireEvent.click(link);

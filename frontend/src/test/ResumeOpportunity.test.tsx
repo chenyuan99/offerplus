@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { OpportunityRoute } from '../pages/OpportunityRoute';
-import { Dashboard } from '../pages/Dashboard';
+import { VerifiedDashboard } from './VerifiedDashboard';
 import { SavedJobs } from '../pages/Extension';
 import { loadOpportunity, recommendVersion } from '../services/resumeOpportunity';
 
@@ -20,6 +20,10 @@ vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 const version = { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', name: 'Server', resume_text: 'Java SQL', created_at: '2026-01-01' };
 const other = { ...version, id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', name: 'Web', resume_text: 'React' };
 const app = { id: 42, user_id: 'owner', job_title: 'Backend', company_name: 'Example', date_applied: '2026-01-01', status: 'applied' };
+const confirmation = {
+  user_id: 'owner', application_id: app.id, resume_version_id: other.id, event_id: null,
+  resume_versions: { ...other, user_id: 'owner' },
+};
 const bookmark = { ...app, id: 'cccccccc-cccc-cccc-cccc-cccccccccccc', application_id: null, job_url: 'https://example.test/job' };
 
 function result(data: unknown) {
@@ -39,7 +43,7 @@ beforeEach(() => {
 
 function open(path: string) {
   return render(<MemoryRouter initialEntries={[path]}><Routes>
-    <Route path="/dashboard" element={<Dashboard />} />
+    <Route path="/dashboard" element={<VerifiedDashboard />} />
     <Route path="/saved-jobs" element={<SavedJobs />} />
     <Route path="/resumegpt" element={<OpportunityRoute tool="resumegpt" />} />
     <Route path="/jobgpt" element={<OpportunityRoute tool="jobgpt" />} />
@@ -135,11 +139,15 @@ it('opens the chosen dashboard application without a resume and waits for consen
   const role = { ...app, id: 73, job_title: 'Analyst', company_name: null, company_link: 'jobs.lever.co/sample-labs?private=1' };
   const selected = result(role);
   api.from.mockReturnValueOnce(result([app, role])).mockReturnValueOnce(result([]))
-    .mockReturnValueOnce(selected).mockReturnValue(result(null));
+    .mockImplementation(table => table === 'resume_events' ? result([]) : result(null));
   open('/dashboard');
-  const link = await screen.findByRole('link', { name: 'JobGPT for Analyst at Sample Labs' });
-  expect(link).toHaveAttribute('href', '/jobgpt?applicationId=73');
+  const buttons = await screen.findAllByRole('button', { name: /Details for/ });
+  fireEvent.click(buttons[0]);
   expect(screen.getByRole('link', { name: 'JobGPT for Backend at Example' })).toHaveAttribute('href', '/jobgpt?applicationId=42');
+  fireEvent.click(buttons[1]);
+  const link = screen.getByRole('link', { name: 'JobGPT for Analyst at Sample Labs' });
+  expect(link).toHaveAttribute('href', '/jobgpt?applicationId=73');
+  api.from.mockReturnValueOnce(selected);
   fireEvent.click(link);
   expect(await screen.findByRole('heading', { name: 'Analyst · Sample Labs' })).toBeVisible();
   expect(selected.eq).toHaveBeenCalledWith('id', 73);
@@ -162,11 +170,13 @@ it('prefers the confirmed submission in JobGPT over the linked draft', async () 
   const role = { ...app, status: 'interview', company_name: null, company_link: 'Atlas', resume_confirmations: { resume_version_id: other.id } };
   const submitted = result(other);
   api.from.mockReturnValueOnce(result([role]))
-    .mockReturnValueOnce(result([{ application_id: app.id, resume_versions: other }]))
+    .mockReturnValueOnce(result([confirmation]))
+    .mockReturnValueOnce(result(confirmation)).mockReturnValueOnce(result([]))
     .mockReturnValueOnce(result(role))
     .mockReturnValueOnce(result({ description: 'Build services', draft_version_id: version.id }))
     .mockReturnValueOnce(submitted);
   open('/dashboard');
+  fireEvent.click(await screen.findByRole('button', { name: /Details for/ }));
   fireEvent.click(await screen.findByRole('link', { name: 'JobGPT for Backend at Atlas' }));
   expect(await screen.findByLabelText(/Include resume version “Web”/)).toBeChecked();
   expect(screen.getByLabelText('Company Name')).toHaveValue('Atlas');
@@ -182,15 +192,15 @@ it('prefers the confirmed submission in JobGPT over the linked draft', async () 
 it('shows the confirmed text on demand, then asks before replacing it with a new selection', async () => {
   const write = result({ application_id: 42 });
   api.from.mockReturnValueOnce(result([app]))
-    .mockReturnValueOnce(result([{ application_id: app.id, resume_versions: other }]))
-    .mockReturnValueOnce(result(other)).mockReturnValueOnce(result({ ...app, resume_confirmations: { resume_version_id: other.id } }))
+    .mockReturnValueOnce(result([confirmation]))
+    .mockReturnValueOnce(result(confirmation)).mockReturnValueOnce(result([])).mockReturnValueOnce(result({ ...app, resume_confirmations: { resume_version_id: other.id } }))
     .mockReturnValueOnce(result({ description: 'Java SQL', draft_version_id: version.id }))
     .mockReturnValueOnce(result(version)).mockReturnValueOnce(result(null)).mockReturnValueOnce(write);
   open('/dashboard');
-  const summary = await screen.findByText(/Submitted resume · Web/);
+  const summary = await screen.findByRole('button', { name: /Details for/ });
   expect(screen.queryByText('React')).toBeNull();
   fireEvent.click(summary);
-  expect(screen.getByText(/Text only · No confirmed original/)).toBeInTheDocument();
+  expect(await screen.findByText(/No confirmed original file available/)).toBeInTheDocument();
   await screen.findByText('React');
   expect(screen.getByText(/Use this version in JobGPT/)).toHaveAttribute('href', '/jobgpt?applicationId=42&versionId=' + other.id);
   fireEvent.click(screen.getByRole('link', { name: /ResumeGPT for Backend/ }));
@@ -215,13 +225,14 @@ it('keeps applications usable while confirmations load and when the resume migra
   api.from.mockReturnValueOnce(applications).mockReturnValueOnce(confirmations);
   open('/dashboard');
   expect(await screen.findByRole('button', { name: 'Edit Backend at Example' })).toBeVisible();
-  expect(applications.select).toHaveBeenCalledWith('*,resume_opportunities(description),application_resume_versions(resume_versions(id,name))');
+  expect(applications.select).toHaveBeenCalledWith(expect.not.stringMatching(/description|resume_text|document/));
   expect(api.from).toHaveBeenNthCalledWith(2, 'resume_confirmations');
   expect(confirmations.eq).toHaveBeenCalledWith('user_id', 'owner');
   finish({ data: null, error: { code: 'PGRST205' } });
   expect(await screen.findByText(/Submitted resumes are temporarily unavailable/)).toBeVisible();
   expect(screen.queryByText('Failed to fetch applications')).toBeNull();
   expect(screen.getByText('Backend')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: /Details for/ }));
   expect(screen.getByRole('link', { name: /ResumeGPT for Backend/ })).toHaveAttribute('href', '/resumegpt');
 });
 
@@ -376,13 +387,15 @@ it('keeps a changed bookmark selection only in this workspace until saved', asyn
 });
 
 it('retrieves only the confirmed event on demand and fails closed on corrupt bytes', async () => {
-  const receipt = { id: 'receipt', file_name: 'test.pdf', checksum: '0'.repeat(64), occurred_on: '2025-04-01' };
-  const bytes = result({ document: '\\x616263' });
+  const receipt = { user_id: app.user_id, application_id: app.id, kind: 'employer', version_id: other.id, id: 'receipt', file_name: 'test.pdf', checksum: '0'.repeat(64), occurred_on: '2025-04-01' };
+  const bytes = result({ ...receipt, document: '\\x616263' });
   api.from.mockReturnValueOnce(result([app]))
-    .mockReturnValueOnce(result([{ application_id: app.id, resume_versions: other, resume_events: receipt }]))
-    .mockReturnValueOnce(result(other)).mockReturnValueOnce(bytes);
+    .mockReturnValueOnce(result([{ ...confirmation, event_id: receipt.id }]))
+    .mockReturnValueOnce(result({ ...confirmation, event_id: receipt.id, confirmed_file_event: receipt.id, resume_events: receipt }))
+    .mockReturnValueOnce(result([])).mockReturnValueOnce(result({ ...confirmation, event_id: receipt.id, confirmed_file_event: receipt.id }))
+    .mockReturnValueOnce(bytes);
   open('/dashboard');
-  fireEvent.click(await screen.findByText(/Submitted resume · Web/));
+  fireEvent.click(await screen.findByRole('button', { name: /Details for/ }));
   await screen.findByText('React');
   expect(bytes.select).not.toHaveBeenCalled();
   expect(screen.getByText('2025-04-01')).toBeVisible();

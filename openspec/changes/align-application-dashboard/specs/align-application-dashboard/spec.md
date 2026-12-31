@@ -78,3 +78,56 @@ The dashboard SHALL synchronize the selected status with the URL on desktop and 
 
 - **WHEN** someone searches and filters in either order from a later page
 - **THEN** results start on page one and clearing an empty combination restores the full list in the same view
+
+### Requirement: Application details
+
+The dashboard SHALL use a focus-retaining native disclosure button for each application and label draft resume, submitted resume and job description separately.
+
+#### Scenario: Open the intended role
+
+- **WHEN** a user clicks, taps or presses Enter or Space on the details button
+- **THEN** its expanded state matches the visible panel, focus stays on the button and only that role is open
+
+#### Scenario: Use an action
+
+- **WHEN** a user follows a posting, practice, referral or workspace link or interacts with submission activity
+- **THEN** the action targets the selected role without toggling its panel and Edit and archive Restore remain available when closed
+
+### Requirement: Private submission reads
+
+The dashboard SHALL load resume text and activity only for the expanded application of the verified owner and discard stale results and failures when the selection, submission or account changes.
+
+#### Scenario: Distinct versions
+
+- **WHEN** a confirmed submission differs from the linked draft
+- **THEN** the panel identifies each version separately and shows the submitted text and only that application's activity
+
+#### Scenario: Recover from unavailable details
+
+- **WHEN** a detail read fails or a confirmation is missing
+- **THEN** the list remains usable, missing data is identified and a failed read can be retried
+
+#### Scenario: Leave during a read
+
+- **WHEN** the user closes the row, filters, changes page or role, signs out or switches account before a read finishes
+- **THEN** a late result or error stays discarded even if the user returns to the same role
+
+### Requirement: Original delivery
+
+The dashboard SHALL fetch an original only on explicit request and deliver only the selected, checksum-verified event file while its owner, application and submission remain current.
+
+#### Scenario: Distinguish explicit file choice from version history
+
+- **WHEN** two employer events share a version
+- **THEN** a submitted download is offered and fetched only for an explicit `confirmed_file_event` matching the current owner, application, version and event, even if a newer file exists
+- **AND** missing, inferred, mismatched or inaccessible choices leave the submitted original unavailable without substitution and each authorized activity file remains separately accessible
+
+#### Scenario: Download either original
+
+- **WHEN** a user requests the submitted original or a particular activity attachment
+- **THEN** the event, filename and bytes match that selection and no other file substitutes for an unavailable original
+
+#### Scenario: Leave during a download
+
+- **WHEN** either request finishes after the selection or account becomes inactive
+- **THEN** neither a file nor an error is delivered and a fresh request remains possible

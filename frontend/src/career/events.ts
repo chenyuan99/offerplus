@@ -29,12 +29,14 @@ const columns =
 export async function history(owner: string, application: number): Promise<HistoryRow[]> {
   const { data, error } = await supabase
     .from('resume_events')
-    .select(columns)
+    .select(`user_id,${columns}`)
     .eq('user_id', owner)
     .eq('application_id', application)
     .order('occurred_on', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false });
-  if (error) throw new Error('History unavailable.');
+  if (error || !data || data.some(row => row.user_id !== owner || row.application_id !== application)) {
+    throw new Error('History unavailable.');
+  }
   return data;
 }
 
