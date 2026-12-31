@@ -46,7 +46,7 @@ beforeEach(() => {
 });
 
 //= openspec/changes/add-reapply-page/specs/reapply-page/spec.md#requirement-reapply-page
-//# Signed-in users SHALL manage employer cooldowns on a Reapply page reached from the account menu and the dashboard.
+//# Signed-in users SHALL manage employer cooldowns on a Reapply page reached from the main navigation and the dashboard.
 describe('Reapply page', () => {
   it('opens from the dashboard with the form closed until requested', async () => {
     openApp();
@@ -61,14 +61,12 @@ describe('Reapply page', () => {
     expect(screen.queryByRole('form')).toBeNull();
   });
 
-  it('is listed in the account menu and the phone menu', async () => {
+  it('is listed in the main bar and phone menu', async () => {
     render(<MemoryRouter><Navbar isMenuOpen setIsMenuOpen={vi.fn()} /></MemoryRouter>);
-    const phoneOnly = await screen.findAllByRole('link', { name: 'Reapply' });
-    expect(phoneOnly).toHaveLength(1);
-    expect(phoneOnly[0]).toHaveAttribute('href', '/reapply');
-    const trigger = screen.getAllByRole('button').find(button => button.textContent?.includes('owner@example.test'));
-    fireEvent.click(trigger!);
-    expect(screen.getAllByRole('link', { name: 'Reapply' })).toHaveLength(2);
+    for (const role of ['navigation', 'dialog']) {
+      const link = await within(screen.getByRole(role)).findByRole('link', { name: 'Reapply' });
+      expect(link).toHaveAttribute('href', '/reapply');
+    }
   });
 
   it('withholds the form after a failed load and recovers on retry', async () => {

@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeSelector } from '../components/ThemeSelector';
-import { parseThemePreference, resolveTheme, THEME_STORAGE_KEY, useResolvedTheme } from '../hooks/useThemePreference';
+import { parseThemePreference, resolveTheme, THEME_STORAGE_KEY, useResolvedTheme, useThemePreference } from '../hooks/useThemePreference';
 
 let systemDark: boolean;
 let listeners: Set<(event: MediaQueryListEvent) => void>;
@@ -11,6 +11,10 @@ let storage: { getItem: ReturnType<typeof vi.fn>; setItem: ReturnType<typeof vi.
 function changeSystem(dark: boolean) {
   systemDark = dark;
   act(() => listeners.forEach(listener => listener({ matches: dark } as MediaQueryListEvent)));
+}
+
+function Switch() {
+  return <ThemeSelector {...useThemePreference()} />;
 }
 
 function ThemeConsumer() {
@@ -48,7 +52,7 @@ describe('Theme preferences', () => {
   //= openspec/changes/add-dark-mode/specs/theme-preferences/spec.md#requirement-theme-selection-and-persistence
   //# The system SHALL expose a theme selector with System, Light and Dark options in the common navigation and persist the selected preference locally.
   it('persists an explicit dark mode, restores it after remount and keeps explicit light', () => {
-    const view = render(<ThemeSelector />);
+    const view = render(<Switch />);
     expect(screen.getAllByRole('radio')).toHaveLength(3);
     expect(theme('System')).toBeChecked();
     fireEvent.click(theme('Dark'));
@@ -57,7 +61,7 @@ describe('Theme preferences', () => {
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
     view.unmount();
-    render(<ThemeSelector />);
+    render(<Switch />);
     expect(theme('Dark')).toBeChecked();
     changeSystem(true);
     fireEvent.click(theme('Light'));
@@ -69,7 +73,7 @@ describe('Theme preferences', () => {
   //# The system SHALL resolve the stored theme or the operating system color scheme before the application first renders and react to system changes only in System mode.
   it('follows system changes only in System mode, including returning to System', () => {
     systemDark = true;
-    render(<ThemeSelector />);
+    render(<Switch />);
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     changeSystem(false);
     expect(document.documentElement).toHaveAttribute('data-theme', 'light');
@@ -83,7 +87,7 @@ describe('Theme preferences', () => {
   });
 
   it('updates another theme consumer and synchronizes settings across tabs', async () => {
-    render(<><ThemeSelector /><ThemeConsumer /></>);
+    render(<><Switch /><ThemeConsumer /></>);
     fireEvent.click(theme('Dark'));
     expect(await screen.findByText('dark', { selector: 'output' })).toBeInTheDocument();
     act(() => window.dispatchEvent(new StorageEvent('storage', { key: THEME_STORAGE_KEY, newValue: 'light' })));
@@ -95,7 +99,7 @@ describe('Theme preferences', () => {
   it('supports current-session changes when storage is unavailable and falls back for invalid values', () => {
     storage.getItem.mockImplementation(() => { throw new Error('Storage blocked'); });
     storage.setItem.mockImplementation(() => { throw new Error('Storage blocked'); });
-    render(<ThemeSelector />);
+    render(<Switch />);
     expect(theme('System')).toBeChecked();
     fireEvent.click(theme('Dark'));
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');

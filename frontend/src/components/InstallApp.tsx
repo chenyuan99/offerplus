@@ -1,61 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { Download, Share } from 'lucide-react';
+import type { useInstallOffer } from '../hooks/useInstallOffer';
 
-interface InstallPrompt extends Event {
-  prompt(): Promise<void>;
-}
-
-function isAppleMobile() {
-  return /iPhone|iPad|iPod/.test(navigator.userAgent)
-    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-}
-
-function isStandalone() {
-  return globalThis.matchMedia('(display-mode: standalone)').matches
-    || ('standalone' in navigator && navigator.standalone === true);
-}
-
-//= openspec/changes/fix-pwa-installation/specs/pwa/spec.md#requirement-app-installation
-//# The app SHALL offer native installation when available, show iOS installation instructions and hide the action in standalone mode or after installation.
-export function InstallApp() {
-  const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
-  const [installed, setInstalled] = useState(isStandalone);
+export function InstallApp({ offer, inMenu = false }: Readonly<{
+  offer: ReturnType<typeof useInstallOffer>;
+  inMenu?: boolean;
+}>) {
   const instructions = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const mode = globalThis.matchMedia('(display-mode: standalone)');
-    function offer(event: Event) {
-      event.preventDefault();
-      setPrompt(event as InstallPrompt);
-    }
-    function hide() {
-      setPrompt(null);
-      setInstalled(true);
-    }
-    function updateMode() {
-      if (mode.matches) hide();
-    }
-    globalThis.addEventListener('beforeinstallprompt', offer);
-    globalThis.addEventListener('appinstalled', hide);
-    mode.addEventListener('change', updateMode);
-    return () => {
-      globalThis.removeEventListener('beforeinstallprompt', offer);
-      globalThis.removeEventListener('appinstalled', hide);
-      mode.removeEventListener('change', updateMode);
-    };
-  }, []);
-
-  if (installed || (!prompt && !isAppleMobile())) return null;
-
-  function install() {
-    if (!prompt) {
-      instructions.current?.showModal();
-      return;
-    }
-    // A prompt can only be used once, even when the user dismisses it.
-    setPrompt(null);
-    void prompt.prompt().catch(error => console.warn('Install prompt unavailable', error));
-  }
+  if (!offer) return null;
 
   return (
     <>
@@ -63,11 +15,15 @@ export function InstallApp() {
         type="button"
         aria-label="Install OfferPlus"
         title="Install OfferPlus"
-        className="inline-flex min-h-10 min-w-9 items-center justify-center gap-1.5 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2"
-        onClick={install}
+        className={inMenu
+          ? "flex min-h-11 w-full items-center rounded-md px-3 hover:bg-gray-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#861F41]"
+          : "inline-flex min-h-10 min-w-9 items-center justify-center gap-1.5 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#861F41]"}
+        onClick={offer === 'instructions' ? () => instructions.current?.showModal() : offer}
       >
-        <Download className="size-5" aria-hidden="true" />
-        <span className="hidden sm:inline lg:hidden 2xl:inline">Install</span>
+        {inMenu ? 'Install OfferPlus' : <>
+          <Download className="size-5" aria-hidden="true" />
+          <span className="hidden sm:inline lg:hidden 2xl:inline">Install</span>
+        </>}
       </button>
       <dialog ref={instructions} aria-labelledby="install-title"
         className="m-auto w-80 max-w-[90vw] rounded-xl bg-white p-6 text-gray-900 shadow-xl backdrop:bg-black/40">
@@ -78,7 +34,7 @@ export function InstallApp() {
           <li>Turn on <strong>Open as Web App</strong> if shown, then tap <strong>Add</strong>.</li>
         </ol>
         <form method="dialog">
-          <button type="submit" className="w-full rounded-md bg-[#861F41] py-2 font-medium text-white">Done</button>
+          <button type="submit" className="w-full rounded-md bg-[#861F41] py-2 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#861F41]">Done</button>
         </form>
       </dialog>
     </>

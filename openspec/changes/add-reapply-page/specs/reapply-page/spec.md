@@ -2,7 +2,7 @@
 
 ### Requirement: Reapply page
 
-Signed-in users SHALL manage employer cooldowns on a Reapply page reached from the account menu and the dashboard.
+Signed-in users SHALL manage employer cooldowns on a Reapply page reached from the main navigation and the dashboard.
 
 #### Scenario: Open the page
 
