@@ -15,6 +15,14 @@ def source_file(value, root):
     return file.as_posix(), len(file.read_bytes().splitlines())
 
 
+def parse_line_record(value, name, limit):
+    number, *fields = value.split(",")
+    number = int(number)
+    if not name or not 1 <= number <= limit:
+        raise ValueError(f"Invalid line for {name}: {number}")
+    return number, fields
+
+
 def collect(records, root):
     lines = defaultdict(dict)
     branches = defaultdict(dict)
@@ -26,10 +34,7 @@ def collect(records, root):
         elif kind == "end_of_record":
             name, limit = None, 0
         elif kind in ("DA", "BRDA"):
-            number, *fields = value.split(",")
-            number = int(number)
-            if not name or not 1 <= number <= limit:
-                raise ValueError(f"Invalid line for {name}: {number}")
+            number, fields = parse_line_record(value, name, limit)
             if kind == "DA":
                 lines[name][number] = lines[name].get(number, False) or int(fields[0]) > 0
             else:

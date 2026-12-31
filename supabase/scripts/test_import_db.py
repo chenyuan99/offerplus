@@ -20,8 +20,10 @@ def test_import_continues_after_duplicate_and_reports_unexpected_errors(tmp_path
     import_dump(dump)
     assert cursor.execute.call_args_list[:3] == [call("SELECT 1"), call("SELECT 2"), call("SELECT 3")]
     output = capsys.readouterr().out
-    assert "already exists" not in output and "Error at statement 2: unavailable" in output
-    assert "Successful: 1" in output and "Skipped/Failed: 2" in output
+    assert "already exists" not in output
+    assert "Error at statement 2: unavailable" in output
+    assert "Successful: 1" in output
+    assert "Skipped/Failed: 2" in output
     cursor.close.assert_called_once()
     connection.close.assert_called_once()
     with pytest.raises(SystemExit, match="1"):
@@ -39,7 +41,8 @@ def test_profile_setup_enables_owner_policies_and_reports_incomplete_install(mon
     with pytest.raises(SystemExit, match="1"):
         create()
     output = capsys.readouterr().out
-    assert "denied" in output and "setup complete" not in output
+    assert "denied" in output
+    assert "setup complete" not in output
     assert cursor.execute.call_count == 2
     cursor.reset_mock(side_effect=True)
     create()

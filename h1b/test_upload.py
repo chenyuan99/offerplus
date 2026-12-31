@@ -81,7 +81,8 @@ def test_verification_redacts_samples_and_aggregates_unknown_status(offline, cap
         "CASE_NUMBER": "hidden-id", "EMPLOYER_NAME": "hidden-name", "CASE_STATUS": "CERTIFIED",
         "PREVAILING_WAGE": "invalid", "RECEIVED_DATE": "2025-01-01", "JOB_TITLE": " ",
     })
-    assert record["prevailing_wage"] is None and record["job_title"] is None
+    assert record["prevailing_wage"] is None
+    assert record["job_title"] is None
     assert record["received_date"] == "2025-01-01"
     select = offline.table.return_value.select.return_value
     select.execute.side_effect = [SimpleNamespace(count=2), SimpleNamespace(data=[record, {}]),
@@ -90,7 +91,8 @@ def test_verification_redacts_samples_and_aggregates_unknown_status(offline, cap
     assert upload.verify_upload(offline)
     output = capsys.readouterr().out
     assert "hidden-" not in output
-    assert "Unknown: 1" in output and "CERTIFIED: 1" in output
+    assert "Unknown: 1" in output
+    assert "CERTIFIED: 1" in output
     assert not upload.verify_upload(offline)
 
 
