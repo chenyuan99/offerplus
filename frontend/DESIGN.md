@@ -317,7 +317,11 @@ Check new surfaces, text, borders and focus indicators in both modes. The [theme
 
 ## Applications dashboard
 
-Keep Add application and Import from Simplify together in the header. On narrow screens place the pair below the title and archive link. Let the import preview take the full width. Keep search and Stats above the list. Stats toggles the seven count tiles. Place the expandable Confirmed outcomes by resume section below the list and pagination.
+Keep Add application and Import from Simplify together in the header. On narrow screens place the pair below the title and archive link. Let the import preview take the full width. Place the expandable Confirmed outcomes by resume section below the list and pagination.
+
+Above current and archived applications, show search with plain text status buttons in this order — All, Applied, In progress, OA, VO, Interview, Offers, Rejected. Underline the selected button in the brand color and set `aria-pressed`. Use the brand focus outline. Below 768 px, show a labeled native select under search. Keep the existing badges on application rows.
+
+Count matches across all pages of the current search and view, before applying the status. Both `?status=offer` and `?status=accepted` select Offers. Keep other URL parameters intact. Start on page one after a filter change and offer to clear both controls when the combination has no matches.
 
 Use the main navigation for Saved Jobs and Reapply. Keep employer cooldown actions on their rows. The list reloads on return and offers Retry if loading fails.
 

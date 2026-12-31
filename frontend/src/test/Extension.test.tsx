@@ -29,10 +29,10 @@ test('dashboard refreshes on focus after a confirmed submission', async () => {
     </MemoryRouter>,
   )
   await waitFor(() => expect(order).toHaveBeenCalledTimes(1))
-  expect(screen.queryByText('Total')).toBeNull()
+  expect(await screen.findByRole('button', { name: 'All 0' })).toBeVisible()
   fireEvent.focus(window)
   expect(await screen.findByText('Engineer')).toBeTruthy()
-  expect(screen.getByText('Total').parentElement?.textContent).toContain('1')
+  expect(screen.getByRole('button', { name: 'All 1' })).toBeVisible()
 })
 
 test('saved list links to the application and revokes only on confirmation', async () => {
