@@ -54,9 +54,9 @@ export function SimplifyImport({ onImported }: Readonly<{ onImported: () => void
     setResult('');
   }
   return (
-    <section className="mb-4">
+    <section className="contents">
       <button
-        className="min-h-11 rounded-lg border border-gray-300 bg-white px-4 font-medium text-gray-900 hover:bg-gray-50"
+        className="min-h-11 rounded-lg border border-gray-300 bg-white px-3 font-medium text-gray-900 hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#861F41]"
         aria-expanded={open}
         disabled={busy}
         onClick={() => (open ? close() : setOpen(true))}
@@ -64,7 +64,7 @@ export function SimplifyImport({ onImported }: Readonly<{ onImported: () => void
         Import from Simplify
       </button>
       {open && (
-        <div className="mt-3 space-y-3 rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-900">
+        <div className="w-full min-w-0 space-y-3 rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-900">
           <h2 className="font-semibold">Import Simplify CSV</h2>
           <p>
             Choose your application CSV (up to 2 MiB / 2,000 rows). Review it before importing. Existing

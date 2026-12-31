@@ -315,6 +315,12 @@ Check new surfaces, text, borders and focus indicators in both modes. The [theme
 </div>
 ```
 
+## Applications dashboard
+
+Keep Add application and Import from Simplify together in the header. On narrow screens place the pair below the title and archive link. Let the import preview take the full width. Keep search and Stats above the list. Stats toggles the seven count tiles. Place the expandable Confirmed outcomes by resume section below the list and pagination.
+
+Use the main navigation for Saved Jobs and Reapply. Keep employer cooldown actions on their rows. The list reloads on return and offers Retry if loading fails.
+
 ## Status badges
 
 [applicationStatus](src/lib/applicationStatus.ts) is the single status map. It gives each [ApplicationStatus](src/types/supabase.ts) value a label and badge colors. Use `getStatusStyle` in the dashboard, [JobList](src/components/JobList.tsx), company pages, the landing preview and any new view that shows an application status. It also accepts display strings such as `In Progress`. Unrecognized values keep their own text and use gray. Always show the label so the status is clear without color.

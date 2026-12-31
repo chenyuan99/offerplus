@@ -1,12 +1,12 @@
 import '@testing-library/jest-dom/vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import { expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { Dashboard } from '../pages/Dashboard';
 import type { ApplicationInsert } from '../types/supabase';
 
 vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
-vi.mock('../career/History', () => ({ Outcomes: () => null, Timeline: () => null }));
 
 const { rows, insert } = vi.hoisted(() => {
   const rows: ApplicationInsert[] = [];
@@ -16,6 +16,8 @@ const { rows, insert } = vi.hoisted(() => {
   });
   return { rows, insert };
 });
+
+beforeEach(() => { rows.length = 0; });
 
 vi.mock('../lib/supabase', () => {
   const user = { id: 'signed-in' };
@@ -29,8 +31,17 @@ vi.mock('../lib/supabase', () => {
   };
   return {
     supabase: {
-      from: (table: string) =>
-        table === 'applications' ? query : { select: () => ({ eq: () => ({ data: [] }) }) },
+      from: (table: string) => {
+        if (table === 'applications') return query;
+        if (table === 'resume_events') {
+          const outcomes = {
+            eq: () => outcomes,
+            not: () => ({ data: [{ version_name: 'Systems', outcome: 'Interview' }] }),
+          };
+          return { select: () => outcomes };
+        }
+        return { select: () => ({ eq: () => ({ data: [] }) }) };
+      },
       auth: {
         getSession: async () => ({ data: { session: { user } } }),
         getUser: async () => ({ data: { user } }),
@@ -68,4 +79,49 @@ it('imports the example once and refreshes the dashboard without overwriting edi
   expect(insert).toHaveBeenCalledOnce();
   expect(rows[0].notes).toBe('Edited');
   expect(screen.getAllByRole('button', { name: 'Edit Engineer, Backend at Example Labs' })).toHaveLength(1);
+});
+
+//= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-dashboard-controls
+//# The dashboard SHALL place Import from Simplify beside Add application and confirmed outcomes after the application list, keeping search and Stats without duplicate Saved jobs, Reapply or manual Refresh controls.
+it('groups capture actions, keeps Stats and opens outcomes below pagination by keyboard', async () => {
+  const user = userEvent.setup();
+  const data = Array.from({ length: 11 }, (_, id) => ({
+    user_id: 'signed-in', status: 'applied' as const, job_title: 'Developer ' + id, company_name: 'Example',
+    company_link: '', job_link: '', date_applied: '2026-01-01',
+  }));
+  rows.push(...data);
+  render(<MemoryRouter><Routes>
+    <Route path="/" element={<Dashboard />} />
+    <Route path="/add-application" element={<h1>Application form</h1>} />
+  </Routes></MemoryRouter>);
+  const add = await screen.findByRole('button', { name: 'Add application' });
+  const upload = screen.getByRole('button', { name: 'Import from Simplify' });
+  expect(add.parentElement).toContainElement(upload);
+  add.focus();
+  await user.tab();
+  expect(upload).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(screen.getByLabelText(/Simplify CSV file/)).toBeVisible();
+  await user.keyboard(' ');
+  expect(screen.queryByLabelText(/Simplify CSV file/)).toBeNull();
+
+  expect(screen.queryByRole('link', { name: 'Reapply' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Saved jobs|Refresh/i })).toBeNull();
+  const stats = screen.getByRole('button', { name: 'Toggle statistics' });
+  expect(screen.getByText('Total').nextElementSibling).toHaveTextContent('11');
+  await user.click(stats);
+  expect(screen.queryByText('Total')).toBeNull();
+  expect(screen.getAllByRole('listitem')).toHaveLength(10);
+  await user.click(stats);
+  expect(screen.getByText('Total')).toBeVisible();
+  const outcomes = screen.getByRole('button', { name: 'Confirmed outcomes by resume' });
+  const next = screen.getByRole('button', { name: 'Next' });
+  expect(next.compareDocumentPosition(outcomes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  outcomes.focus();
+  await user.keyboard('{Enter}');
+  expect(await screen.findByText(/Version · Systems/)).toBeVisible();
+  await user.keyboard(' ');
+  expect(outcomes).toHaveAttribute('aria-expanded', 'false');
+  await user.click(add);
+  expect(screen.getByRole('heading', { name: 'Application form' })).toBeVisible();
 });
