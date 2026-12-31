@@ -131,3 +131,41 @@ The dashboard SHALL fetch an original only on explicit request and deliver only 
 
 - **WHEN** either request finishes after the selection or account becomes inactive
 - **THEN** neither a file nor an error is delivered and a fresh request remains possible
+
+### Requirement: Compact application summaries
+
+Each compact summary SHALL show company, role, plain status text with muted Rejected, applied date, submitted resume reference and independent Edit and disclosure controls.
+
+#### Scenario: Scan a page
+
+- **WHEN** ten applications are closed at 1440 × 900
+- **THEN** all ten rows and pagination fit below navigation and filters with no status badges
+
+#### Scenario: Small screen or missing reference
+
+- **WHEN** a narrow row has long values or no confirmed submission
+- **THEN** the submitted reference wraps or shows its unconfirmed or unavailable state, and Edit and archive Restore work without changing disclosure
+
+#### Scenario: Restore a long role on a phone
+
+- **WHEN** the user restores a role with unbroken company and role names at 320 px
+- **THEN** the full confirmation wraps inside the archive header without horizontal scrolling
+
+### Requirement: Application next step
+
+Each summary SHALL show at most one next step for preparation, cooldown or review and none for offers or accepted offers.
+
+#### Scenario: Preparation
+
+- **WHEN** an interview, OA or VO has a matching cooldown or no submitted reference
+- **THEN** the application still opens its JobGPT preparation
+
+#### Scenario: Cooldown
+
+- **WHEN** a rejected role has a known employer or a pending application has a current cooldown
+- **THEN** Reapply receives the employer and the link shows the current cooldown or offers to set one after rejection
+
+#### Scenario: Review or no action
+
+- **WHEN** no preparation or cooldown applies
+- **THEN** Applied and In progress link to ResumeGPT for match review with a matching opportunity reference or job description review without one, while offers and rejections without an employer have no step

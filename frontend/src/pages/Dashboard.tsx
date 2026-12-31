@@ -4,7 +4,7 @@ import { Panel, useRead } from '../career/ui';
 import { OriginalDownload } from '../career/OriginalDownload';
 import { useContext, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Archive, CalendarClock, Plus, Search, ChevronDown, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
+import { Archive, CalendarClock, Plus, Search, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import type { Application, ApplicationStatus } from '../types/supabase';
 import { supabase } from '../lib/supabase';
 import { OwlfferLoader } from '../components/OwlfferLoader';
@@ -13,11 +13,11 @@ import { ApplicationNotice } from '../components/ApplicationNotice';
 import { useCooldowns } from '../hooks/useCooldowns';
 import { cooldownTag, findCooldown, type Cooldown } from '../utils/cooldowns';
 import { SimplifyImport } from '../components/SimplifyImport';
-import { CompanyLogo } from '../components/CompanyLogo';
+import { ApplicationSummary, ApplicationSummaryHeading } from '../components/ApplicationSummary';
 import { companies } from '../interview/companies';
 import { applicationEmployer } from '../utils/companyLogo';
 
-import { displayDate, website } from '../utils/applicationTracker';
+import { website } from '../utils/applicationTracker';
 import { getStatusStyle } from '../lib/applicationStatus';
 import { opportunityHref } from '../services/resumeOpportunity';
 
@@ -293,19 +293,23 @@ function ApplicationList({ archived, account }: Readonly<{ archived: boolean; ac
         {/* Application list */}
         {(!error || applications.length > 0) && <div className="bg-white rounded-lg shadow-sm overflow-hidden">
           {paginatedApplications.length > 0 ? (
-            <ul className="divide-y divide-gray-200">
-              {paginatedApplications.map(app => (
-                <ApplicationRow key={app.id} app={app} tone={getStatusStyle(app.status).className} cooldowns={cooldowns}
-                  expanded={expanded === app.id}
-                  onToggle={() => setSelection(expanded === app.id ? null : { key: location.key, id: app.id })}
-                  restore={archived ? () => void restore(app) : undefined} restoring={restoring}
-                  edit={() => navigate(`/edit/${app.id}`)}>
-                  <ApplicationDetails key={JSON.stringify([account, app.id, app.resume_confirmations?.event_id,
-                    app.resume_confirmations?.resume_versions.id, app.application_resume_versions?.resume_versions?.id])}
-                    app={app} resumeUnavailable={resumeUnavailable} />
-                </ApplicationRow>
-              ))}
-            </ul>
+            <>
+              <ApplicationSummaryHeading archived={archived} />
+              <ul className="divide-y divide-gray-200">
+                {paginatedApplications.map(app => (
+                  <ApplicationRow key={app.id} app={app} tone={getStatusStyle(app.status).className} cooldowns={cooldowns}
+                    resumeUnavailable={resumeUnavailable}
+                    expanded={expanded === app.id}
+                    onToggle={() => setSelection(expanded === app.id ? null : { key: location.key, id: app.id })}
+                    restore={archived ? () => void restore(app) : undefined} restoring={restoring}
+                    edit={() => navigate(`/edit/${app.id}`)}>
+                    <ApplicationDetails key={JSON.stringify([account, app.id, app.resume_confirmations?.event_id,
+                      app.resume_confirmations?.resume_versions.id, app.application_resume_versions?.resume_versions?.id])}
+                      app={app} resumeUnavailable={resumeUnavailable} />
+                  </ApplicationRow>
+                ))}
+              </ul>
+            </>
           ) : (
             <EmptyApplications reading={reading} archived={archived} search={search}
               statusFilter={statusFilter} clearFilters={() => { setSearch(''); selectStatus(''); }} />
@@ -379,7 +383,7 @@ function ApplicationHeader({ archived, restoreMessage, onImported }: Readonly<{
       {archived && (
         <div className="mb-5 space-y-2 text-sm text-gray-600">
           <p>Applications move here after three months without a response. Restored applications stay on your main list.</p>
-          <output className="block font-medium text-gray-900">{restoreMessage}</output>
+          <output className="block font-medium text-gray-900 wrap-anywhere">{restoreMessage}</output>
         </div>
       )}
     </>
@@ -519,6 +523,7 @@ function EmployerCooldown({ app, employer, cooldowns }: Readonly<CooldownProps>)
 interface RowProps {
   app: TrackedApplication;
   tone: string;
+  resumeUnavailable?: boolean;
   cooldowns: Cooldown[];
   edit: () => void;
   restore?: () => void;
@@ -532,58 +537,15 @@ interface RowProps {
 export function ApplicationRow({ children, ...props }: Readonly<RowProps & { children: ReactNode }>) {
   const detailsId = useId();
   return (
-    <li className="grid grid-cols-1 items-center gap-x-3 gap-y-2 p-4 md:grid-cols-[minmax(0,1fr)_8rem_10rem] md:px-6 lg:grid-cols-[minmax(0,1fr)_8rem_10rem_auto]">
+    <li>
       <ApplicationSummary {...props} detailsId={detailsId} />
-      <div id={detailsId} hidden={!props.expanded} className="col-span-full min-w-0">
-        {props.expanded && children}
+      <div id={detailsId} hidden={!props.expanded} className="min-w-0 px-3 lg:px-4">
+        {props.expanded && <>
+          <EmployerCooldown app={props.app} employer={applicationEmployer(props.app)} cooldowns={props.cooldowns} />
+          {children}
+        </>}
       </div>
     </li>
-  );
-}
-
-//= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-employer-logos
-//# The dashboard SHALL use the employer website or name for the logo and show employer initials if the image is unavailable.
-function ApplicationSummary({ app, tone, edit, restore, restoring, cooldowns, expanded, onToggle, detailsId }:
-  Readonly<RowProps & { detailsId: string }>) {
-  const company = website(app.company_link);
-  const employer = applicationEmployer(app);
-  const name = employer || 'Company';
-  return (
-    <>
-      <div className="flex min-w-0 items-start gap-3">
-        <CompanyLogo companyName={employer} companyLink={app.company_link} className="shrink-0" />
-        <div className="min-w-0 wrap-anywhere">
-          <p className="font-semibold text-gray-900">
-            {company ? <a href={company.href} target="_blank" rel="noopener noreferrer" className="hover:underline">{name}</a> : name}
-          </p>
-          <p className="text-sm text-gray-600">
-            {app.job_title}
-          </p>
-          <EmployerCooldown app={app} employer={employer} cooldowns={cooldowns} />
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 md:contents">
-        <span className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${tone}`}>{getStatusStyle(app.status).label}</span>
-        <p className="text-sm text-gray-600"><span className="sr-only">Applied </span>{displayDate(app.date_applied)}</p>
-      </div>
-      <div className="col-span-full -mx-2 flex flex-wrap items-center text-sm font-medium text-[#861F41] lg:col-auto lg:mx-0 lg:text-base">
-        {restore && (
-          <button type="button" onClick={restore} disabled={restoring !== null}
-            aria-label={`Restore ${app.job_title} at ${name}`}
-            className="min-h-11 px-2 font-semibold hover:underline disabled:opacity-50">
-            {restoring === app.id ? 'Restoring…' : 'Restore'}
-          </button>
-        )}
-        <button type="button" onClick={edit} aria-label={`Edit ${app.job_title} at ${name}`}
-          className="min-h-11 px-2 hover:underline">Edit</button>
-        <button type="button" aria-expanded={expanded} aria-controls={detailsId}
-          aria-label={`Details for ${app.job_title} at ${name}`}
-          onClick={event => { event.currentTarget.focus({ preventScroll: true }); onToggle(); }}
-          className="inline-flex min-h-11 items-center gap-1 px-2 hover:underline focus-visible:outline-2 focus-visible:outline-[#861F41]">
-          Details <ChevronDown aria-hidden="true" className={expanded ? 'size-4 rotate-180' : 'size-4'} />
-        </button>
-      </div>
-    </>
   );
 }
 
