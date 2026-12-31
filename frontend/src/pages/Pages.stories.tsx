@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { BrowserRouter } from 'react-router-dom';
+import { useState } from 'react';
+import { ApplicationDetailLayout, ApplicationRow } from './Dashboard';
 import { getStatusStyle } from '../lib/applicationStatus';
 
 const meta = {
@@ -143,60 +145,52 @@ export const RegisterLayout: Story = {
   ),
 };
 
+type DetailState = 'closed' | 'open' | 'loading' | 'unavailable' | 'unlinked';
+
+function DashboardExample({ state }: Readonly<{ state: DetailState }>) {
+  const [expanded, setExpanded] = useState(state !== 'closed');
+  const [editing, setEditing] = useState(false);
+  const user_id = 'synthetic';
+  const app = {
+    id: 1, user_id, company_name: 'Northwind Labs', job_title: 'Platform Engineer', status: 'interview' as const,
+    company_link: '', job_link: 'https://example.test/role', date_applied: '2026-02-11', created_at: '', updated_at: '',
+    application_resume_versions: state === 'unlinked' ? null : { resume_versions: { user_id, id: 'draft', name: 'March draft' } },
+    resume_confirmations: state === 'unlinked' ? null : {
+      application_id: 1, event_id: null, resume_versions: { user_id, id: 'sent', name: 'February submission' },
+    },
+  };
+  return (
+    <main className="min-h-screen bg-gray-50 p-4 sm:p-8">
+      <h1 className="mb-4 text-2xl font-bold">Applications</h1>
+      <ul className="rounded-lg bg-white shadow-sm">
+        <ApplicationRow app={app} tone={getStatusStyle(app.status).className} cooldowns={[]} restoring={null}
+          edit={() => setEditing(true)} expanded={expanded} onToggle={() => setExpanded(!expanded)}>
+          <ApplicationDetailLayout app={app} resumeUnavailable={state === 'unavailable'} description={{ value: '', error: '' }}>
+            {state === 'loading' && <p role="status">Loading submitted resume…</p>}
+            {state === 'unavailable' && <p role="alert">Unable to load this resume. Reopen details to retry.</p>}
+            {state === 'unlinked' && <p>No recorded submissions.</p>}
+            {['closed', 'open'].includes(state) && <>
+              <h4 className="font-semibold">Submitted resume text</h4>
+              <p>Platform engineer building reliable services.</p>
+              <h4 className="font-semibold">Submission activity</h4>
+              <p>2026-02-11 · employer · Portal</p>
+            </>}
+          </ApplicationDetailLayout>
+        </ApplicationRow>
+      </ul>
+      {editing && <p role="status">Edit Platform Engineer at Northwind Labs</p>}
+    </main>
+  );
+}
+
 export const DashboardLayout: Story = {
-  render: () => (
-    <div className="min-h-screen bg-gray-50">
-      <DashboardNavigation />
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <p className="text-gray-600 text-sm">Total Applications</p>
-            <p className="text-3xl font-bold text-gray-900 mt-2">24</p>
-          </div>
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <p className="text-gray-600 text-sm">In Progress</p>
-            <p className="text-3xl font-bold text-blue-600 mt-2">8</p>
-          </div>
-          <div className="bg-white rounded-lg shadow-sm p-6">
-            <p className="text-gray-600 text-sm">Interviews</p>
-            <p className="text-3xl font-bold text-green-600 mt-2">5</p>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg shadow-sm">
-          <div className="px-6 py-4 border-b border-gray-200">
-            <h3 className="text-lg font-semibold text-gray-900">Recent Applications</h3>
-          </div>
-          <div className="divide-y">
-            {[
-              { company: 'Google', position: 'Software Engineer', date: '2024-01-15', status: 'Interview' },
-              { company: 'Microsoft', position: 'Product Manager', date: '2024-01-14', status: 'Applied' },
-              { company: 'Amazon', position: 'Data Engineer', date: '2024-01-13', status: 'Rejected' },
-              { company: 'Apple', position: 'iOS Developer', date: '2024-01-12', status: 'Applied' },
-              { company: 'Meta', position: 'ML Engineer', date: '2024-01-11', status: 'Interview' },
-            ].map((app) => (
-              <div key={app.company} className="px-6 py-4 flex justify-between items-center">
-                <div>
-                  <p className="font-medium text-gray-900">{app.company}</p>
-                  <p className="text-sm text-gray-600">{app.position}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-600">{app.date}</p>
-                  <span
-                    className={`inline-block mt-1 px-2 py-1 text-xs font-semibold rounded-full ${getStatusStyle(app.status).className}`}
-                  >
-                    {getStatusStyle(app.status).label}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  ),
+  render: () => <DashboardExample state="closed" />,
+  play: ({ canvasElement }) => canvasElement.querySelector<HTMLButtonElement>('button[aria-expanded]')?.focus(),
 };
+export const ApplicationOpen: Story = { render: () => <DashboardExample state="open" /> };
+export const ApplicationLoading: Story = { render: () => <DashboardExample state="loading" /> };
+export const ApplicationUnavailable: Story = { render: () => <DashboardExample state="unavailable" /> };
+export const ApplicationUnlinked: Story = { render: () => <DashboardExample state="unlinked" /> };
 
 export const EmptyDashboard: Story = {
   render: () => (

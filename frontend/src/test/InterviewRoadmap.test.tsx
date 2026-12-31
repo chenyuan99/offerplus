@@ -4,17 +4,17 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import InterviewRoadmap, { PracticeCompletion } from '../interview/InterviewRoadmap';
 import { problems } from '../interview/catalog';
-import { Dashboard } from '../pages/Dashboard';
+import { VerifiedDashboard } from './VerifiedDashboard';
 
 vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 vi.mock('../components/CompanyLogo', () => ({ CompanyLogo: () => null }));
 vi.mock('../lib/supabase', () => ({
   supabase: {
-    from: () => ({ select: () => ({ eq: () => ({ order: async () => ({ data: [
-      { id: 42, company_name: ' pimco ', job_title: 'Data Engineer', status: 'interview', date_applied: '2026-05-03' },
-      { id: 43, company_name: 'Example Labs', job_title: 'Backend Developer', status: 'oa', date_applied: '2026-05-02' },
-      { id: 44, company_name: 'Example Labs', job_title: 'Team Lead', status: 'vo', date_applied: '2026-05-01' },
-      { id: 45, company_name: 'Example Labs', job_title: 'Analyst', status: 'applied', date_applied: '2026-04-30' },
+    from: () => ({ select: () => ({ eq: () => ({ data: [], eq() { return this; }, order: async () => ({ data: [
+      { id: 42, user_id: 'owner', company_name: ' pimco ', job_title: 'Data Engineer', status: 'interview', date_applied: '2026-05-03' },
+      { id: 43, user_id: 'owner', company_name: 'Example Labs', job_title: 'Backend Developer', status: 'oa', date_applied: '2026-05-02' },
+      { id: 44, user_id: 'owner', company_name: 'Example Labs', job_title: 'Team Lead', status: 'vo', date_applied: '2026-05-01' },
+      { id: 45, user_id: 'owner', company_name: 'Example Labs', job_title: 'Analyst', status: 'applied', date_applied: '2026-04-30' },
     ] }) }) }) }),
   },
 }));
@@ -38,12 +38,15 @@ function openPlan(url = '/interview/roadmap') {
 //= openspec/changes/add-interview-hub/specs/interview-hub/spec.md#requirement-private-roadmap
 //# Users SHALL be able to plan and track practice locally without publishing application details.
 it('passes only a generic track from an active interview, assessment or onsite', async () => {
-  render(<MemoryRouter><Dashboard /></MemoryRouter>);
-  const links = await screen.findAllByRole('link', { name: 'Practice' });
-  expect(screen.getByRole('link', { name: 'PIMCO practice guide' })).toHaveAttribute('href', '/interview/company/pimco');
-  expect(links.map(link => link.getAttribute('href'))).toEqual([
-    '/interview/roadmap?track=data', '/interview/roadmap?track=systems', '/interview/roadmap?track=leadership',
-  ]);
+  render(<MemoryRouter><VerifiedDashboard /></MemoryRouter>);
+  const buttons = await screen.findAllByRole('button', { name: /Details for/ });
+  for (const [index, track] of ['data', 'systems', 'leadership'].entries()) {
+    fireEvent.click(buttons[index]);
+    expect(screen.getByRole('link', { name: 'Practice' })).toHaveAttribute('href', '/interview/roadmap?track=' + track);
+    if (!index) expect(screen.getByRole('link', { name: 'PIMCO practice guide' })).toHaveAttribute('href', '/interview/company/pimco');
+  }
+  fireEvent.click(buttons[3]);
+  expect(screen.queryByRole('link', { name: 'Practice' })).toBeNull();
   expect(values.size).toBe(0);
 });
 

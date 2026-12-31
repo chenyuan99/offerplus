@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, parsePath, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApplicationForm } from '../components/ApplicationForm';
-import { Dashboard } from '../pages/Dashboard';
+import { VerifiedDashboard } from './VerifiedDashboard';
 import { EditApplication } from '../pages/EditApplication';
 
 const db = vi.hoisted(() => ({
@@ -12,12 +12,12 @@ vi.mock('../services/api', () => ({ applicationsService: { create: db.create } }
 vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 vi.mock('../lib/supabase', () => ({
   supabase: { from: () => ({
-    select: () => ({ order: db.list, eq: () => ({ order: db.list, single: db.read }) }),
+    select: () => ({ order: db.list, eq: () => ({ eq: () => ({ order: db.list }), data: [], order: db.list, single: db.read }) }),
     update: () => ({ eq: () => ({ eq: db.matchStatus }) }),
   }) },
 }));
 
-const row = { id: 1, company_name: 'Example', job_title: 'Engineer', date_applied: '2026-01-05', status: 'applied' };
+const row = { id: 1, user_id: 'owner', company_name: 'Example', job_title: 'Engineer', date_applied: '2026-01-05', status: 'applied' };
 const owl = (mood: string) => document.querySelector(`[data-owlffer="${mood}"]`);
 
 beforeEach(() => {
@@ -37,7 +37,7 @@ afterEach(() => {
 function openTracker(url: string, state?: { notice: string }) {
   render(<MemoryRouter initialEntries={[{ ...parsePath(url), state }]}>
     <Routes>
-      <Route path="/dashboard" element={<Dashboard />} />
+      <Route path="/dashboard" element={<VerifiedDashboard />} />
       <Route path="/edit/:id" element={<EditApplication />} />
       <Route path="/add-application" element={<ApplicationForm />} />
     </Routes>

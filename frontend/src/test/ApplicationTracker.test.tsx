@@ -4,7 +4,7 @@ import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApplicationForm } from '../components/ApplicationForm';
 import { CompanyLogo } from '../components/CompanyLogo';
-import { Dashboard } from '../pages/Dashboard';
+import { VerifiedDashboard } from './VerifiedDashboard';
 import { displayDate, website } from '../utils/applicationTracker';
 
 afterEach(() => vi.unstubAllEnvs());
@@ -13,18 +13,18 @@ const { create, order } = vi.hoisted(() => ({ create: vi.fn(), order: vi.fn() })
 vi.mock('../services/api', () => ({ applicationsService: { create } }));
 vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 vi.mock('../lib/supabase', () => ({
-  supabase: { from: () => ({ select: () => ({ order, eq: () => ({ order }) }) }) },
+  supabase: { from: () => ({ select: () => ({ order, eq: () => ({ eq: () => ({ order }), order, data: [] }) }) }) },
 }));
 
 //= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-application-list
 //# The dashboard SHALL expose Edit for each role on phones and count pending applications separately from offers received.
 it('counts pending roles and offers, searches by employer and opens the matching editor', async () => {
   order.mockResolvedValue({ data: ['interview', 'accepted', 'offer', 'rejected'].map((status, id) => ({
-    id, status, company_name: 'Company ' + id, job_title: 'Engineer', company_link: null,
+    id, user_id: 'owner', status, company_name: 'Company ' + id, job_title: 'Engineer', company_link: null,
     date_applied: '2026-01-01', job_link: 'javascript:void(0)',
   })) });
   render(<MemoryRouter><Routes>
-    <Route path="/" element={<Dashboard />} />
+    <Route path="/" element={<VerifiedDashboard />} />
     <Route path="/edit/1" element={<h1>Editing offer</h1>} />
   </Routes></MemoryRouter>);
   expect(await screen.findByRole('button', { name: 'Interview 1' })).toBeVisible();
@@ -58,9 +58,9 @@ it('persists date, status and both links', async () => {
 
 it('preserves imported employer text without turning it into a link', async () => {
   order.mockResolvedValue({ data: [{
-    id: 42, status: 'applied', company_link: 'Atlas Software', job_title: 'Analyst', date_applied: '2026-01-01',
+    id: 42, user_id: 'owner', status: 'applied', company_link: 'Atlas Software', job_title: 'Analyst', date_applied: '2026-01-01',
   }] });
-  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  render(<MemoryRouter><VerifiedDashboard /></MemoryRouter>);
   expect(await screen.findByRole('button', { name: 'Edit Analyst at Atlas Software' })).toBeVisible();
   expect(screen.getByText('Atlas Software').closest('a')).toBeNull();
 });
@@ -81,10 +81,10 @@ it('looks up name-only employers and uses their initials when the logo is missin
     ['Huxley', 'H'], ['Waymo', 'W'],
   ];
   order.mockResolvedValue({ data: employers.map(([name], id) => ({
-    id, company_name: name, company_link: null, job_title: 'Engineer', status: 'applied',
+    id, user_id: 'owner', company_name: name, company_link: null, job_title: 'Engineer', status: 'applied',
     date_applied: '2026-08-01',
   })) });
-  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  render(<MemoryRouter><VerifiedDashboard /></MemoryRouter>);
   for (const [name, initials] of employers) {
     const image = await screen.findByRole('img', { name: name + ' logo' });
     expect(image).toHaveAttribute('width', '40');
@@ -131,14 +131,14 @@ it('handles website imports without a scheme and keeps query parameters out of l
 });
 
 const trackedRole = {
-  id: 1, company_name: 'Atlas', job_title: 'Backend Engineer',
+  id: 1, user_id: 'owner', company_name: 'Atlas', job_title: 'Backend Engineer',
   status: 'applied', date_applied: '2026-01-01',
 };
 
 it('opens the application form from the first application prompt', async () => {
   order.mockResolvedValue({ data: [] });
   render(<MemoryRouter><Routes>
-    <Route path="/" element={<Dashboard />} />
+    <Route path="/" element={<VerifiedDashboard />} />
     <Route path="/add-application" element={<h1>New application</h1>} />
   </Routes></MemoryRouter>);
   fireEvent.click(await screen.findByRole('button', { name: 'Add your first application' }));
@@ -147,7 +147,7 @@ it('opens the application form from the first application prompt', async () => {
 
 it('restores roles when a search with no matches is cleared', async () => {
   order.mockResolvedValue({ data: [trackedRole] });
-  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  render(<MemoryRouter><VerifiedDashboard /></MemoryRouter>);
   const search = await screen.findByRole('textbox', { name: 'Search by job title or company' });
   fireEvent.change(search, { target: { value: 'Design' } });
   expect(screen.getByText('No matches for “Design”')).toBeVisible();
@@ -160,7 +160,7 @@ it('restores roles when a search with no matches is cleared', async () => {
 
 it('clears an unmatched status filter without losing the application', async () => {
   order.mockResolvedValue({ data: [trackedRole] });
-  render(<MemoryRouter initialEntries={['/dashboard?status=offer']}><Dashboard /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={['/dashboard?status=offer']}><VerifiedDashboard /></MemoryRouter>);
   expect(await screen.findByText('No applications match this filter')).toBeVisible();
   expect(screen.queryByText('Add your first application')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
@@ -172,7 +172,7 @@ it('reloads on return and retries failed reads without a manual Refresh control'
     .mockResolvedValueOnce({ error: 'offline' })
     .mockResolvedValueOnce({ error: 'offline' })
     .mockResolvedValue({ data: [trackedRole] });
-  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  render(<MemoryRouter><VerifiedDashboard /></MemoryRouter>);
   expect(await screen.findByText('No applications found')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
   fireEvent.focus(window);
@@ -186,9 +186,9 @@ it('reloads on return and retries failed reads without a manual Refresh control'
 it('counts all matching pages once and keeps counts stable while narrowing by status', async () => {
   const user = userEvent.setup();
   const statuses = [...Array(12).fill('applied'), 'in_progress', 'oa', 'vo', 'interview', 'offer', 'accepted', 'rejected'];
-  const roles = statuses.map((status, id) => ({ ...trackedRole, id, status, company_name: 'Atlas ' + id }));
+  const roles = statuses.map((status, id) => ({ ...trackedRole, id, user_id: 'owner', status, company_name: 'Atlas ' + id }));
   order.mockResolvedValue({ data: [...roles, { ...trackedRole, id: 20, company_name: 'Elsewhere' }] });
-  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  render(<MemoryRouter><VerifiedDashboard /></MemoryRouter>);
   expect(await screen.findByRole('button', { name: 'All 20', pressed: true })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Next' }));
   expect(screen.queryByText('Atlas 0')).toBeNull();
@@ -226,9 +226,9 @@ it('counts all matching pages once and keeps counts stable while narrowing by st
 it('keeps shared links, phone select, buttons and browser history in sync', async () => {
   const user = userEvent.setup();
   order.mockResolvedValue({ data: ['accepted', 'offer', 'oa'].map((status, id) => ({
-    ...trackedRole, id, status, company_name: 'Example ' + id,
+    ...trackedRole, id, user_id: 'owner', status, company_name: 'Example ' + id,
   })) });
-  const router = createMemoryRouter([{ path: '/dashboard', element: <Dashboard /> }], {
+  const router = createMemoryRouter([{ path: '/dashboard', element: <VerifiedDashboard /> }], {
     initialEntries: ['/dashboard?source=tracker&status=accepted#list'],
   });
   render(<RouterProvider router={router} />);

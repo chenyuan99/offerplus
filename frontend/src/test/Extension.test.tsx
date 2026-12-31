@@ -1,13 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
-import { Dashboard } from '../pages/Dashboard'
+import { VerifiedDashboard } from './VerifiedDashboard'
 import { ConnectExtension, registeredCallback, SavedJobs } from '../pages/Extension'
 
 const auth = vi.hoisted(() => ({ onAuthStateChange: vi.fn(), getSession: vi.fn() }))
 const { order, revoke } = vi.hoisted(() => ({ order: vi.fn(), revoke: vi.fn() }))
 vi.mock('../lib/supabase', () => ({
-  supabase: { auth, from: () => ({ select: () => ({ order, eq: () => ({ order }) }) }), rpc: revoke },
+  supabase: { auth, from: () => ({ select: () => ({ order, eq: () => ({ eq: () => ({ order }), order, data: [] }) }) }), rpc: revoke },
 }))
 vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }))
 
@@ -15,7 +15,7 @@ test('dashboard refreshes on focus after a confirmed submission', async () => {
   order.mockResolvedValueOnce({ data: [] }).mockResolvedValueOnce({
     data: [
       {
-        id: 7,
+        id: 7, user_id: 'owner',
         job_title: 'Engineer',
         company_name: 'Example',
         date_applied: '2026-10-01',
@@ -25,7 +25,7 @@ test('dashboard refreshes on focus after a confirmed submission', async () => {
   })
   render(
     <MemoryRouter>
-      <Dashboard />
+      <VerifiedDashboard />
     </MemoryRouter>,
   )
   await waitFor(() => expect(order).toHaveBeenCalledTimes(1))

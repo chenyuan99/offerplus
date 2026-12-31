@@ -1,11 +1,12 @@
 import { confirmFile, confirmedFile } from './confirmedFile';
 import { useCallback, useState, useEffect } from 'react';
 import type { ResumeVersion } from '../services/resumeVersions';
-import { readVersion, type Opportunity } from '../services/resumeOpportunity';
+import type { Opportunity } from '../services/resumeOpportunity';
 import { Differences } from '../components/VersionReview';
 import { supabase } from '../lib/supabase';
-import { amend, history, original, record, summarize, type HistoryRow } from './events';
-import { button, input, primary, card, download, useRead } from './ui';
+import { amend, history, record, summarize, type HistoryRow } from './events';
+import { button, input, primary, card, useRead } from './ui';
+import { OriginalDownload } from './OriginalDownload';
 import { Export } from './Export';
 
 type Task = () => Promise<void | 'conflict' | 'unchanged' | 'confirmed'>;
@@ -244,17 +245,7 @@ function EventCard({ row, owner, run, draft, recording, confirmed, choose }: Rea
       )}
       {row.file_name ? (
         <>
-          <button
-            className={button}
-            onClick={() =>
-              run(async () => {
-                download(await original(owner, row), row.file_name!);
-                return 'unchanged';
-              })
-            }
-          >
-            Download original · {row.file_name}
-          </button>
+          <OriginalDownload key={row.id} owner={owner} row={row} />
           <p>Event {row.id.slice(0, 8)} · SHA-256 · {row.checksum}</p>
           {!confirmed && recording?.onFileConfirmed && recording.job.applicationId === row.application_id &&
             row.kind === 'employer' && row.version_id && row.checksum && row.occurred_on && (
@@ -291,11 +282,15 @@ export function Timeline({
   application,
   draft,
   linkedId,
+  onRetry,
   recording,
-}: Readonly<{ owner: string; application: number; draft?: string; linkedId?: string; recording?: Props }>) {
+}: Readonly<{ owner: string; application: number; draft?: string; linkedId?: string; onRetry?: () => void; recording?: Props }>) {
   const linked = useRead(useCallback(async () => {
     if (!linkedId) return '';
-    return (await readVersion(owner, linkedId)).resume_text;
+    const { data, error } = await supabase.from('resume_versions').select('user_id,id,resume_text')
+      .eq('user_id', owner).eq('id', linkedId).single();
+    if (error || data?.user_id !== owner || data.id !== linkedId) throw new Error('Draft unavailable');
+    return data.resume_text as string;
   }, [owner, linkedId]));
   const read = useCallback(() => history(owner, application), [owner, application]);
   const { value, setValue, error } = useRead(read);
@@ -334,6 +329,9 @@ export function Timeline({
     }
   }
   const run: Run = (task) => { void perform(task); };
+  if (error && onRetry) return (
+    <div role="alert">Unable to load submission activity. <button type="button" className={button} onClick={onRetry}>Retry activity</button></div>
+  );
   if (!value) return <p>{error || 'Reading submission history…'}</p>;
   return (
     <fieldset disabled={busy} className="min-w-0 space-y-3">

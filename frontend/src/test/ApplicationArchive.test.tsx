@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { Dashboard } from '../pages/Dashboard';
+import { VerifiedDashboard } from './VerifiedDashboard';
 
 vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
 vi.mock('../career/History', () => ({ Outcomes: () => null, Timeline: () => null }));
@@ -14,7 +14,7 @@ const db = vi.hoisted(() => ({
 vi.mock('../lib/supabase', () => ({
   supabase: {
     from: (table: string) => table === 'applications' ? {
-      select: () => ({ eq: db.list }),
+      select: () => ({ eq: (field: string, value: boolean) => ({ eq: () => db.list(field, value) }) }),
       update: db.update,
     } : { select: () => ({ eq: async () => ({ data: [] }) }) },
   },
@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 function openDashboard(path = '/dashboard') {
-  render(<MemoryRouter initialEntries={[path]}><Dashboard /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={[path]}><VerifiedDashboard /></MemoryRouter>);
 }
 
 //= openspec/changes/archive-unanswered-applications/specs/application-archive/spec.md#requirement-archive-access

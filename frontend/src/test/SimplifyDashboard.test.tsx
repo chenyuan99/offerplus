@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { Dashboard } from '../pages/Dashboard';
+import { VerifiedDashboard } from './VerifiedDashboard';
 import type { ApplicationInsert } from '../types/supabase';
 
 vi.mock('../services/cooldowns', () => ({ loadCooldowns: async () => [] }));
@@ -55,7 +55,7 @@ vi.mock('../lib/supabase', () => {
 it('imports the example once and refreshes the dashboard without overwriting edits on retry', async () => {
   render(
     <MemoryRouter>
-      <Dashboard />
+      <VerifiedDashboard owner="signed-in" />
     </MemoryRouter>,
   );
   fireEvent.click(await screen.findByRole('button', { name: 'Import from Simplify' }));
@@ -91,7 +91,7 @@ it('groups capture actions, shows counted filters and opens outcomes below pagin
   }));
   rows.push(...data);
   render(<MemoryRouter><Routes>
-    <Route path="/" element={<Dashboard />} />
+    <Route path="/" element={<VerifiedDashboard owner="signed-in" />} />
     <Route path="/add-application" element={<h1>Application form</h1>} />
   </Routes></MemoryRouter>);
   const add = await screen.findByRole('button', { name: 'Add application' });

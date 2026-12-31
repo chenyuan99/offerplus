@@ -323,6 +323,10 @@ Above current and archived applications, show search with plain text status butt
 
 Count matches across all pages of the current search and view, before applying the status. Both `?status=offer` and `?status=accepted` select Offers. Keep other URL parameters intact. Start on page one after a filter change and offer to clear both controls when the combination has no matches.
 
+Keep the company, role, status badge, date, Edit and archive Restore visible. Place a native Details button beside Edit. Include the role and employer in its accessible name. Use a brand focus outline, `aria-expanded` and `aria-controls`. Click, tap, Enter and Space toggle one row at a time and keep focus on the button. Give links and other actions their own targets.
+
+Inside the row, separate Draft resume, Submitted resume and Job description with a description list. Stack them on phones and let long names, checksums and text wrap. Group job actions and submission activity under those labels. Load text and activity on opening, fetch originals only on request and keep errors and retries beside the affected detail. Only an explicitly confirmed event identifies the submitted original. A version alone does not identify a file. Keep individual event downloads in activity. Close and discard private details when changing the selection or account.
+
 Use the main navigation for Saved Jobs and Reapply. Keep employer cooldown actions on their rows. The list reloads on return and offers Retry if loading fails.
 
 ## Status badges

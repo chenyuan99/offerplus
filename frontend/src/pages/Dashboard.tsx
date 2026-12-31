@@ -1,10 +1,10 @@
 import { VerifiedOwner } from '../components/auth/verifiedOwner';
 import { Outcomes, Timeline } from '../career/History';
-import { Panel, download } from '../career/ui';
-import { original, type HistoryRow } from '../career/events';
-import { useContext, useCallback, useEffect, useRef, useState } from 'react';
+import { Panel, useRead } from '../career/ui';
+import { OriginalDownload } from '../career/OriginalDownload';
+import { useContext, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Archive, CalendarClock, Plus, Search, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
+import { Archive, CalendarClock, Plus, Search, ChevronDown, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import type { Application, ApplicationStatus } from '../types/supabase';
 import { supabase } from '../lib/supabase';
 import { OwlfferLoader } from '../components/OwlfferLoader';
@@ -19,11 +19,15 @@ import { applicationEmployer } from '../utils/companyLogo';
 
 import { displayDate, website } from '../utils/applicationTracker';
 import { getStatusStyle } from '../lib/applicationStatus';
-import { readVersion, opportunityHref } from '../services/resumeOpportunity';
+import { opportunityHref } from '../services/resumeOpportunity';
 
-type Receipt = Pick<HistoryRow, 'id' | 'file_name' | 'checksum' | 'occurred_on'>;
-type Confirmation = { application_id: number; event?: Receipt | null; resume_versions: { id: string; name: string } | null };
-type TrackedApplication = Application & { resume_opportunities?: { description: string } | null; application_resume_versions?: { resume_versions: { id: string; name: string } } | null; resume_confirmations?: Confirmation };
+type Version = { id: string; name: string; user_id: string };
+type Confirmation = { application_id: number; event_id: string | null; resume_versions: Version };
+type TrackedApplication = Application & {
+  resume_opportunities?: { application_id: number } | null;
+  application_resume_versions?: { resume_versions: Version } | null;
+  resume_confirmations?: Confirmation | null;
+};
 
 const ITEMS_PER_PAGE = 10;
 const FILTERS = ['', 'applied', 'in_progress', 'oa', 'vo', 'interview', 'offer', 'rejected'] as const;
@@ -62,19 +66,24 @@ function searchApplications(applications: TrackedApplication[], search: string, 
   return { matches, filters };
 }
 
-async function loadApplications(archived: boolean, owner?: string) {
+async function loadApplications(archived: boolean, owner: string) {
   try {
     const read = <Columns extends string,>(columns: Columns) => {
-      const query = supabase.from('applications').select(columns).eq('is_archived', archived);
-      if (owner) query.eq('user_id', owner);
-      return query.order('date_applied', { ascending: false });
+      return supabase.from('applications').select(columns)
+        .eq('is_archived', archived).eq('user_id', owner).order('date_applied', { ascending: false });
     };
-    const response = await read('*,resume_opportunities(description),application_resume_versions(resume_versions(id,name))');
+    const fields = 'id,user_id,company_name,company_link,job_title,job_link,status,date_applied,created_at,updated_at';
+    const response = await read(`${fields},resume_opportunities(application_id),application_resume_versions(resume_versions(id,name,user_id))`);
     if (!response.error) return response;
-    return await read('*');
+    return await read(fields);
   } catch (error) {
     return { data: null, error };
   }
+}
+
+function singleRelation<T>(value: T | T[] | null | undefined): T | null {
+  if (Array.isArray(value)) return value.length === 1 ? value[0] : null;
+  return value ?? null;
 }
 
 // Resume metadata is optional. A missing relationship or slow response must
@@ -82,13 +91,15 @@ async function loadApplications(archived: boolean, owner?: string) {
 async function loadConfirmations(userId: string): Promise<Confirmation[] | null> {
   try {
     const { data, error } = await supabase.from('resume_confirmations')
-      .select('application_id,resume_versions(id,name),resume_events(id,file_name,checksum,occurred_on)').eq('user_id', userId);
+      .select('user_id,application_id,resume_version_id,event_id,resume_versions(id,name,user_id)').eq('user_id', userId);
     if (error || !data) return null;
-    return data.map(({ application_id, resume_versions, resume_events }) => ({
-      event: Array.isArray(resume_events) ? resume_events[0] : resume_events,
-      application_id,
-      resume_versions: Array.isArray(resume_versions) ? resume_versions[0] ?? null : resume_versions,
-    }));
+    return data.map(row => {
+      const version = singleRelation(row.resume_versions);
+      if (row.user_id !== userId || version?.user_id !== userId || version.id !== row.resume_version_id) {
+        throw new Error('Submission unavailable');
+      }
+      return { application_id: row.application_id, event_id: row.event_id, resume_versions: version };
+    });
   } catch {
     return null;
   }
@@ -102,11 +113,13 @@ async function loadConfirmations(userId: string): Promise<Confirmation[] | null>
 //# The dashboard SHALL exclude archived roles from default lists and counts and let owners search and restore them without losing application data.
 export function Dashboard() {
   const archived = new URLSearchParams(useLocation().search).get('view') === 'archive';
-  return <ApplicationList key={archived ? 'archive' : 'current'} archived={archived} />;
+  const account = useContext(VerifiedOwner)?.id;
+  if (!account) return null;
+  return <ApplicationList key={account + ':' + archived} archived={archived} account={account} />;
 }
 
-function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
-  const account = useContext(VerifiedOwner)?.id;
+function ApplicationList({ archived, account }: Readonly<{ archived: boolean; account: string }>) {
+  const [selection, setSelection] = useState<{ key: string; id: number } | null>(null);
   const [reading, setReading] = useState(true);
   const [restoring, setRestoring] = useState<number | null>(null);
   const [restoreMessage, setRestoreMessage] = useState('');
@@ -117,12 +130,18 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
   const [search, setSearch] = useState('');
   const { cooldowns, unavailable: cooldownsUnavailable } = useCooldowns();
   const location = useLocation();
+  // Returning to a history entry must not reopen a previously dismissed private panel.
+  if (selection && selection.key !== location.key) setSelection(null);
+  const expanded = selection?.id;
   const navigate = useNavigate();
   const params = new URLSearchParams(location.search);
   const statusFilter = selectedFilter(params.get('status'));
   const [pagination, setPagination] = useState({ key: location.key, page: 1 });
   const currentPage = pagination.key === location.key ? pagination.page : 1;
-  const setCurrentPage = (page: number) => setPagination({ key: location.key, page });
+  function setCurrentPage(page: number) {
+    setSelection(null);
+    setPagination({ key: location.key, page });
+  }
 
   //= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-status-navigation
   //# The dashboard SHALL synchronize the selected status with the URL on desktop and in the native phone select, preserve other parameters and let users clear both filters from empty results.
@@ -140,24 +159,25 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
     const rows = await loadConfirmations(owner);
     if (load !== latestLoad.current) return;
     setResumeUnavailable(rows === null);
-    if (!rows?.length) return;
-    const byId = new Map(rows.map(row => [row.application_id, row]));
-    setApplications(current => current.map(app => ({ ...app, resume_confirmations: byId.get(app.id) })));
+    const byId = new Map(rows?.map(row => [row.application_id, row]));
+    setApplications(current => current.map(app => ({ ...app, resume_confirmations: byId.get(app.id) ?? null })));
   }, []);
 
   const readApplications = useCallback(() => {
     const load = ++latestLoad.current;
     return loadApplications(archived, account).then(({ data, error }) => {
       if (load !== latestLoad.current) return;
-      if (error || !data || (account && data.some(row => row.user_id !== account))) {
+      if (error || !data || data.some((row: TrackedApplication) => {
+        const draft = row.application_resume_versions?.resume_versions;
+        return row.user_id !== account || (draft && draft.user_id !== account);
+      })) {
         setError('Failed to fetch applications');
         setApplications([]);
       } else {
         setApplications(data);
         setError(null);
         setResumeUnavailable(false);
-        const owner = data[0]?.user_id;
-        if (owner) void attachConfirmations(load, owner);
+        if (data.length) void attachConfirmations(load, account);
       }
       setReading(false);
       setLoading(false);
@@ -165,6 +185,7 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
   }, [account, archived, attachConfirmations]);
 
   const fetchApplications = useCallback(() => {
+    setSelection(null);
     setReading(true);
     return readApplications();
   }, [readApplications]);
@@ -274,9 +295,15 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
           {paginatedApplications.length > 0 ? (
             <ul className="divide-y divide-gray-200">
               {paginatedApplications.map(app => (
-                <ApplicationRow key={app.id} app={app} tone={getStatusStyle(app.status).className} resumeUnavailable={resumeUnavailable} cooldowns={cooldowns}
+                <ApplicationRow key={app.id} app={app} tone={getStatusStyle(app.status).className} cooldowns={cooldowns}
+                  expanded={expanded === app.id}
+                  onToggle={() => setSelection(expanded === app.id ? null : { key: location.key, id: app.id })}
                   restore={archived ? () => void restore(app) : undefined} restoring={restoring}
-                  edit={() => navigate(`/edit/${app.id}`)} />
+                  edit={() => navigate(`/edit/${app.id}`)}>
+                  <ApplicationDetails key={JSON.stringify([account, app.id, app.resume_confirmations?.event_id,
+                    app.resume_confirmations?.resume_versions.id, app.application_resume_versions?.resume_versions?.id])}
+                    app={app} resumeUnavailable={resumeUnavailable} />
+                </ApplicationRow>
               ))}
             </ul>
           ) : (
@@ -311,10 +338,10 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
             </button>
           </div>
         )}
-        {!archived && applications[0]?.user_id && (
+        {!archived && applications.length > 0 && (
           <div className="mt-6">
             <Panel title="Confirmed outcomes by resume">
-              <Outcomes key={applications[0].user_id} owner={applications[0].user_id} />
+              <Outcomes owner={account} />
             </Panel>
           </div>
         )}
@@ -424,48 +451,41 @@ function practiceTrack(title: string) {
 
 //= openspec/changes/connect-resume-opportunities/specs/resume-opportunities/spec.md#requirement-confirmed-submission
 //# The dashboard SHALL show the confirmed resume text for an application independently of draft links.
-function SubmissionFile({ owner, receipt }: Readonly<{ owner: string; receipt?: Receipt | null }>) {
-  const [failed, setFailed] = useState(false);
-  const filename = receipt?.file_name;
-  async function retrieve() {
-    if (!receipt || !filename) return;
-    setFailed(false);
-    try {
-      download(await original(owner, receipt), filename);
-    } catch {
-      setFailed(true);
-    }
+async function submittedResume(owner: string, confirmation: Confirmation) {
+  const { application_id, event_id, resume_versions: version } = confirmation;
+  const { data, error } = await supabase.from('resume_confirmations')
+    .select('user_id,application_id,resume_version_id,event_id,confirmed_file_event,resume_versions(id,user_id,resume_text),resume_events(id,user_id,application_id,version_id,kind,file_name,checksum,occurred_on)')
+    .eq('user_id', owner).eq('application_id', application_id).eq('resume_version_id', version.id).single();
+  const submitted = singleRelation(data?.resume_versions);
+  if (error || data?.user_id !== owner || data.application_id !== application_id || data.event_id !== event_id ||
+      data.resume_version_id !== version.id || submitted?.user_id !== owner || submitted.id !== version.id || !submitted.resume_text) {
+    throw new Error('Submission unavailable');
   }
-  return (
-    <div className="my-2 text-xs text-gray-600">
-      {receipt?.occurred_on && <p>{receipt.occurred_on}</p>}
-      {filename && receipt?.checksum ? <>
-        <button type="button" className="font-medium underline" onClick={retrieve}>Download original · {filename}</button>
-        <p>SHA-256 · {receipt.checksum}</p>
-        {failed && <p role="alert">Unable to verify or download original. Retry.</p>}
-      </> : 'Text only · No confirmed original file'}
-    </div>
-  );
+  const receipt = singleRelation(data.resume_events);
+  const verified = receipt && event_id && data.confirmed_file_event === event_id &&
+    receipt.id === event_id && receipt.kind === 'employer' &&
+    receipt.user_id === owner && receipt.application_id === application_id && receipt.version_id === version.id;
+  return { text: submitted.resume_text as string, receipt: verified ? receipt : null };
 }
 
-function SubmittedText({ app }: Readonly<{ app: TrackedApplication }>) {
-  const version = app.resume_confirmations?.resume_versions;
-  const [text, setText] = useState('');
-  const [failed, setFailed] = useState(false);
-  if (!version) return null;
+function SubmittedText({ owner, confirmation }: Readonly<{ owner: string; confirmation: Confirmation }>) {
+  const { value, error } = useRead(useCallback(() => submittedResume(owner, confirmation), [owner, confirmation]));
+  const version = confirmation.resume_versions;
+  if (error) return <p role="alert">Unable to load this resume. Reopen details to retry.</p>;
+  if (!value) return <p role="status">Loading submitted resume…</p>;
+  const { receipt, text } = value;
   return (
-    <details className="col-span-full rounded-md bg-gray-50 px-3 py-2 text-sm wrap-anywhere" onToggle={event => {
-      if (!event.currentTarget.open || text) return;
-      setFailed(false);
-      void readVersion(app.user_id, version.id).then(row => setText(row.resume_text)).catch(() => setFailed(true));
-    }}>
-      <summary className="cursor-pointer font-medium">Submitted resume · {version.name}</summary>
-      <SubmissionFile owner={app.user_id} receipt={app.resume_confirmations?.event} />
-      <Link className="mb-3 inline-block font-medium text-[#861F41] hover:underline"
-        to={opportunityHref('jobgpt', { applicationId: app.id }, version.id)}>Use this version in JobGPT →</Link>
-      {failed ? <p role="alert">Unable to load this resume. Reopen to retry.</p> :
-        <div className="max-h-80 overflow-auto whitespace-pre-wrap">{text || 'Loading text…'}</div>}
-    </details>
+    <div className="space-y-2">
+      <h4 className="font-semibold">Submitted resume text</h4>
+      <div className="max-h-60 overflow-auto whitespace-pre-wrap" tabIndex={0}>{text}</div>
+      <Link className="inline-block font-medium text-[#861F41] hover:underline"
+        to={opportunityHref('jobgpt', { applicationId: confirmation.application_id }, version.id)}>Use this version in JobGPT →</Link>
+      {receipt?.occurred_on && <p>{receipt.occurred_on}</p>}
+      {receipt?.file_name && receipt.checksum ? <>
+        <OriginalDownload owner={owner} row={receipt} submitted />
+        <p className="text-xs text-gray-600">SHA-256 · {receipt.checksum}</p>
+      </> : <p>No confirmed original file available. Check submission activity.</p>}
+    </div>
   );
 }
 
@@ -499,28 +519,37 @@ function EmployerCooldown({ app, employer, cooldowns }: Readonly<CooldownProps>)
 interface RowProps {
   app: TrackedApplication;
   tone: string;
-  resumeUnavailable: boolean;
   cooldowns: Cooldown[];
   edit: () => void;
   restore?: () => void;
   restoring: number | null;
+  expanded: boolean;
+  onToggle: () => void;
+}
+
+//= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-application-details
+//# The dashboard SHALL use a focus-retaining native disclosure button for each application and label draft resume, submitted resume and job description separately.
+export function ApplicationRow({ children, ...props }: Readonly<RowProps & { children: ReactNode }>) {
+  const detailsId = useId();
+  return (
+    <li className="grid grid-cols-1 items-center gap-x-3 gap-y-2 p-4 md:grid-cols-[minmax(0,1fr)_8rem_10rem] md:px-6 lg:grid-cols-[minmax(0,1fr)_8rem_10rem_auto]">
+      <ApplicationSummary {...props} detailsId={detailsId} />
+      <div id={detailsId} hidden={!props.expanded} className="col-span-full min-w-0">
+        {props.expanded && children}
+      </div>
+    </li>
+  );
 }
 
 //= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-employer-logos
 //# The dashboard SHALL use the employer website or name for the logo and show employer initials if the image is unavailable.
-//= openspec/changes/add-referral-manager/specs/referral-manager/spec.md#requirement-entry-points
-//# Company and application actions SHALL open the referral manager with employer context.
-//= openspec/changes/connect-resume-opportunities/specs/resume-opportunities/spec.md#requirement-dashboard-jobgpt
-//# Each dashboard application SHALL open JobGPT by application ID without requiring a saved resume or job description.
-function ApplicationRow({ app, tone, edit, restore, restoring, resumeUnavailable, cooldowns }: Readonly<RowProps>) {
+function ApplicationSummary({ app, tone, edit, restore, restoring, cooldowns, expanded, onToggle, detailsId }:
+  Readonly<RowProps & { detailsId: string }>) {
   const company = website(app.company_link);
-  const job = website(app.job_link);
   const employer = applicationEmployer(app);
   const name = employer || 'Company';
-  const preparing = ['interview', 'oa', 'vo'].includes(app.status);
-  const guide = preparing && companies.find(item => item.name.toLowerCase() === employer.toLowerCase());
   return (
-    <li className="grid grid-cols-1 items-center gap-x-3 gap-y-2 p-4 md:grid-cols-[minmax(0,1fr)_8rem_10rem] md:px-6 lg:grid-cols-[minmax(0,1fr)_8rem_10rem_auto]">
+    <>
       <div className="flex min-w-0 items-start gap-3">
         <CompanyLogo companyName={employer} companyLink={app.company_link} className="shrink-0" />
         <div className="min-w-0 wrap-anywhere">
@@ -528,13 +557,8 @@ function ApplicationRow({ app, tone, edit, restore, restoring, resumeUnavailable
             {company ? <a href={company.href} target="_blank" rel="noopener noreferrer" className="hover:underline">{name}</a> : name}
           </p>
           <p className="text-sm text-gray-600">
-            {job ? <a href={job.href} target="_blank" rel="noopener noreferrer" className="hover:underline">{app.job_title}</a> : app.job_title}
+            {app.job_title}
           </p>
-          {guide && (
-            <Link to={`/interview/company/${guide.slug}`} className="inline-block py-2 text-sm font-medium text-[#861F41] hover:underline">
-              {guide.name} practice guide
-            </Link>
-          )}
           <EmployerCooldown app={app} employer={employer} cooldowns={cooldowns} />
         </div>
       </div>
@@ -552,34 +576,96 @@ function ApplicationRow({ app, tone, edit, restore, restoring, resumeUnavailable
         )}
         <button type="button" onClick={edit} aria-label={`Edit ${app.job_title} at ${name}`}
           className="min-h-11 px-2 hover:underline">Edit</button>
-        <Link to={resumeUnavailable ? '/resumegpt' : opportunityHref('resumegpt', { applicationId: app.id })}
-          aria-label={`ResumeGPT for ${app.job_title} at ${name}`}
-          className="inline-flex min-h-11 items-center px-2 hover:underline">ResumeGPT</Link>
-        <Link to={opportunityHref('jobgpt', { applicationId: app.id })}
-          aria-label={`JobGPT for ${app.job_title} at ${name}`}
-          className="inline-flex min-h-11 items-center px-2 hover:underline">JobGPT</Link>
-        <Link to="/referrals" state={{ employer, applicationId: app.id }}
-          aria-label={`Referral for ${app.job_title} at ${name}`}
-          className="inline-flex min-h-11 items-center px-2 hover:underline">
-          Referral
-        </Link>
-        {preparing && (
-          <Link to={`/interview/roadmap?track=${practiceTrack(app.job_title)}`}
-            className="inline-flex min-h-11 items-center px-2 hover:underline">
-            Practice
-          </Link>
-        )}
+        <button type="button" aria-expanded={expanded} aria-controls={detailsId}
+          aria-label={`Details for ${app.job_title} at ${name}`}
+          onClick={event => { event.currentTarget.focus({ preventScroll: true }); onToggle(); }}
+          className="inline-flex min-h-11 items-center gap-1 px-2 hover:underline focus-visible:outline-2 focus-visible:outline-[#861F41]">
+          Details <ChevronDown aria-hidden="true" className={expanded ? 'size-4 rotate-180' : 'size-4'} />
+        </button>
       </div>
-      <div className="col-span-full space-y-2 text-sm text-gray-700">
-        <p>Draft · {app.application_resume_versions?.resume_versions?.name ?? 'Unlinked'} · Submitted · {app.resume_confirmations?.resume_versions?.name ?? 'Unconfirmed'} · Description · {app.resume_opportunities?.description ? 'Saved' : 'Check workspace'}</p>
-        {preparing ? <Link className="font-semibold underline" to={opportunityHref('jobgpt',{ applicationId: app.id }) + '&prepare=1'}>Prepare from submitted resume</Link>
-          : <Link className="font-semibold underline" to={opportunityHref('resumegpt',{applicationId:app.id})}>{app.resume_opportunities?.description ? 'Review match' : 'Review job description'}</Link>}
-        <Panel title="Submission activity">
-          <Timeline key={[app.user_id, app.id, app.application_resume_versions?.resume_versions?.id].join('-')}
-            owner={app.user_id} application={app.id} linkedId={app.application_resume_versions?.resume_versions?.id} />
-        </Panel>
-      </div>
-      <SubmittedText key={app.resume_confirmations?.resume_versions?.id} app={app} />
-    </li>
+    </>
+  );
+}
+
+//= openspec/changes/add-referral-manager/specs/referral-manager/spec.md#requirement-entry-points
+//# Company and application actions SHALL open the referral manager with employer context.
+//= openspec/changes/connect-resume-opportunities/specs/resume-opportunities/spec.md#requirement-dashboard-jobgpt
+//# Each dashboard application SHALL open JobGPT by application ID without requiring a saved resume or job description.
+function JobActions({ app, resumeUnavailable, hasDescription }: Readonly<{
+  app: TrackedApplication; resumeUnavailable: boolean; hasDescription: boolean;
+}>) {
+  const job = website(app.job_link);
+  const employer = applicationEmployer(app);
+  const name = employer || 'Company';
+  const preparing = ['interview', 'oa', 'vo'].includes(app.status);
+  const guide = preparing && companies.find(item => item.name.toLowerCase() === employer.toLowerCase());
+  return (
+    <div className="-mx-2 flex flex-wrap items-center font-medium text-[#861F41] [&>a]:min-w-0 [&>a]:px-2 [&>a]:py-2 [&>a]:min-h-11 [&>a]:content-center [&>a:hover]:underline">
+      <Link to={resumeUnavailable ? '/resumegpt' : opportunityHref('resumegpt', { applicationId: app.id })}
+        aria-label={`ResumeGPT for ${app.job_title} at ${name}`}>ResumeGPT</Link>
+      <Link to={opportunityHref('jobgpt', { applicationId: app.id })}
+        aria-label={`JobGPT for ${app.job_title} at ${name}`}>JobGPT</Link>
+      <Link to="/referrals" state={{ employer, applicationId: app.id }}
+        aria-label={`Referral for ${app.job_title} at ${name}`}>Referral</Link>
+      {preparing && <Link to={`/interview/roadmap?track=${practiceTrack(app.job_title)}`}>Practice</Link>}
+      {guide && <Link to={`/interview/company/${guide.slug}`}>{guide.name} practice guide</Link>}
+      {job && <a href={job.href} target="_blank" rel="noopener noreferrer" className="hover:underline">Job posting</a>}
+      {preparing ? <Link className="hover:underline" to={opportunityHref('jobgpt', { applicationId: app.id }) + '&prepare=1'}>Prepare from submitted resume</Link>
+        : <Link className="hover:underline" to={opportunityHref('resumegpt', { applicationId: app.id })}>{hasDescription ? 'Review match' : 'Review job description'}</Link>}
+    </div>
+  );
+}
+
+function useDescription(app: TrackedApplication) {
+  return useRead(useCallback(async () => {
+    if (!app.resume_opportunities) return '';
+    const { data, error } = await supabase.from('resume_opportunities').select('user_id,application_id,description')
+      .eq('user_id', app.user_id).eq('application_id', app.id).single();
+    if (error || data?.user_id !== app.user_id || data.application_id !== app.id) throw new Error('Description unavailable');
+    return data.description as string;
+  }, [app.user_id, app.id, app.resume_opportunities]));
+}
+
+function Description({ value, error }: Readonly<{ value?: string; error: string }>) {
+  if (error) return <p role="alert">Description unavailable. Reopen details to retry.</p>;
+  if (value === undefined) return <>Loading description…</>;
+  if (!value) return <>Check workspace</>;
+  return <details><summary className="cursor-pointer">Saved description</summary><p className="whitespace-pre-wrap">{value}</p></details>;
+}
+
+//= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-private-submission-reads
+//# The dashboard SHALL load resume text and activity only for the expanded application of the verified owner and discard stale results and failures when the selection, submission or account changes.
+function ApplicationDetails({ app, resumeUnavailable }: Readonly<{ app: TrackedApplication; resumeUnavailable: boolean }>) {
+  const draft = app.application_resume_versions?.resume_versions;
+  const confirmation = app.resume_confirmations;
+  const [attempt, setAttempt] = useState(0);
+  const description = useDescription(app);
+  return (
+    <ApplicationDetailLayout app={app} resumeUnavailable={resumeUnavailable} description={description}>
+      {confirmation && <SubmittedText owner={app.user_id} confirmation={confirmation} />}
+      <h4 className="font-semibold">Submission activity</h4>
+      {confirmation === undefined && <p role="status">Checking submission…</p>}
+      {confirmation !== undefined && <Timeline key={attempt} owner={app.user_id} application={app.id}
+        linkedId={draft?.id} onRetry={() => setAttempt(attempt + 1)} />}
+    </ApplicationDetailLayout>
+  );
+}
+
+export function ApplicationDetailLayout({ app, resumeUnavailable, description, children }: Readonly<{
+  app: TrackedApplication; resumeUnavailable: boolean; description: { value?: string; error: string }; children: ReactNode;
+}>) {
+  const draft = app.application_resume_versions?.resume_versions;
+  const confirmation = app.resume_confirmations;
+  const submitted = resumeUnavailable ? 'Unavailable' : confirmation?.resume_versions.name ?? 'Unconfirmed';
+  return (
+    <div className="space-y-4 border-t border-gray-200 py-4 text-sm text-gray-800 wrap-anywhere">
+      <dl className="grid gap-3 md:grid-cols-3">
+        <div><dt className="font-semibold">Draft resume</dt><dd>{draft?.name || 'Unlinked'}</dd></div>
+        <div><dt className="font-semibold">Submitted resume</dt><dd>{confirmation === undefined ? 'Checking…' : submitted}</dd></div>
+        <div><dt className="font-semibold">Job description</dt><dd><Description {...description} /></dd></div>
+      </dl>
+      <JobActions app={app} resumeUnavailable={resumeUnavailable} hasDescription={Boolean(description.value)} />
+      {children}
+    </div>
   );
 }

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Navbar } from '../components/Navbar';
-import { Dashboard } from '../pages/Dashboard';
+import { VerifiedDashboard } from './VerifiedDashboard';
 import { Reapply } from '../pages/Reapply';
 import { cooldownTag, findCooldown } from '../utils/cooldowns';
 
@@ -14,7 +14,7 @@ vi.mock('../lib/supabase', () => {
   const user = { id: 'synthetic-owner', email: 'owner@example.test' };
   return {
     supabase: {
-      from: () => ({ select: () => ({ order, eq: () => ({ order }) }), upsert }),
+      from: () => ({ select: () => ({ order, eq: () => ({ eq: () => ({ order }), order, data: [] }) }), upsert }),
       auth: {
         getUser: async () => ({ data: { user }, error: null }),
         getSession: async () => ({ data: { session: { user } } }),
@@ -29,12 +29,12 @@ const cooldown = {
   reason: 'Recruiter notice', notes: null, cleared_at: null as string | null,
 };
 const application = (id: number, company_name: string, status = 'rejected') => ({
-  id, company_name, status, job_title: 'Engineer', company_link: null, job_link: null, date_applied: '2026-01-01',
+  id, user_id: 'owner', company_name, status, job_title: 'Engineer', company_link: null, job_link: null, date_applied: '2026-01-01',
 });
 
 function openApp(path = '/dashboard') {
   render(<MemoryRouter initialEntries={[path]}><Routes>
-    <Route path="/dashboard" element={<Dashboard />} />
+    <Route path="/dashboard" element={<VerifiedDashboard />} />
     <Route path="/reapply" element={<Reapply />} />
   </Routes></MemoryRouter>);
 }

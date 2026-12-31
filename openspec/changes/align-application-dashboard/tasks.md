@@ -5,3 +5,4 @@
 - [x] 1.3 Verify employer logo lookups and initials for applications with missing and shared links.
 - [x] 1.4 Verify dashboard controls, focus reload, Retry and responsive placement in both themes.
 - [x] 1.5 Verify searched status counts across pages, URL navigation, clearing filters and responsive controls in both lists.
+- [x] 1.6 Verify accessible row disclosure, owner-scoped detail reads and both original download paths under delayed successes and failures.

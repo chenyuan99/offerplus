@@ -420,6 +420,7 @@ it('keeps unsaved text, verifies the exact event and inspects it in the mounted 
   history.replaceState(null, '', '/resumegpt?applicationId=42&panel=' + id)
   const bytes = Buffer.from('%PDF-1.4 original endobj %%EOF')
   state.event = {
+    user_id: owner,
     id: crypto.randomUUID(),
     application_id: 42,
     kind: 'employer',

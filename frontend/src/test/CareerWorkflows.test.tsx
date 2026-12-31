@@ -57,7 +57,7 @@ beforeEach(() => {
   tables.clear();
   tables.set('career_libraries', query({ content: library, revision: 1 }));
   tables.set('resume_versions', query([version, draft]));
-  tables.set('resume_events', query([{ kind: 'employer', version_id: version.id, description: 'Original job' }]));
+  tables.set('resume_events', query([{ user_id: 'owner', application_id: job.applicationId, kind: 'employer', version_id: version.id, description: 'Original job' }]));
   mocks.from.mockImplementation((name: string) => tables.get(name));
   mocks.saved.mockResolvedValue({ versions: [version, draft] });
   mocks.user.mockResolvedValue({ data: { user: { id: 'owner' } } });
