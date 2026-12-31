@@ -136,3 +136,39 @@ class GeneratorTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check.generate(self.root)
                 self.assertEqual(self.config.read_bytes(), previous)
+
+
+class CheckerIntegrityTests(unittest.TestCase):
+    def test_cache_only_contains_verified_bytes_and_tampering_blocks_execution(self):
+        import hashlib
+        import requirements
+
+        data = b"sample checker"
+        with TemporaryDirectory() as directory, \
+                patch.object(requirements, "SHA256", hashlib.sha256(data).hexdigest()), \
+                patch.object(requirements.subprocess, "check_output", side_effect=[b"untrusted", data]) as download:
+            cache = Path(directory) / "checker.py"
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                requirements.verified_checker(cache)
+            self.assertFalse(cache.exists())
+            self.assertEqual(requirements.verified_checker(cache), data)
+            self.assertEqual(cache.read_bytes(), data)
+            self.assertEqual(requirements.verified_checker(cache), data)
+            cache.write_bytes(b"modified")
+            with self.assertRaisesRegex(ValueError, "digest mismatch"):
+                requirements.verified_checker(cache)
+            self.assertEqual(download.call_count, 2)
+
+    def test_check_uses_isolated_python_and_propagates_failure_without_overwriting_baseline(self):
+        import requirements
+
+        for flags, expected in [([], ["--baseline", ".duvet/requirements.jsonl"]),
+                                (["--print-inventory"], ["--print-inventory"])]:
+            with self.subTest(flags=flags), \
+                    patch.object(requirements.sys, "argv", ["requirements.py", *flags]), \
+                    patch.object(requirements, "verified_checker", return_value=b"verified"), \
+                    patch.object(requirements.subprocess, "run") as run:
+                run.return_value.returncode = 1
+                self.assertEqual(requirements.main(), 1)
+                run.assert_called_once_with([requirements.sys.executable, "-I", "-", *expected],
+                                            input=b"verified", check=False)

@@ -279,11 +279,14 @@ Deno.test('resume analysis accepts chunked JSON and releases the request stream'
       controller.close()
     },
   })
-  const req = new Request('http://localhost/agent-api/resume/analyze', {
+  // Node requires half duplex for streamed requests.
+  const init = {
+    duplex: 'half' as const,
     method: 'POST',
     headers: { Authorization: 'Bearer op_alice' },
     body,
-  })
+  }
+  const req = new Request('http://localhost/agent-api/resume/analyze', init)
   const res = await handle(req, rest)
   assert.equal(res.status, 200)
   assert.deepEqual(await res.json(), analyzeResume(input.resume_text, input.job_description))

@@ -5,14 +5,14 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../src/server.js';
 import { analyzeResume, MAX_RESUME_MATCH_TEXT_LENGTH } from '../../supabase/functions/_shared/resume-match.ts';
 
-async function fixture(t, authenticated = true, profile = { resume_text: 'Java Scala' }) {
+async function fixture(t, authenticated = true, profile = { resume_text: 'Java Scala' }, tables = {}) {
   const calls = [];
   let fail = false;
   const queryFor = (table) => {
     const query = new Proxy({}, {
       get(_, method) {
         if (method === 'then') return (resolve) => resolve({
-          data: table === 'profiles' ? profile : [{ id: 1 }],
+          data: table === 'profiles' ? profile : Object.hasOwn(tables, table) ? tables[table].shift() : [{ id: 1 }],
           error: fail ? new Error('secret upstream details') : null,
         });
         return (...args) => { calls.push([method, ...args]); return query; };
@@ -24,7 +24,7 @@ async function fixture(t, authenticated = true, profile = { resume_text: 'Java S
     auth: { getUser: async () => ({ data: { user: authenticated ? { id: 'user-a' } : null }, error: null }) },
     rpc: async (...args) => {
       calls.push(['rpc', ...args]);
-      return { data: { submission: null }, error: fail ? new Error('secret upstream details') : null };
+      return { data: args[0] === 'cooldown_needs_review' ? true : { submission: null }, error: fail ? new Error('secret upstream details') : null };
     },
     from: (...args) => { calls.push(['from', ...args]); return queryFor(args[0]); },
   });
@@ -206,4 +206,75 @@ test('receipt tools bind owner, require consent and suppress upstream errors', a
   const result = await record({ confirm: true });
   assert.equal(result.isError, true);
   assert.doesNotMatch(JSON.stringify(result), /secret upstream/);
+});
+
+test('assembled text uses approved achievements and a missing profile cannot save a draft', async t => {
+  const content = {
+    schema: 1,
+    entries: [{ id: 'one', category: 'Projects', organization: 'Atlas', source: 'reviewed',
+      wording: 'Built Java services', skills: ['Java'] }],
+    profiles: [{ id: 'developer', name: 'Engineer', entries: ['one'] }],
+  };
+  const { client, calls } = await fixture(t, true, null, { career_libraries: [null, { content }, { content }] });
+  const read = await client.callTool({ name: 'read_career_library', arguments: {} });
+  assert.deepEqual(JSON.parse(read.content[0].text), { schema: 1, entries: [], profiles: [] });
+  const assemble = profile_id => client.callTool({
+    name: 'assemble_resume', arguments: { profile_id, job_description: 'Java services' },
+  });
+  assert.equal((await assemble('removed')).isError, true);
+  const result = await assemble('developer');
+  assert.equal(result.isError, false);
+  const { resume_text, match } = JSON.parse(result.content[0].text);
+  assert.match(resume_text, /Built Java services/);
+  assert.deepEqual(match, analyzeResume(resume_text, 'Java services'));
+  assert.deepEqual(calls.filter(([method]) => method === 'eq'), Array(3).fill(['eq', 'user_id', 'user-a']));
+  assert.ok(!calls.some(([method]) => ['insert', 'update', 'upsert'].includes(method)));
+});
+
+test('snapshot comparisons, preview warnings and analysis use only owned versions', async t => {
+  const left = { id: crypto.randomUUID(), resume_text: 'Built Java' };
+  const right = { id: crypto.randomUUID(), resume_text: 'Built Python' };
+  const { client, calls } = await fixture(t, true, null, { resume_versions: [left, right, right, null, left] });
+  const compared = await client.callTool({
+    name: 'compare_resume_versions', arguments: { version_id: left.id, other_id: right.id },
+  });
+  assert.equal(compared.isError, false);
+  const [diff] = JSON.parse(compared.content[0].text);
+  assert.equal(diff.before, left.resume_text);
+  assert.equal(diff.after, right.resume_text);
+  const preview = await client.callTool({
+    name: 'preview_resume', arguments: { version_id: right.id, extracted_text: left.resume_text },
+  });
+  assert.deepEqual(JSON.parse(preview.content[0].text).verification, ['Missing or changed text.']);
+  const analyze = args => client.callTool({
+    name: 'analyze_resume', arguments: { version_id: left.id, job_description: 'Java', ...args },
+  });
+  assert.equal((await analyze({ resume_text: 'ambiguous' })).isError, true);
+  const missing = await analyze({});
+  assert.equal(missing.isError, true);
+  assert.match(missing.content[0].text, /Version unavailable/);
+  assert.deepEqual(JSON.parse((await analyze({})).content[0].text), analyzeResume(left.resume_text, 'Java'));
+  assert.deepEqual(calls.filter(([method]) => method === 'eq'),
+    [left, right, right, left, left].flatMap(({ id }) => [['eq', 'user_id', 'user-a'], ['eq', 'id', id]]));
+});
+
+test('distinguishes employer cooldown dates and requires alias review before unblocking', async t => {
+  const past = '2000-01-01';
+  const future = '2999-01-01';
+  const active = { starts_on: past, eligible_on: future };
+  const expired = { starts_on: past, eligible_on: '2001-01-01' };
+  const unknown = { starts_on: past, eligible_on: null };
+  const rows = [active, expired, unknown, { starts_on: future }, { ...active, cleared_at: past }];
+  const { client, calls } = await fixture(t, true, null, { employer_cooldowns: [rows, [active], [unknown], [expired]] });
+  const list = await client.callTool({ name: 'list_employer_cooldowns', arguments: {} });
+  assert.deepEqual(JSON.parse(list.content[0].text).map(row => row.state),
+    ['active', 'expired', 'unknown_end', 'scheduled', 'cleared']);
+  for (const state of ['active', 'unknown_end', 'review_required']) {
+    const response = await client.callTool({ name: 'check_employer_cooldown', arguments: { company: 'Atlas' } });
+    const value = JSON.parse(response.content[0].text);
+    assert.equal(value.state, state);
+    assert.equal(value.blocked, true);
+  }
+  assert.deepEqual(calls.filter(([method]) => method === 'rpc'),
+    [['rpc', 'cooldown_needs_review', { owner_id: 'user-a', company: 'Atlas' }]]);
 });

@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { rememberMethod, forgetMethod } from '../lib/sessionMethod';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Profile } from '../pages/Profile';
@@ -70,7 +70,7 @@ it.each(ios)('reads only the saved application for the original $subject subject
   view.unmount();
   render(<MemoryRouter><Profile /></MemoryRouter>);
   expect(await screen.findByText('Sign-in methods: Apple, Google')).toBeVisible();
-  expect(api.eq).toHaveBeenCalledWith('id', account.id);
+  await waitFor(() => expect(api.eq).toHaveBeenCalledWith('id', account.id));
   if (account.subject === 'relay') {
     expect(await screen.findByText('Saved profile')).toBeVisible();
     expect(screen.getByText(account.email)).toBeVisible();

@@ -25,7 +25,7 @@ function Fixture() {
   </>;
 }
 
-async function setup(path = '/dashboard') {
+async function renderSignedInNavbar(path = '/dashboard') {
   render(<MemoryRouter initialEntries={[path]}><Fixture /></MemoryRouter>);
   return screen.findByRole('button', { name: 'Account menu' });
 }
@@ -41,7 +41,7 @@ const links = ['Dashboard', 'Saved Jobs', 'Referrals', 'Reapply', 'JobGPT', 'Res
 //= openspec/changes/simplify-top-navigation/specs/top-navigation/spec.md#requirement-responsive-destinations
 //# The fixed 64px navigation SHALL show signed-in page links in two ordered text groups without icons, counts or Add Application.
 it('lists the same seven text destinations before the account controls', async () => {
-  await setup();
+  await renderSignedInNavbar();
   fireEvent.click(screen.getByRole('button', { name: 'Open main menu' }));
   const mobile = screen.getByRole('dialog');
   const bar = screen.getByRole('navigation');
@@ -57,7 +57,7 @@ it('lists the same seven text destinations before the account controls', async (
 //= openspec/changes/simplify-top-navigation/specs/top-navigation/spec.md#requirement-current-destination
 //# Only the current destination SHALL have bold text, a 2px brand underline and aria-current="page".
 it('updates the single current destination including nested interview paths', async () => {
-  const button = await setup('/interview/problems/example');
+  const button = await renderSignedInNavbar('/interview/problems/example');
   const bar = screen.getByRole('navigation');
   expect(within(bar).getByRole('link', { current: 'page' })).toHaveTextContent('InterviewGPT');
   for (const name of [...links, 'Profile']) {
@@ -74,7 +74,7 @@ it('updates the single current destination including nested interview paths', as
 //# Signed-in navigation SHALL reveal the email only inside the open menu, followed by Profile, Install OfferPlus when available, Theme and Sign out.
 it('keeps email private, restores keyboard focus, dismisses outside and signs out', async () => {
   const user = userEvent.setup();
-  const button = await setup();
+  const button = await renderSignedInNavbar();
   expect(document.body).not.toHaveTextContent('reader@example.test');
   button.focus();
   await user.keyboard('{Enter}{Tab}');
@@ -96,7 +96,7 @@ it('keeps email private, restores keyboard focus, dismisses outside and signs ou
 });
 
 it('retains a deferred prompt across menu changes, consumes it once and hides it after install', async () => {
-  const button = await setup();
+  const button = await renderSignedInNavbar();
   const prompt = vi.fn().mockResolvedValue(undefined);
   const offer = () => act(() => {
     window.dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt }));
@@ -119,7 +119,7 @@ it('retains a deferred prompt across menu changes, consumes it once and hides it
 
 it.each([false, true])('handles touch iPad with standalone=%s', async standalone => {
   vi.stubGlobal('navigator', { platform: 'MacIntel', maxTouchPoints: 5, standalone });
-  fireEvent.click(await setup());
+  fireEvent.click(await renderSignedInNavbar());
   const install = screen.queryByRole('button', { name: 'Install OfferPlus' });
   if (standalone) {
     expect(install).toBeNull();

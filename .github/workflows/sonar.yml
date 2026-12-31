@@ -24,17 +24,37 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm run test:coverage
+      - name: Measure the MCP package and Chrome store origin checks
+        run: |
+          npm --prefix mcp ci --ignore-scripts
+          npm --prefix extension ci --ignore-scripts
+          mkdir -p coverage
+          # Vitest already instruments shared edge modules and the extension runtime.
+          node --test --experimental-test-coverage --test-coverage-include='mcp/src/**' \
+            --test-coverage-include='extension/store-origin.mjs' \
+            --test-reporter=lcov --test-reporter-destination=coverage/node.lcov \
+            --test-reporter=spec --test-reporter-destination=stdout \
+            mcp/test/*.test.js extension/tests/store-origin.test.mjs
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
+      - name: Install native artwork test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang llvm libclang-rt-dev libcairo2-dev pkg-config fonts-dejavu-core
       - name: Collect renderer and report validation coverage
         run: |
           docker build -t offerplus-rendercv:2.8 backend/rendercv
           python -m venv "$RUNNER_TEMP/coverage"
           source "$RUNNER_TEMP/coverage/bin/activate"
           python -m pip install --only-binary :all: --require-hashes -r backend/rendercv/tests.lock
-          python -m coverage run --branch --source=backend/rendercv,scripts/sonar -m pytest -q backend/rendercv scripts/sonar
+          python -m coverage run --branch \
+            --source=backend/rendercv,scripts/sonar,scripts/interview,scripts/traceability,scripts/privacy,h1b,supabase/scripts,.github \
+            -m pytest -q backend/rendercv scripts/sonar scripts/interview artwork/owlffer/test_renderer.py \
+            scripts/traceability/test_check.py scripts/privacy h1b/test_summarize_employers.py \
+            h1b/test_upload.py supabase/scripts/test_import_db.py .github/test_update_application_status.py
           python -m coverage xml -o coverage/python.xml
+          python -I scripts/sonar/llvm.py artwork < coverage/artwork.lcov > coverage/artwork.xml
           python -I scripts/sonar/reports.py
       - name: Pass only the checked reports to the scanner
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -43,6 +63,8 @@ jobs:
           path: |
             frontend/coverage/lcov.info
             coverage/python.xml
+            coverage/artwork.xml
+            coverage/node.lcov
           if-no-files-found: error
           retention-days: 1
 
@@ -109,6 +131,6 @@ jobs:
         with:
           args: >-
             -Dsonar.host.url=https://sonarcloud.io
-            -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/reports/frontend/coverage/lcov.info
+            -Dsonar.javascript.lcov.reportPaths=${{ runner.temp }}/reports/frontend/coverage/lcov.info,${{ runner.temp }}/reports/coverage/node.lcov
             -Dsonar.python.coverage.reportPaths=${{ runner.temp }}/reports/coverage/python.xml
-            -Dsonar.coverageReportPaths=${{ runner.temp }}/swift/tracker.xml
+            -Dsonar.coverageReportPaths=${{ runner.temp }}/swift/tracker.xml,${{ runner.temp }}/reports/coverage/artwork.xml

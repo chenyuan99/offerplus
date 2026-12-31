@@ -31,6 +31,7 @@ const events = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222
   const bytes = Buffer.from('%PDF-1.4 ' + i + ' endobj %%EOF')
   return {
     id,
+    user_id: owner,
     ...link,
     kind: 'employer',
     occurred_on: '2026-01-0' + (i + 1),

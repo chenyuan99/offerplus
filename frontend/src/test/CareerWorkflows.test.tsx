@@ -46,6 +46,7 @@ function query(data: unknown) {
     order: vi.fn().mockReturnThis(),
     insert: vi.fn().mockReturnThis(),
     upsert: vi.fn().mockReturnThis(),
+    update: vi.fn().mockReturnThis(),
     maybeSingle: vi.fn().mockResolvedValue({ data }),
     single: vi.fn().mockResolvedValue({ data }),
     then: (done: (row: unknown) => unknown) => Promise.resolve({ data }).then(done),
@@ -313,4 +314,78 @@ it('checks Word ZIP structure and byte limits without extracting files', async (
   expect(validOriginal('test.docx', zipSync({ 'other.xml': strToU8('<other/>') }))).toBe(false);
   expect(validOriginal('test.docx', new Uint8Array(maxOriginalBytes + 1))).toBe(false);
   expect(validOriginal('test.docx', new Uint8Array())).toBe(false);
+});
+
+//= openspec/changes/connect-career-workflows/specs/career-workflows/spec.md#requirement-career-library
+//# Candidates SHALL review imports, maintain approved achievements and assemble ordered role profiles without changing frozen versions.
+it('reviews imported lines and keeps the proposed edits available across a revision conflict', async () => {
+  const table = tables.get('career_libraries')!;
+  const replace = vi.fn();
+  render(<CareerLibrary owner="owner" resume="Built service" job="" analysis={null} replace={replace} />);
+  fireEvent.click(await screen.findByText('Import and export'));
+  click('Review JSON');
+  expect(screen.getByRole('alert')).toHaveTextContent('Review the input format');
+  change('Employer or project for these entries', 'Atlas');
+  change('Resume lines or career JSON', 'Projects:\nBuilt service\nNoise');
+  click('Review lines');
+  fireEvent.click(screen.getAllByText('Exclude line')[1]);
+  change('Approved wording', 'Shipped service');
+  change('Skills, comma separated', 'Web, SQL, ');
+  change('Verified impact (optional)', 'Faster reviews');
+  expect(table.update).not.toHaveBeenCalled();
+  table.single.mockResolvedValueOnce({ error: new Error('conflict') });
+  click('Approve and add to library');
+  await screen.findByText(/Unable to save/);
+  expect(screen.getByLabelText('Approved wording')).toHaveValue('Shipped service');
+  click('Approve and add to library');
+  await screen.findByText('Saved to your private library.');
+  expect(table.eq).toHaveBeenCalledWith('revision', 1);
+  const saved = table.update.mock.lastCall![0];
+  expect(saved.revision).toBe(2);
+  expect(saved.content.entries).toHaveLength(library.entries.length + 1);
+  expect(saved.content.entries.at(-1)).toMatchObject({
+    organization: 'Atlas', source: 'Built service', wording: 'Shipped service',
+    skills: ['Web', 'SQL'], impact: 'Faster reviews',
+  });
+  change('Resume lines or career JSON', JSON.stringify(saved.content));
+  click('Review JSON');
+  click('Approve and add to library');
+  await screen.findByText('These items are already in your library.');
+  click('Cancel review');
+  expect(table.update).toHaveBeenCalledTimes(2);
+  expect(replace).not.toHaveBeenCalled();
+});
+
+it('edits achievements, restores saved ordering and asks before replacing an unsaved draft', async () => {
+  const replace = vi.fn();
+  vi.stubGlobal('confirm', vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true));
+  try {
+    render(<CareerLibrary owner="owner" resume="draft" job="" dirty analysis={null} replace={replace} />);
+    fireEvent.click(await screen.findByText('Approved achievements (2)'));
+    click('Example · Maintained SQL · Edit');
+    change('Approved wording', 'Maintained storage');
+    change('Employer or project', 'Example');
+    click('Save achievement');
+    await screen.findByText('Example · Maintained storage · Edit');
+    click('Role profiles');
+    change('Role name', 'Platform');
+    click('Assemble preview');
+    expect(screen.getByRole('alert')).toHaveTextContent('Select achievements');
+    for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
+    fireEvent.click(screen.getAllByText('Up')[1]);
+    expect(screen.getByText('1. Maintained storage')).toBeVisible();
+    click('Save role profile');
+    const option = await screen.findByRole('option', { name: 'Platform' }) as HTMLOptionElement;
+    change('Role profile', option.value);
+    click('Assemble preview');
+    const preview = screen.getByLabelText('Editable role preview') as HTMLTextAreaElement;
+    expect(preview.value.indexOf('Maintained storage')).toBeLessThan(preview.value.indexOf('Built Kafka'));
+    change('Editable role preview', 'Reviewed text');
+    click('Use preview as draft');
+    expect(replace).not.toHaveBeenCalled();
+    click('Use preview as draft');
+    expect(replace).toHaveBeenCalledWith('Reviewed text', 'Platform');
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

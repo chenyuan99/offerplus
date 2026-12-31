@@ -89,11 +89,14 @@ Deno.test('accepts chunked JSON and releases the request stream', async () => {
       controller.close();
     },
   });
-  const req = new Request('https://example.invalid/resume-semantic', {
+  // Node requires half duplex for streamed requests.
+  const init = {
+    duplex: 'half' as const,
     method: 'POST',
     headers: { Authorization: 'Bearer fake' },
     body,
-  });
+  };
+  const req = new Request('https://example.invalid/resume-semantic', init);
   const deps = dependencies();
   deps.embed = (texts) => {
     assert.equal(texts[0], text);
