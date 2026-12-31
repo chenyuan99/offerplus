@@ -1,7 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { fn } from 'storybook/test';
+import type { ApplicationStatus } from '../types/supabase';
 import { BrowserRouter } from 'react-router-dom';
 import { useState } from 'react';
 import { ApplicationDetailLayout, ApplicationRow } from './Dashboard';
+import { ApplicationSummaryHeading } from '../components/ApplicationSummary';
 import { getStatusStyle } from '../lib/applicationStatus';
 
 const meta = {
@@ -155,16 +158,17 @@ function DashboardExample({ state }: Readonly<{ state: DetailState }>) {
     id: 1, user_id, company_name: 'Northwind Labs', job_title: 'Platform Engineer', status: 'interview' as const,
     company_link: '', job_link: 'https://example.test/role', date_applied: '2026-02-11', created_at: '', updated_at: '',
     application_resume_versions: state === 'unlinked' ? null : { resume_versions: { user_id, id: 'draft', name: 'March draft' } },
-    resume_confirmations: state === 'unlinked' ? null : {
+    resume_confirmations: ['unlinked', 'unavailable'].includes(state) ? null : {
       application_id: 1, event_id: null, resume_versions: { user_id, id: 'sent', name: 'February submission' },
     },
   };
   return (
     <main className="min-h-screen bg-gray-50 p-4 sm:p-8">
       <h1 className="mb-4 text-2xl font-bold">Applications</h1>
+      <ApplicationSummaryHeading />
       <ul className="rounded-lg bg-white shadow-sm">
         <ApplicationRow app={app} tone={getStatusStyle(app.status).className} cooldowns={[]} restoring={null}
-          edit={() => setEditing(true)} expanded={expanded} onToggle={() => setExpanded(!expanded)}>
+          resumeUnavailable={state === 'unavailable'} edit={() => setEditing(true)} expanded={expanded} onToggle={() => setExpanded(!expanded)}>
           <ApplicationDetailLayout app={app} resumeUnavailable={state === 'unavailable'} description={{ value: '', error: '' }}>
             {state === 'loading' && <p role="status">Loading submitted resume…</p>}
             {state === 'unavailable' && <p role="alert">Unable to load this resume. Reopen details to retry.</p>}
@@ -191,6 +195,47 @@ export const ApplicationOpen: Story = { render: () => <DashboardExample state="o
 export const ApplicationLoading: Story = { render: () => <DashboardExample state="loading" /> };
 export const ApplicationUnavailable: Story = { render: () => <DashboardExample state="unavailable" /> };
 export const ApplicationUnlinked: Story = { render: () => <DashboardExample state="unlinked" /> };
+
+const examples = ['applied', 'interview', 'oa', 'in_progress', 'vo', 'rejected', 'offer', 'accepted', 'applied', 'rejected'] as const;
+const edit = fn();
+
+function CompactList() {
+  const [selected, select] = useState<number | null>(null);
+  return (
+    <main className="mx-auto max-w-7xl bg-white px-4 lg:px-8">
+      <ApplicationSummaryHeading />
+      <ul className="divide-y divide-gray-200">
+        {examples.map((status, i) => (
+          <CompactExample key={i} id={i + 1} status={status} expanded={selected === i}
+            onToggle={() => select(selected === i ? null : i)} />
+        ))}
+      </ul>
+    </main>
+  );
+}
+
+export const CompactApplications: Story = { render: () => <CompactList /> };
+
+function CompactExample({ id, status, expanded, onToggle }: Readonly<{
+  id: number; status: ApplicationStatus; expanded: boolean; onToggle: () => void;
+}>) {
+  const app = {
+    id, status, user_id: 'example', created_at: '', updated_at: '', company_link: '', job_link: '',
+    company_name: 'Studio ' + id, job_title: 'Platform engineer', date_applied: '2026-11-01',
+    resume_opportunities: id % 2 ? { application_id: id } : null,
+    resume_confirmations: id === 4 ? null : {
+      application_id: id, event_id: null, resume_versions: { id: 'v2', user_id: 'example', name: 'Systems v2' },
+    },
+  };
+  return (
+    <ApplicationRow app={app} tone={getStatusStyle(status).className} cooldowns={[]} restoring={null}
+      expanded={expanded} onToggle={onToggle} edit={edit}>
+      <ApplicationDetailLayout app={app} resumeUnavailable={false} description={{ value: id % 2 ? 'Sample role' : '', error: '' }}>
+        <p>No recorded submissions.</p>
+      </ApplicationDetailLayout>
+    </ApplicationRow>
+  );
+}
 
 export const EmptyDashboard: Story = {
   render: () => (

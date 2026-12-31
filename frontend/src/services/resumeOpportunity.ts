@@ -1,7 +1,10 @@
 import { supabase } from '../lib/supabase';
+import { opportunityHref } from '../utils/opportunityHref';
 import { applicationEmployer } from '../utils/companyLogo';
 import { analyzeResume } from '../../../supabase/functions/_shared/resume-match.ts';
 import type { ResumeVersion } from './resumeVersions';
+
+export { opportunityHref, type OpportunityTool } from '../utils/opportunityHref';
 
 export type Opportunity = ({ applicationId: number; savedJobId: null } | { applicationId: null; savedJobId: string }) & {
   company: string;
@@ -17,18 +20,6 @@ export interface JobSelection {
   job: Opportunity;
   version?: ResumeVersion;
   explicitVersionId?: string;
-}
-
-export type OpportunityTool = 'resumegpt' | 'jobgpt';
-type Target = { applicationId: number } | { savedJobId: string };
-
-// Only identifiers cross the navigation boundary. Each tool reloads the owner's data.
-export function opportunityHref(tool: OpportunityTool, target: Target, versionId?: string) {
-  const params = new URLSearchParams();
-  if ('applicationId' in target) params.set('applicationId', String(target.applicationId));
-  else params.set('savedJobId', target.savedJobId);
-  if (versionId) params.set('versionId', versionId);
-  return '/' + tool + '?' + params.toString();
 }
 
 export async function readVersion(userId: string, id: string): Promise<ResumeVersion> {

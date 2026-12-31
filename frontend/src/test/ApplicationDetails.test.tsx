@@ -139,7 +139,10 @@ it('keeps focus, labels each value and leaves the disclosure alone during inner 
   await waitFor(() => expect(requests.map(r => r.kind)).toEqual(['list', 'references']));
   for (const request of requests) expect(request.columns).not.toMatch(/resume_text|description|document|checksum|file_name|\*/);
   expect(details).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.queryByText('Published')).toBeNull();
+  expect(await screen.findAllByText('Published')).toHaveLength(2);
+  expect(screen.queryByText('Next draft')).toBeNull();
+  expect(screen.queryByText('fresh A1 submitted')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Download original/ })).toBeNull();
   details.focus();
   await user.keyboard('{Enter}');
   expect(await screen.findByText('fresh A1 submitted')).toBeVisible();
@@ -147,7 +150,7 @@ it('keeps focus, labels each value and leaves the disclosure alone during inner 
   expect(details).toHaveAttribute('aria-expanded', 'true');
   expect(document.getElementById(details.getAttribute('aria-controls')!)).toBeVisible();
   expect(screen.getByText('Draft resume').nextElementSibling).toHaveTextContent('Next draft');
-  expect(screen.getByText('Submitted resume').nextElementSibling).toHaveTextContent('Published');
+  expect(screen.getByText('Submitted resume', { selector: 'dt' }).nextElementSibling).toHaveTextContent('Published');
   expect(screen.getByText('Job description').nextElementSibling).toHaveTextContent('Check workspace');
   expect(screen.getByRole('link', { name: 'Job posting' })).toHaveAttribute('href', 'https://example.test/jobs/1');
   expect(screen.getByText(/fresh A1 portal/)).toBeVisible();
@@ -313,7 +316,11 @@ it('requires a verified owner and scopes both reads even on fallback', async () 
 it.each(['references', 'text', 'draft', 'activity'] as const)('rejects a mismatched owner in %s', async kind => {
   setup(request => request.kind === kind ? Response.json(response({ ...request, owner: 'B' }, 'foreign')) : undefined);
   await openFirst();
-  if (kind === 'references') await screen.findByText(/Submitted resumes are temporarily unavailable/);
+  if (kind === 'references') {
+    await screen.findByText(/Submitted resumes are temporarily unavailable/);
+    expect(screen.getAllByTitle('Unavailable')).toHaveLength(2);
+    expect(screen.queryByText('Published')).toBeNull();
+  }
   else if (kind === 'draft') await screen.findByText(/Linked draft unavailable/);
   else await screen.findByRole('alert');
   expect(screen.queryByText(/foreign/)).toBeNull();
@@ -329,7 +336,7 @@ it.each(['success', 'failure'])('ignores a delayed confirmation %s after an acco
     }
   });
   await openFirst();
-  await screen.findByText('Checking…');
+  await screen.findByText('Checking…', { selector: 'dd' });
   fixture.switchTo('B');
   await openFirst();
   await screen.findByText('fresh B1 submitted');
