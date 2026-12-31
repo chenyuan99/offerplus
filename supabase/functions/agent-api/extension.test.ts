@@ -36,6 +36,11 @@ function fixture(redirects = config.redirects) {
         return rows([grant])
       }
       if (failure && path.includes(failure)) return new Response('', { status: 500 })
+      if (path.startsWith('/saved_jobs?')) {
+        assert.equal(url.searchParams.get('user_id'), 'eq.' + userId)
+        assert.equal(url.searchParams.get('order'), 'created_at.desc')
+        return rows([{ id: 'owned' }])
+      }
       if (path.startsWith('/employer_cooldowns?')) {
         assert.ok(path.includes('user_id=eq.' + userId))
         return rows(state === 'active' ? [{ starts_on: '2000-01-01', eligible_on: '2099-01-01' }] : [])
@@ -44,18 +49,18 @@ function fixture(redirects = config.redirects) {
       if (path.endsWith('/employer_filings')) return rows({ filings: 2, employer: 'example' })
       lastBody = init.body
       if (path.endsWith('/posting_history')) return rows({ possible_id: 8 })
-      if (path.endsWith('/record_posting')) return rows(null)
+      if (path.endsWith('/record_posting')) return rows(state === 'recorded' ? 42 : null)
       if (path.endsWith('/tailor_posting')) return rows({ applicationId: 42 })
       if (path.endsWith('/tailor_reviewed_posting'))
         return state === 'conflict' ? new Response('', { status: 409 }) : rows({ applicationId: 42 })
-      if (path.endsWith('/save_posting')) return rows({ id: 'saved' })
+      if (path.endsWith('/save_posting')) return rows(state === 'missing' ? [] : { id: 'saved' })
       throw new Error('unexpected route')
     },
   }
   function call(path: string, body: unknown, token = 'signed-in') {
     return handle(
       new Request('https://example.test/functions/v1/agent-api' + path, {
-        method: 'POST',
+        method: body === undefined ? 'GET' : 'POST',
         body: JSON.stringify(body),
         headers: { Authorization: 'Bearer ' + token },
       }),
@@ -200,4 +205,42 @@ Deno.test('panel transfer requires review and checked IDs, keeps the grant owner
   assert.equal((await db.call(path, { ...input, expected }, access)).status, 409)
   db.grant.scopes = ['saved_jobs:write', 'applications:read', 'resume_description:write']
   assert.equal((await db.call(path, { ...input, expected }, access)).status, 403)
+})
+
+Deno.test('saved jobs and employer summaries require separate scopes and recover after a lookup error', async () => {
+  const db = fixture()
+  const access = await db.login()
+  const get = (path: string) => db.call(path, undefined, access)
+  const summary = '/h1b/employer-summary?company=Example'
+  db.grant.scopes = ['h1b:read']
+  assert.equal((await get('/saved-jobs')).status, 403)
+  assert.equal((await get('/h1b/employer-summary')).status, 400)
+  assert.deepEqual(await (await get(summary)).json(), { filings: 2, employer: 'example' })
+  db.grant.scopes = ['saved_jobs:read']
+  assert.equal((await get(summary)).status, 403)
+  db.fail('saved_jobs')
+  assert.equal((await get('/saved-jobs')).status, 502)
+  db.fail('')
+  assert.deepEqual(await (await get('/saved-jobs?user_id=foreign')).json(), [{ id: 'owned' }])
+})
+
+Deno.test('malformed bookmarks never reach storage and an empty save response is not a confirmation', async () => {
+  const db = fixture()
+  const authorize = '/auth/extension/authorize'
+  assert.equal((await db.call(authorize, { redirect_uri, challenge: 'short' })).status, 400)
+  const access = await db.login()
+  const save = (body: unknown) => db.call('/saved-jobs', body, access)
+  for (const invalid of [null, [], { ...job, link: 'invalid' }, { ...job, link: 'http://example.test' },
+    { ...job, link: job.link + '#private' }, { ...job, title: '' }]) {
+    assert.equal((await save(invalid)).status, 400)
+  }
+  assert.equal((await save({ ...job, title: 'x'.repeat(8193) })).status, 413)
+  assert.equal(db.lastBody, undefined)
+  db.mode('missing')
+  assert.equal((await save(job)).status, 502)
+  db.mode('recorded')
+  assert.deepEqual(await (await save(job)).json(), { id: 'saved' })
+  const record = await db.call('/saved-jobs/' + userId + '/apply',
+    { submitted: '2024-01-01T00:00:00Z', confirmed: true }, access)
+  assert.deepEqual(await record.json(), { id: 42 })
 })

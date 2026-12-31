@@ -1,12 +1,17 @@
 """Disposable repositories only. No credential, network, or private reference needed."""
+from contextlib import chdir
+from io import BytesIO, TextIOWrapper
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from urllib.parse import quote
 from uuid import uuid4
+
+import guard
 
 GUARD = Path(__file__).resolve().with_name('guard.py')
 ICON_SET = Path('mobile/OffersPlus/Assets.xcassets/AppIcon.appiconset')
@@ -270,3 +275,101 @@ class PublicationTests(unittest.TestCase):
         link.unlink()
         (out / 'archive').write_bytes(b'\0')
         self.check_guard('--artifacts')
+
+    def run_local_check(self, *args, refs=b''):
+        # Keep CLI isolation tests above. Exercise rule-specific failures here so
+        # a generic failure (bad input or unavailable Git) cannot pass as a match.
+        with chdir(self.work), patch.dict(os.environ, self.env, clear=True), \
+                patch.object(sys, 'argv', [str(GUARD), *args]), \
+                patch.object(sys, 'stdin', TextIOWrapper(BytesIO(refs))):
+            guard.main()
+
+    def test_normalized_staged_match_recovers_only_after_replacing_the_index_entry(self):
+        sample = self.work / 'sample.txt'
+        sample.write_text(quote(quote(self.synthetic_marker.upper())))
+        self.git('add', 'sample.txt')
+        sample.write_text('replacement')
+        with self.assertRaisesRegex(guard.Blocked, 'private-match'):
+            self.run_local_check('--staged')
+        self.git('add', 'sample.txt')
+        self.run_local_check('--staged')
+        self.reference.write_text('   ')
+        with self.assertRaisesRegex(guard.Blocked, 'reference-content'):
+            self.run_local_check('--staged')
+
+    def test_public_scan_and_private_history_distinguish_a_reverted_private_match(self):
+        self.commit(self.synthetic_marker)
+        self.commit('clean again')
+        tip = self.git('rev-parse', 'HEAD').stdout.strip()
+        self.run_local_check('--public-range', self.base, tip)
+        with self.assertRaisesRegex(guard.Blocked, 'private-match'):
+            self.run_local_check('--history')
+        update = f'HEAD {tip} refs/heads/main {self.base}\n'.encode()
+        with self.assertRaisesRegex(guard.Blocked, 'private-match'):
+            self.run_local_check('--pre-push', refs=update)
+        with self.assertRaisesRegex(guard.Blocked, 'missing-refs'):
+            self.run_local_check('--pre-push')
+        with self.assertRaisesRegex(guard.Blocked, 'empty-range'):
+            self.run_local_check('--public-range', tip, tip)
+
+    def test_export_diagnostics_distinguish_unsafe_paths_binary_and_content(self):
+        export = self.root / 'outputs'
+        export.mkdir()
+        self.env['REFERRAL_ARTIFACT_DIR'] = str(export)
+        with self.assertRaisesRegex(guard.Blocked, 'empty-target'):
+            self.run_local_check('--artifacts')
+        file = export / 'app.js'
+        for data, reason in [(b'\x00', 'manual-review'), (self.synthetic_marker.encode(), 'private-match')]:
+            file.write_bytes(data)
+            with self.assertRaisesRegex(guard.Blocked, reason):
+                self.run_local_check('--artifacts')
+        file.write_text('reviewed')
+        self.run_local_check('--artifacts')
+        self.env['REFERRAL_ARTIFACT_DIR'] = str(self.work)
+        with self.assertRaisesRegex(guard.Blocked, 'artifact-location'):
+            self.run_local_check('--artifacts')
+
+    def test_outgoing_new_branch_requires_valid_reviewed_ancestor_and_accepts_deletion(self):
+        self.commit('second')
+        tip = self.git('rev-parse', 'HEAD').stdout.strip()
+        zero = '0' * len(tip)
+        branch = f'HEAD {tip} refs/heads/topic {zero}\n'.encode()
+        delete = f'(delete) {zero} refs/heads/old {self.base}\n'.encode()
+        self.run_local_check('--pre-push', refs=delete + branch)
+        self.env['REFERRAL_REVIEWED_BASE'] = 'invalid'
+        with self.assertRaisesRegex(guard.Blocked, 'ref-format'):
+            self.run_local_check('--pre-push', refs=branch)
+        self.env['REFERRAL_REVIEWED_BASE'] = self.base
+        self.run_local_check('--pre-push', refs=branch)
+        with self.assertRaisesRegex(guard.Blocked, 'ref-format'):
+            self.run_local_check('--pre-push', refs=b'HEAD invalid refs/heads/topic invalid\n')
+        with self.assertRaisesRegex(guard.Blocked, 'ref-format'):
+            self.run_local_check('--public-range', self.base, 'HEAD')
+
+    def test_private_references_and_exported_artifacts_must_not_be_links(self):
+        marker = self.root / 'alias'
+        marker.symlink_to(self.reference)
+        duplicate = self.root / 'copy'
+        duplicate.hardlink_to(self.reference)
+        for path in [marker, duplicate, Path('relative'), self.work / 'sample.txt']:
+            self.env['REFERRAL_REFERENCE_FILE'] = str(path)
+            with self.assertRaisesRegex(guard.Blocked, 'reference-location'):
+                self.run_local_check('--staged')
+        duplicate.unlink()
+        self.env['REFERRAL_REFERENCE_FILE'] = str(self.reference)
+        out = self.root / 'export'
+        self.env['REFERRAL_ARTIFACT_DIR'] = str(out)
+        with self.assertRaisesRegex(guard.Blocked, 'artifact-location'):
+            self.run_local_check('--artifacts')
+        out.mkdir()
+        asset = out / 'bundle'
+        asset.symlink_to(self.reference)
+        with self.assertRaisesRegex(guard.Blocked, 'manual-review'):
+            self.run_local_check('--artifacts')
+        asset.unlink()
+        asset.hardlink_to(self.work / 'sample.txt')
+        with self.assertRaisesRegex(guard.Blocked, 'manual-review'):
+            self.run_local_check('--artifacts')
+        asset.unlink()
+        asset.write_text('clean')
+        self.run_local_check('--artifacts')

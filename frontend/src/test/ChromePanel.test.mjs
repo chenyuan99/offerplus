@@ -897,3 +897,19 @@ it('never accepts missing, conflicting or ambiguous bookmark evidence', async ()
   }
   expect(state.requests.filter((r) => r.name !== 'check' && r.body)).toEqual([])
 })
+
+it('distinguishes unavailable employer evidence from no filings and a confirmed match on retry', async () => {
+  const { state } = await openPanel()
+  state.filings = { state: 'unavailable' }
+  await click('Check job')
+  expect(screen.getByText('Check unavailable')).toBeVisible()
+  expect(screen.queryByText('No matching filings')).toBeNull()
+  state.filings = { state: 'review' }
+  await click('Refresh checks')
+  expect(screen.getByText('Review employer match')).toBeVisible()
+  state.filings = { employer: 'Studio', filings: 12, first_date: '2024-01-01', last_date: '2025-08-10' }
+  await click('Refresh checks')
+  expect(screen.getByText('Studio · 12 filings · 2024-01-01 – 2025-08-10')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'H-1B history' })).toHaveAttribute('href', web + '/h1b?employer=Studio')
+  expect(state.requests.map(({ name }) => name)).toEqual(['check', 'check', 'check'])
+})

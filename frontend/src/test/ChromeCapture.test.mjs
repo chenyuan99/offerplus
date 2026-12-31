@@ -7,6 +7,8 @@ const navigate = url => window.happyDOM.setURL(url)
 
 afterEach(() => {
   delete document[Symbol.for('offerplus.rendered')]
+  delete document[Symbol.for('offerplus.linkedin.tab')]
+  document.title = ''
   document.body.replaceChildren()
   navigate('http://localhost/')
 })
@@ -69,3 +71,59 @@ it('waits for the matching visible employer byline after structured details sett
   document.querySelector('p').textContent = 'Elm'
   expect(capture().company).toBe('Elm')
 })
+
+it('does not carry a stale LinkedIn tab or editable details into another listing', () => {
+  const visit = id => navigate('https://www.linkedin.com/jobs/search/?currentJobId=' + id)
+  const pane = (id, content) => '<div data-testid="lazy-column"><a href="/jobs/view/' + id + '/">View</a>' +
+    '<div><h2>About the job</h2></div><div><span>' + content + '</span></div></div>'
+  visit(12)
+  document.title = '(3) Analyst | Atlas | LinkedIn'
+  document.body.innerHTML = pane(12, 'We offer visa sponsorship.') + pane(13, 'No sponsorship')
+  expect(capture()).toMatchObject({ title: 'Analyst', company: 'Atlas', sponsorship: 'Explicit support' })
+  expect(globalThis.offerPlusCapture(true)).toBe('We offer visa sponsorship.')
+  visit(13)
+  expect(capture()).toMatchObject({ waiting: true, title: '', company: '' })
+  document.title = 'Developer | North | LinkedIn'
+  expect(capture()).toMatchObject({ title: 'Developer', company: 'North', sponsorship: 'Denied' })
+  document.body.innerHTML = pane(13, '<textarea>private</textarea>')
+  expect(globalThis.offerPlusCapture(true)).toBe('')
+  document.body.innerHTML = pane(13, 'One') + pane(13, 'Two')
+  expect(globalThis.offerPlusCapture(true)).toBe('')
+})
+
+it('limits Workday review to public text and removes the application step and private query', () => {
+  const link = 'https://example.wd5.myworkdayjobs.com/en-US/Jobs/job/Analyst_R123'
+  navigate(link + '/apply/autofill?session=private')
+  document.body.innerHTML = '<div data-automation-id="headerTitle"><h1>Careers at Atlas</h1></div>' +
+    '<div data-automation-id="companyName">2100 Atlas USA</div>' +
+    '<h1 data-automation-id="jobPostingHeader">Analyst</h1>' +
+    '<div data-automation-id="jobPostingDescription">' + 'x'.repeat(21000) + '</div>'
+  expect(capture()).toMatchObject({ link, company: 'Atlas', externalId: 'R123' })
+  expect(globalThis.offerPlusCapture(true)).toHaveLength(20000)
+  document.querySelector('[data-automation-id="jobPostingDescription"]').innerHTML = '<form>private</form>'
+  expect(globalThis.offerPlusCapture(true)).toBe('')
+})
+
+it('recognizes a Greenhouse title containing “at” without saving the application URL', () => {
+  const link = 'https://job-boards.greenhouse.io/atlas/jobs/123'
+  navigate(link + '/apply/details?token=private')
+  document.body.innerHTML = '<h1>Engineer at Scale</h1><main><div id="content">Job description</div></main>'
+  document.title = 'Job Application for Engineer at Scale at Atlas'
+  expect(capture()).toMatchObject({ link, title: 'Engineer at Scale', company: 'Atlas' })
+  expect(globalThis.offerPlusCapture(true)).toBe('Job description')
+})
+
+it('ignores malformed schema and strips private fields even when they match a posting identifier', () => {
+  navigate('https://example.test/job?token=r1&code=r1&jobCode=r1&email=a%40b.test#private')
+  document.body.innerHTML = '<script type="application/ld+json">{</script><form>' + schema() + '</form>' +
+    schema({ identifier: { value: 'r1' }, description: 'We offer sponsorship. No visa sponsorship available.' })
+  expect(capture()).toMatchObject({ link: 'https://example.test/job?jobCode=r1', sponsorship: 'Denied' })
+})
+
+it.each(['http://example.test/job', 'https://example.test/invite/example', 'https://example.test/profile'])(
+  'does not bookmark an unsafe destination %s', url => {
+    navigate(url)
+    document.body.innerHTML = schema()
+    expect(capture()).toBeNull()
+  },
+)
