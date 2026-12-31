@@ -13,19 +13,84 @@ The public build SHALL use only synthetic referral fixtures and require no priva
 
 The publication guard SHALL reject staged referral exports and private markers without printing their contents.
 
+Staged findings are disclosures introduced by the index relative to HEAD, or to the empty tree on an unborn branch. Only the staged paths and content count.
+
 #### Scenario: G2 Staged files
 
-- **WHEN** a contributor force-adds a referral export or pastes a private note into code
+- **WHEN** a contributor force-adds a synthetic referral export or stages a new synthetic marker in code
 - **THEN** the staged check fails with a redacted result
+
+#### Scenario: G2a Unrelated edits and removals
+
+- **WHEN** a clean staged edit leaves a synthetic marker unchanged in the same file or removes it without introducing another finding
+- **THEN** the check passes even if the marker appears in diff context or a new marker exists only in unstaged changes
+
+#### Scenario: G2b First commit
+
+- **WHEN** the branch has no commits and a staged file contains a synthetic marker
+- **THEN** the entire index counts as new and the check fails without revealing the marker
 
 ### Requirement: Outgoing history
 
 The publication guard SHALL check every outgoing commit, path, blob and annotated tag before transfer.
 
+Outgoing covers new ref names and the union of all proposed tips’ reachable history, excluding only history verified as already visible at that destination to the same audience before the update. Check each new commit’s metadata and the paths and content it introduces relative to its parents, including merge resolutions. A root uses the empty tree.
+
 #### Scenario: G3 Outgoing history
 
-- **WHEN** an earlier commit contains a marker deleted at the branch tip
+- **WHEN** one outgoing commit introduces a synthetic marker and a later commit removes it, leaving a clean final diff
 - **THEN** the local push fails and the destination receives no new objects
+
+#### Scenario: G3a First branch from a shared base
+
+- **WHEN** a new branch points to a verified shared commit with a synthetic marker or adds only clean changes on top of it
+- **THEN** the check passes without rescanning the base or requiring a private audit to exclude it
+
+#### Scenario: G3b Empty destination
+
+- **WHEN** the destination is confirmed empty and a proposed root introduces a synthetic marker removed before the tip
+- **THEN** the check covers the full proposed history and blocks transfer
+
+#### Scenario: G3c Inherited content
+
+- **WHEN** an outgoing commit edits a file with an inherited synthetic marker at the same path and leaves the marker unchanged or only removes it
+- **THEN** the check passes if the update introduces no other finding
+
+#### Scenario: G3d Multiple refs and forced updates
+
+- **WHEN** one ref advances cleanly and another is force-updated to a divergent branch introducing a synthetic marker
+- **THEN** the guard blocks the entire update before transfer
+
+#### Scenario: G3e Merges
+
+- **WHEN** a newly reachable side commit introduces a synthetic marker discarded by the merge, or the merge resolution itself creates one
+- **THEN** either introduction blocks transfer even if the final tip is clean
+
+#### Scenario: G3f Ref deletion
+
+- **WHEN** a contributor only deletes a ref
+- **THEN** its former history contributes no new file content to check
+
+#### Scenario: G3g New paths and reused content
+
+- **WHEN** a rename or copy exposes a synthetic marker at a new path or introduces a prohibited destination name
+- **THEN** the guard blocks the change even when the blob already exists at the destination
+
+#### Scenario: G3h Metadata alone
+
+- **WHEN** a synthetic marker appears only in a new ref name, a commit message, an annotated tag message or an author, committer or tagger identity
+- **THEN** the guard blocks transfer with a redacted result even for a new tag on an already shared commit
+
+#### Scenario: G3i Incomplete comparison
+
+- **WHEN** the destination or audience is unknown, baseline evidence is stale or incomplete, a required object is missing or the scanner fails
+- **THEN** the guard blocks transfer with a redacted reason and instructions to restore coverage and retry
+- **AND** it never substitutes a tip-only check or assumes an empty destination
+
+#### Scenario: G3j Different audience
+
+- **WHEN** a commit containing a synthetic marker is visible only on another remote or to a narrower audience
+- **THEN** publishing it to the new audience fails even if the commit is already present locally
 
 ### Requirement: Private matching
 
@@ -44,6 +109,11 @@ The audit SHALL inspect reachable history across local refs and report incomplet
 
 - **WHEN** a private marker remains only on a secondary branch or tag
 - **THEN** the history audit fails even when the current branch is clean
+
+#### Scenario: G5a Separate historical audit
+
+- **WHEN** a clean change passes the routine guard and an explicit repository audit finds a synthetic marker only in shared history
+- **THEN** the audit fails independently and the routine result makes no claim about historical clearance
 
 ### Requirement: Artifacts
 
