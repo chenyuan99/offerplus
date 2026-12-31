@@ -53,12 +53,16 @@ it('searches the archive separately and counts a restored role after returning t
     return { data: { id: role.id } };
   });
   openDashboard();
-  expect((await screen.findByText('Active')).nextElementSibling).toHaveTextContent('1');
+  expect(await screen.findByRole('button', { name: 'All 1' })).toBeVisible();
   expect(screen.queryByText('Atlas')).toBeNull();
   fireEvent.click(screen.getByRole('link', { name: 'View archive' }));
   expect(await screen.findByText('Atlas')).toBeVisible();
   expect(screen.queryByText('Current')).toBeNull();
-  expect(screen.queryByText('Active')).toBeNull();
+  expect(screen.getByRole('button', { name: 'All 1' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Offers 0' }));
+  expect(screen.getByRole('heading', { name: 'Archived applications' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+  expect(screen.getByRole('button', { name: 'Applied 1' })).toBeVisible();
   const search = screen.getByRole('textbox');
   fireEvent.change(search, { target: { value: 'Other' } });
   expect(screen.queryByText('Atlas')).toBeNull();
@@ -69,7 +73,7 @@ it('searches the archive separately and counts a restored role after returning t
   expect(db.filter.mock.calls).toEqual([['id', 42], ['user_id', 'owner'], ['is_archived', true]]);
   expect(screen.queryByText('Atlas')).toBeNull();
   fireEvent.click(screen.getByRole('link', { name: 'Back to applications' }));
-  expect((await screen.findByText('Active')).nextElementSibling).toHaveTextContent('2');
+  expect(await screen.findByRole('button', { name: 'All 2' })).toBeVisible();
   expect(screen.getByText('Atlas')).toBeVisible();
 });
 

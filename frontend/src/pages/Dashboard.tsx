@@ -4,7 +4,7 @@ import { Panel, download } from '../career/ui';
 import { original, type HistoryRow } from '../career/events';
 import { useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Archive, CalendarClock, Plus, Search, BarChart3, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
+import { Archive, CalendarClock, Plus, Search, ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 import type { Application, ApplicationStatus } from '../types/supabase';
 import { supabase } from '../lib/supabase';
 import { OwlfferLoader } from '../components/OwlfferLoader';
@@ -26,6 +26,41 @@ type Confirmation = { application_id: number; event?: Receipt | null; resume_ver
 type TrackedApplication = Application & { resume_opportunities?: { description: string } | null; application_resume_versions?: { resume_versions: { id: string; name: string } } | null; resume_confirmations?: Confirmation };
 
 const ITEMS_PER_PAGE = 10;
+const FILTERS = ['', 'applied', 'in_progress', 'oa', 'vo', 'interview', 'offer', 'rejected'] as const;
+type Filter = typeof FILTERS[number];
+
+function statusGroup(status: ApplicationStatus): Exclude<Filter, ''> {
+  return status === 'accepted' ? 'offer' : status;
+}
+
+function selectedFilter(status: string | null): Filter {
+  if (status === 'accepted') return 'offer';
+  return FILTERS.find(value => value === status) ?? '';
+}
+
+function filterLabel(value: Filter) {
+  if (!value) return 'All';
+  return value === 'offer' ? 'Offers' : getStatusStyle(value).label;
+}
+
+//= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-status-counts
+//# The dashboard SHALL count each searched application once in its current or archived list before status filtering and pagination, grouping accepted and offer under Offers.
+function searchApplications(applications: TrackedApplication[], search: string, status: Filter) {
+  const term = search.trim().toLowerCase();
+  const counts = new Map<Filter, number>();
+  const matches: TrackedApplication[] = [];
+  for (const app of applications) {
+    if (term && ![app.job_title, app.company_name, app.company_link].some(value => value?.toLowerCase().includes(term))) {
+      continue;
+    }
+    const group = statusGroup(app.status);
+    counts.set(group, (counts.get(group) ?? 0) + 1);
+    counts.set('', (counts.get('') ?? 0) + 1);
+    if (!status || group === status) matches.push(app);
+  }
+  const filters = FILTERS.map(value => ({ value, label: filterLabel(value), count: counts.get(value) ?? 0 }));
+  return { matches, filters };
+}
 
 async function loadApplications(archived: boolean, owner?: string) {
   try {
@@ -80,13 +115,24 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
   const [resumeUnavailable, setResumeUnavailable] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [showStats, setShowStats] = useState(true);
   const { cooldowns, unavailable: cooldownsUnavailable } = useCooldowns();
-
   const location = useLocation();
   const navigate = useNavigate();
-  const statusFilter = new URLSearchParams(location.search).get('status') as ApplicationStatus | null;
+  const params = new URLSearchParams(location.search);
+  const statusFilter = selectedFilter(params.get('status'));
+  const [pagination, setPagination] = useState({ key: location.key, page: 1 });
+  const currentPage = pagination.key === location.key ? pagination.page : 1;
+  const setCurrentPage = (page: number) => setPagination({ key: location.key, page });
+
+  //= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-status-navigation
+  //# The dashboard SHALL synchronize the selected status with the URL on desktop and in the native phone select, preserve other parameters and let users clear both filters from empty results.
+  function selectStatus(value: Filter) {
+    setCurrentPage(1);
+    if (value === statusFilter) return;
+    if (value) params.set('status', value);
+    else params.delete('status');
+    navigate({ search: params.toString(), hash: location.hash });
+  }
 
   // A slower earlier load must not overwrite a newer refresh with an empty state.
   const latestLoad = useRef(0);
@@ -151,31 +197,6 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
     }
   };
 
-  const calculateStats = () => {
-    const statusCounts = applications.reduce(
-      (acc, app) => ({
-        ...acc,
-        [app.status]: (acc[app.status] || 0) + 1,
-      }),
-      {} as Record<ApplicationStatus, number>
-    );
-
-    const totalApplications = applications.length;
-    const activeApplications = applications.filter(
-      (app) => ['applied', 'in_progress', 'oa', 'vo', 'interview'].includes(app.status)
-    ).length;
-
-    return {
-      total: totalApplications,
-      active: activeApplications,
-      applied: statusCounts['applied'] || 0,
-      oa: statusCounts['oa'] || 0,
-      vo: statusCounts['vo'] || 0,
-      offer: (statusCounts.offer || 0) + (statusCounts.accepted || 0),
-      rejected: statusCounts['rejected'] || 0
-    };
-  };
-
   //= openspec/changes/animate-application-loading/specs/tracker-loading/spec.md#requirement-loading-applications
   //# The web and iOS trackers SHALL pair the waiting owl with loading text while fetching applications and remove the loader on success or failure.
   if (loading) {
@@ -186,28 +207,13 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
     );
   }
 
-  const filteredApplications = applications
-    .filter((app) => {
-      const matchesSearch =
-        app.job_title?.toLowerCase().includes(search.toLowerCase()) ||
-        app.company_name?.toLowerCase().includes(search.toLowerCase()) ||
-        app.company_link?.toLowerCase().includes(search.toLowerCase());
-      const matchesStatus = !statusFilter || app.status === statusFilter;
-      return matchesSearch && matchesStatus;
-    })
-    .sort((a, b) => new Date(b.date_applied).getTime() - new Date(a.date_applied).getTime());
-
-  const totalPages = Math.ceil(filteredApplications.length / ITEMS_PER_PAGE);
+  const { matches, filters } = searchApplications(applications, search, statusFilter);
+  const totalPages = Math.ceil(matches.length / ITEMS_PER_PAGE);
   const page = Math.min(currentPage, Math.max(1, totalPages));
-  const paginatedApplications = filteredApplications.slice(
-    (page - 1) * ITEMS_PER_PAGE,
-    page * ITEMS_PER_PAGE
-  );
-
-  const stats = calculateStats();
+  const paginatedApplications = matches.slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE);
 
   //= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-dashboard-controls
-  //# The dashboard SHALL place Import from Simplify beside Add application and confirmed outcomes after the application list, keeping search and Stats without duplicate Saved jobs, Reapply or manual Refresh controls.
+  //# The dashboard SHALL place Import from Simplify beside Add application and confirmed outcomes after the application list, keeping search and counted status filters without Stats, duplicate Saved jobs, Reapply or manual Refresh controls.
   return (
     <div className="min-h-screen bg-gray-50 py-8 sm:py-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -225,45 +231,36 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
           </div>
         )}
 
-        {/* Stats Section */}
-        {!archived && showStats && applications.length > 0 && (
-          <div className="mb-8">
-            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2">
-              <StatCard label="Total" value={stats.total} color="gray" />
-              <StatCard label="Active" value={stats.active} color="blue" />
-              <StatCard label="Applied" value={stats.applied} color="purple" />
-              <StatCard label="OA" value={stats.oa} color="indigo" />
-              <StatCard label="VO" value={stats.vo} color="yellow" />
-              <StatCard label="Offers received" value={stats.offer} color="green" />
-              <StatCard label="Rejected" value={stats.rejected} color="red" />
+        <div className="mb-5 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          {!error && (
+            <div className="hidden flex-wrap gap-x-4 text-sm md:flex" role="group" aria-label="Application status">
+              {filters.map(({ value, label, count }) => (
+                <button key={value} type="button" aria-pressed={value === statusFilter} onClick={() => selectStatus(value)}
+                  className={`min-h-11 border-b-2 font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#861F41] ${value === statusFilter
+                    ? 'border-[#861F41] text-[#861F41]' : 'border-transparent text-gray-700'}`}>
+                  {label} <span className="tabular-nums">{count}</span>
+                </button>
+              ))}
             </div>
+          )}
+          <div className="relative xl:w-72">
+            <Search aria-hidden="true" className="absolute left-3 top-3 size-5 text-gray-600" />
+            <input
+              type="text"
+              aria-label="Search by job title or company"
+              placeholder="Job title or company"
+              value={search}
+              onChange={event => { setSearch(event.target.value); setCurrentPage(1); }}
+              className="min-h-11 w-full pl-10 pr-4 py-2 placeholder:text-gray-600 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41]"
+            />
           </div>
-        )}
-
-        {/* Toolbar */}
-        <div className="mb-6 flex items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
-              <input
-                type="text"
-                aria-label="Search by job title or company"
-                placeholder="Job title or company"
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
-                className="w-full pl-10 pr-4 py-2 placeholder:text-gray-600 border border-gray-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-[#861F41] focus:border-[#861F41]"
-              />
-            </div>
-          </div>
-
-          {!archived && <button
-            onClick={() => setShowStats(!showStats)}
-            className="flex shrink-0 items-center justify-center gap-2 px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
-            aria-label="Toggle statistics" aria-expanded={showStats}
-          >
-            <BarChart3 className="h-5 w-5" />
-            <span className="hidden sm:inline">Stats</span>
-          </button>}
+          {!error && (
+            <select aria-label="Application status" value={statusFilter}
+              onChange={event => selectStatus(selectedFilter(event.target.value))}
+              className="min-h-11 w-full rounded-md border border-gray-300 bg-white px-3 text-gray-900 focus:outline-hidden focus:ring-2 focus:ring-[#861F41] md:hidden">
+              {filters.map(({ value, label, count }) => <option key={value} value={value}>{label} ({count})</option>)}
+            </select>
+          )}
         </div>
 
         {resumeUnavailable && (
@@ -284,7 +281,7 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
             </ul>
           ) : (
             <EmptyApplications reading={reading} archived={archived} search={search}
-              statusFilter={statusFilter} clearSearch={() => setSearch('')} />
+              statusFilter={statusFilter} clearFilters={() => { setSearch(''); selectStatus(''); }} />
           )}
         </div>}
 
@@ -294,7 +291,7 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
             <button
               onClick={() => setCurrentPage(Math.max(1, page - 1))}
               disabled={page === 1}
-              className="flex items-center gap-1 px-4 py-2 text-gray-700 disabled:text-gray-400 disabled:cursor-not-allowed hover:bg-gray-100 rounded-md transition-colors"
+              className="flex items-center gap-1 px-1 sm:px-4 py-2 text-gray-700 disabled:text-gray-600 disabled:cursor-not-allowed hover:bg-gray-100 rounded-md transition-colors"
             >
               <ChevronLeft className="h-5 w-5" />
               <span>Previous</span>
@@ -305,9 +302,9 @@ function ApplicationList({ archived }: Readonly<{ archived: boolean }>) {
             </span>
 
             <button
-              onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+              onClick={() => setCurrentPage(Math.min(totalPages, page + 1))}
               disabled={page === totalPages}
-              className="flex items-center gap-1 px-4 py-2 text-gray-700 disabled:text-gray-400 disabled:cursor-not-allowed hover:bg-gray-100 rounded-md transition-colors"
+              className="flex items-center gap-1 px-1 sm:px-4 py-2 text-gray-700 disabled:text-gray-600 disabled:cursor-not-allowed hover:bg-gray-100 rounded-md transition-colors"
             >
               <span>Next</span>
               <ChevronRight className="h-5 w-5" />
@@ -366,30 +363,28 @@ function ApplicationHeader({ archived, restoreMessage, onImported }: Readonly<{
 //# Protected views SHALL discard state on account change and offer original-method guidance and sign-out only after a successful empty tracker read, with retry on failure.
 //= openspec/changes/add-apple-web-sign-in/specs/apple-web/spec.md#requirement-empty-account
 //# The unfiltered empty tracker SHALL show only verified current session details, omit unknown methods, and hide account guidance on pending or failed reads.
-function EmptyApplications({ reading, archived, search, statusFilter, clearSearch }: Readonly<{
+function EmptyApplications({ reading, archived, search, statusFilter, clearFilters }: Readonly<{
   reading: boolean;
   archived: boolean;
   search: string;
-  statusFilter: ApplicationStatus | null;
-  clearSearch: () => void;
+  statusFilter: Filter;
+  clearFilters: () => void;
 }>) {
   const navigate = useNavigate();
   const identity = useContext(VerifiedOwner);
   if (reading) return <OwlfferLoader mood="waiting" message="Loading applications…" />;
   if (search || statusFilter) {
+    const activeFilters = [search && 'search', statusFilter && 'filter'].filter(Boolean);
     return (
-      <div className="p-12 text-center">
+      <div className="p-8 text-center wrap-anywhere">
         <p className="text-gray-600 mb-4">
           {search ? `No matches for “${search}”` : 'No applications match this filter'}
         </p>
         <button
-          onClick={() => {
-            clearSearch();
-            if (statusFilter) navigate(archived ? '/dashboard?view=archive' : '/dashboard');
-          }}
+          onClick={clearFilters}
           className="inline-flex items-center gap-2 px-4 py-2 bg-[#861F41] text-white rounded-md hover:bg-[#621531] transition-colors font-medium"
         >
-          Clear {search ? 'search' : 'filter'}
+          Clear {activeFilters.join(' and ')}
         </button>
       </div>
     );
@@ -586,40 +581,5 @@ function ApplicationRow({ app, tone, edit, restore, restoring, resumeUnavailable
       </div>
       <SubmittedText key={app.resume_confirmations?.resume_versions?.id} app={app} />
     </li>
-  );
-}
-
-interface StatCardProps {
-  label: string;
-  value: number;
-  color: 'gray' | 'blue' | 'purple' | 'indigo' | 'yellow' | 'green' | 'red';
-}
-
-function StatCard({ label, value, color }: Readonly<StatCardProps>) {
-  const colorClasses = {
-    gray: 'bg-gray-50 border-gray-200',
-    blue: 'bg-blue-50 border-blue-200',
-    purple: 'bg-purple-50 border-purple-200',
-    indigo: 'bg-indigo-50 border-indigo-200',
-    yellow: 'bg-yellow-50 border-yellow-200',
-    green: 'bg-green-50 border-green-200',
-    red: 'bg-red-50 border-red-200',
-  };
-
-  const textClasses = {
-    gray: 'text-gray-700',
-    blue: 'text-blue-700',
-    purple: 'text-purple-700',
-    indigo: 'text-indigo-700',
-    yellow: 'text-yellow-700',
-    green: 'text-green-700',
-    red: 'text-red-700',
-  };
-
-  return (
-    <div className={`${colorClasses[color]} border rounded-lg p-2 sm:p-4`}>
-      <p className="text-xs font-medium text-gray-600 uppercase tracking-wide mb-1">{label}</p>
-      <p className={`${textClasses[color]} text-2xl font-bold`}>{value}</p>
-    </div>
   );
 }

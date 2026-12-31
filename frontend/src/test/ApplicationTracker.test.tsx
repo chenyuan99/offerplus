@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApplicationForm } from '../components/ApplicationForm';
 import { CompanyLogo } from '../components/CompanyLogo';
@@ -26,8 +27,8 @@ it('counts pending roles and offers, searches by employer and opens the matching
     <Route path="/" element={<Dashboard />} />
     <Route path="/edit/1" element={<h1>Editing offer</h1>} />
   </Routes></MemoryRouter>);
-  expect((await screen.findByText('Active')).nextElementSibling).toHaveTextContent('1');
-  expect(screen.getByText('Offers received').nextElementSibling).toHaveTextContent('2');
+  expect(await screen.findByRole('button', { name: 'Interview 1' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Offers 2' })).toBeVisible();
   expect(screen.queryByRole('link', { name: 'Engineer' })).toBeNull();
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Company 1' } });
   expect(screen.getAllByRole('listitem')).toHaveLength(1);
@@ -178,4 +179,74 @@ it('reloads on return and retries failed reads without a manual Refresh control'
   fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
   expect(await screen.findByText(trackedRole.job_title)).toBeVisible();
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+//= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-status-counts
+//# The dashboard SHALL count each searched application once in its current or archived list before status filtering and pagination, grouping accepted and offer under Offers.
+it('counts all matching pages once and keeps counts stable while narrowing by status', async () => {
+  const user = userEvent.setup();
+  const statuses = [...Array(12).fill('applied'), 'in_progress', 'oa', 'vo', 'interview', 'offer', 'accepted', 'rejected'];
+  const roles = statuses.map((status, id) => ({ ...trackedRole, id, status, company_name: 'Atlas ' + id }));
+  order.mockResolvedValue({ data: [...roles, { ...trackedRole, id: 20, company_name: 'Elsewhere' }] });
+  render(<MemoryRouter><Dashboard /></MemoryRouter>);
+  expect(await screen.findByRole('button', { name: 'All 20', pressed: true })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.queryByText('Atlas 0')).toBeNull();
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'aTLAS' } });
+  expect(screen.getByText('Atlas 0')).toBeVisible();
+  expect(screen.getAllByRole('listitem')).toHaveLength(10);
+  const labels = ['All 19', 'Applied 12', 'In progress 1', 'OA 1', 'VO 1', 'Interview 1', 'Offers 2', 'Rejected 1'];
+  const buttons = screen.getByRole('group', { name: 'Application status' }).querySelectorAll('button');
+  expect(Array.from(buttons, button => button.textContent)).toEqual(labels);
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  const offers = screen.getByRole('button', { name: 'Offers 2' });
+  offers.focus();
+  await user.keyboard('{Enter}');
+  expect(offers).toHaveFocus();
+  expect(offers).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  expect(screen.getByText('Accepted')).toBeVisible();
+  expect(screen.getByText('Offer')).toBeVisible();
+  expect(Array.from(buttons, button => button.textContent)).toEqual(labels);
+  await user.click(screen.getByRole('button', { name: 'Applied 12' }));
+  expect(screen.getByText('Atlas 0')).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Atlas 18' } });
+  expect(screen.getByRole('button', { name: 'Applied 0', pressed: true })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Rejected 1' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Clear search and filter' }));
+  expect(screen.getByRole('textbox')).toHaveValue('');
+  expect(screen.getByRole('button', { name: 'All 20', pressed: true })).toBeVisible();
+  expect(screen.getByText('Atlas 0')).toBeVisible();
+});
+
+//= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-status-navigation
+//# The dashboard SHALL synchronize the selected status with the URL on desktop and in the native phone select, preserve other parameters and let users clear both filters from empty results.
+it('keeps shared links, phone select, buttons and browser history in sync', async () => {
+  const user = userEvent.setup();
+  order.mockResolvedValue({ data: ['accepted', 'offer', 'oa'].map((status, id) => ({
+    ...trackedRole, id, status, company_name: 'Example ' + id,
+  })) });
+  const router = createMemoryRouter([{ path: '/dashboard', element: <Dashboard /> }], {
+    initialEntries: ['/dashboard?source=tracker&status=accepted#list'],
+  });
+  render(<RouterProvider router={router} />);
+  const phone = await screen.findByRole('combobox', { name: 'Application status' });
+  expect(phone).toHaveValue('offer');
+  expect(screen.getByRole('button', { name: 'Offers 2', pressed: true })).toBeVisible();
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  await user.selectOptions(phone, 'OA (1)');
+  expect(router.state.location).toMatchObject({ search: '?source=tracker&status=oa', hash: '#list' });
+  expect(screen.getByText('Example 2')).toBeVisible();
+  await act(() => router.navigate(-1));
+  expect(phone).toHaveValue('offer');
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  await act(() => router.navigate(1));
+  expect(screen.getByRole('button', { name: 'OA 1', pressed: true })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Offers 2' }));
+  expect(router.state.location.search).toBe('?source=tracker&status=offer');
+  await user.selectOptions(phone, 'All (3)');
+  expect(router.state.location.search).toBe('?source=tracker');
+  expect(screen.getAllByRole('listitem')).toHaveLength(3);
 });

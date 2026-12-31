@@ -82,8 +82,8 @@ it('imports the example once and refreshes the dashboard without overwriting edi
 });
 
 //= openspec/changes/align-application-dashboard/specs/align-application-dashboard/spec.md#requirement-dashboard-controls
-//# The dashboard SHALL place Import from Simplify beside Add application and confirmed outcomes after the application list, keeping search and Stats without duplicate Saved jobs, Reapply or manual Refresh controls.
-it('groups capture actions, keeps Stats and opens outcomes below pagination by keyboard', async () => {
+//# The dashboard SHALL place Import from Simplify beside Add application and confirmed outcomes after the application list, keeping search and counted status filters without Stats, duplicate Saved jobs, Reapply or manual Refresh controls.
+it('groups capture actions, shows counted filters and opens outcomes below pagination by keyboard', async () => {
   const user = userEvent.setup();
   const data = Array.from({ length: 11 }, (_, id) => ({
     user_id: 'signed-in', status: 'applied' as const, job_title: 'Developer ' + id, company_name: 'Example',
@@ -107,13 +107,9 @@ it('groups capture actions, keeps Stats and opens outcomes below pagination by k
 
   expect(screen.queryByRole('link', { name: 'Reapply' })).toBeNull();
   expect(screen.queryByRole('button', { name: /Saved jobs|Refresh/i })).toBeNull();
-  const stats = screen.getByRole('button', { name: 'Toggle statistics' });
-  expect(screen.getByText('Total').nextElementSibling).toHaveTextContent('11');
-  await user.click(stats);
-  expect(screen.queryByText('Total')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Toggle statistics' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'All 11', pressed: true })).toBeVisible();
   expect(screen.getAllByRole('listitem')).toHaveLength(10);
-  await user.click(stats);
-  expect(screen.getByText('Total')).toBeVisible();
   const outcomes = screen.getByRole('button', { name: 'Confirmed outcomes by resume' });
   const next = screen.getByRole('button', { name: 'Next' });
   expect(next.compareDocumentPosition(outcomes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
