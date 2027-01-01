@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-const revision = '886714f58c606acc1ec0aa31f4d9edd2221b8cc9';
+const revision = 'd8b95399e5edc0d126e3aa2eab87080c302c1724';
 
 //= openspec/changes/serve-public-swelist/specs/public-swelist/spec.md#requirement-public-boundary
 //# Both Swelist URL forms SHALL serve the standalone guide and only its named public assets without session or private data requests.

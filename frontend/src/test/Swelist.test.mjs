@@ -5,6 +5,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  globalThis.getSelection().removeAllRanges();
   document.body.replaceChildren();
 });
 
@@ -84,6 +85,56 @@ it('keeps rapid retries and feedback timers independent for each command', async
   await vi.advanceTimersByTimeAsync(50);
   expect(a.textContent).toBe('');
   expect(globalThis.getSelection().toString()).toBe('first');
+});
+
+it.each([
+  [true, true], [true, false], [false, true], [false, false],
+])('only the latest command owns feedback when first succeeds=%s and second succeeds=%s', async (firstOK, secondOK) => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  document.body.innerHTML = '<nav><button>Menu</button></nav>'
+    + '<div class="command"><code>pip install swelist</code></div>'
+    + '<div class="command"><code>swelist run --role newgrad</code></div>';
+  const pending = [];
+  const writeText = () => new Promise((resolve, reject) => {
+    pending.push(ok => ok ? resolve() : reject(new Error('Denied')));
+  });
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  await import('../../public/swelist/commands.js');
+  const [first, second] = document.querySelectorAll('.command button');
+  const [a, b] = document.querySelectorAll('[role=status]');
+  const selected = () => globalThis.getSelection().toString();
+  for (const firstFinishesLast of [true, false]) {
+    first.focus();
+    first.click();
+    second.focus();
+    second.click();
+    const [finishA, finishB] = pending.splice(0);
+    setTimeout(finishA, firstFinishesLast ? 750 : 1, firstOK);
+    setTimeout(finishB, firstFinishesLast ? 1 : 750, secondOK);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(a.textContent).toBe('');
+    await vi.advanceTimersByTimeAsync(750);
+    expect(a.textContent).toBe('');
+    expect(b.textContent).toMatch(secondOK ? /copied/ : /selected/);
+    expect(selected()).toBe(secondOK ? '' : 'swelist run --role newgrad');
+    expect(document.activeElement).toBe(second);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(b.textContent).toBe('');
+    expect(selected()).toBe(secondOK ? '' : 'swelist run --role newgrad');
+    expect(document.activeElement).toBe(second);
+  }
+
+  first.click();
+  pending.shift()(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(selected()).toBe('pip install swelist');
+  second.click();
+  expect(a.textContent).toBe('');
+  expect(selected()).toBe('');
+  pending.shift()(true);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(b.textContent).toBe('Command copied');
 });
 
 it('exports only public files and rejects an unrecognized forwarding block', () => {
