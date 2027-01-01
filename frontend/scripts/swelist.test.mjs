@@ -186,6 +186,28 @@ test('mobile bookmarks, reloads, history and selectable commands', async t => {
   assert.match(await page.locator('[role=status]').first().innerText(), /selected/);
 });
 
+test('demo links have independent 44px hit areas and keyboard focus', async t => {
+  const { origin, page } = await open(t);
+  await page.goto(origin + '/swelist#demo');
+  const transcript = page.getByRole('link', { name: 'Read the transcript' });
+  const mp4 = page.getByRole('link', { name: /Open the video directly/ });
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.locator('#demo-description a').focus();
+    for (const link of [transcript, mp4]) {
+      await page.keyboard.press('Tab');
+      await link.scrollIntoViewIfNeeded();
+      assert.ok(await link.evaluate(a => {
+        const { x, y, width, height } = a.getBoundingClientRect();
+        const offsets = [-21, 0, 21];
+        return a.matches(':focus-visible') && width >= 44 && height >= 44 &&
+          offsets.every(dx => offsets.every(dy =>
+            document.elementFromPoint(x + width / 2 + dx, y + height / 2 + dy) === a));
+      }), await link.innerText());
+    }
+  }
+});
+
 //= openspec/changes/serve-public-swelist/specs/public-swelist/spec.md#requirement-public-demo
 //# The guide SHALL provide the narrated demo with native playback, English captions, a transcript and a direct media link.
 test('the demo keeps local captions and a readable transcript without its media host', async t => {
