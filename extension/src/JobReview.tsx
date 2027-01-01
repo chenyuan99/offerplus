@@ -736,9 +736,7 @@ export function JobReview() {
   //# The Chrome panel SHALL show the saved expression only after a confirmed save of the current listing and retain its text confirmation.
   const reason = actionReason(loading, snapshot, needsConfirmation, busy)
   const announcement = pageStatus(loading, error, job)
-  const connected = snapshot?.connected
-  const ready = connected && !needsConfirmation && !snapshot?.listing.waiting
-  const canAutofill = ready || (connected && !needsConfirmation && snapshot.listing.formRequisition)
+  const { connected, ready, canAutofill } = reviewAccess(snapshot, needsConfirmation)
   const showJob = section === 'Job'
   return (
     <main className="panel" onClickCapture={guardSession} onChangeCapture={guardSession}>
@@ -844,16 +842,7 @@ export function JobReview() {
                 <>
                   {showJob && (
                     <>
-                      <div className="job-heading">
-                        <small>
-                          {job.platform === 'JobPosting' ? 'Job listing' : job.platform}
-                          {job.externalId && ' · Req. ' + job.externalId}
-                        </small>
-                        <h2 id="job-title" ref={heading} tabIndex={-1}>
-                          {job.title || 'Review this job'}
-                        </h2>
-                        <b>{job.company || 'Employer missing'}</b>
-                      </div>
+                      <JobHeading job={job} heading={heading} id="job-title" />
                       {needsConfirmation && (
                         <div className="notice" id="changed-job" role="alert" tabIndex={-1}>
                           Check the employer, role and requisition before confirming this job.
@@ -964,16 +953,7 @@ export function JobReview() {
                   )}
                   {section === 'Autofill' && (
                     <>
-                      <div className="job-heading">
-                        <small>
-                          {job.platform === 'JobPosting' ? 'Job listing' : job.platform}
-                          {job.externalId && ' · Req. ' + job.externalId}
-                        </small>
-                        <h2 ref={heading} tabIndex={-1}>
-                          {job.title || 'Review this job'}
-                        </h2>
-                        <b>{job.company || 'Employer missing'}</b>
-                      </div>
+                      <JobHeading job={job} heading={heading} />
                       {(!job.title.trim() || !job.company.trim()) && (
                         <div className="notice" id="autofill-job-details">
                           <h3>Enter job details</h3>
@@ -1045,6 +1025,33 @@ export function JobReview() {
     </main>
   )
 }
+
+function reviewAccess(snapshot: Snapshot | undefined, needsConfirmation: boolean) {
+  const connected = snapshot?.connected
+  const ready = connected && !needsConfirmation && !snapshot?.listing.waiting
+  const canAutofill = ready || (connected && !needsConfirmation && snapshot.listing.formRequisition)
+  return { connected, ready, canAutofill }
+}
+
+function JobHeading({
+  job,
+  heading,
+  id,
+}: Readonly<{ job: Listing; heading: React.Ref<HTMLHeadingElement>; id?: string }>) {
+  return (
+    <div className="job-heading">
+      <small>
+        {job.platform === 'JobPosting' ? 'Job listing' : job.platform}
+        {job.externalId && ' · Req. ' + job.externalId}
+      </small>
+      <h2 id={id} ref={heading} tabIndex={-1}>
+        {job.title || 'Review this job'}
+      </h2>
+      <b>{job.company || 'Employer missing'}</b>
+    </div>
+  )
+}
+
 function Recovery({
   snapshot,
   previous,
@@ -1068,8 +1075,7 @@ function Recovery({
   const requisition = snapshot?.form && listing?.formRequisition
   const prior =
     requisition &&
-    previous &&
-    previous.snapshot.tabId === snapshot.tabId &&
+    previous?.snapshot.tabId === snapshot.tabId &&
     previous.snapshot.windowId === snapshot.windowId &&
     previous.snapshot.connection === snapshot.connection &&
     canOfferPrior(previous.job, listing)
@@ -1091,11 +1097,11 @@ function Recovery({
       {!prior && requisition && (
         <>
           <label>
-            Job title
+            Job title{' '}
             <input disabled={busy} maxLength={300} value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label>
-            Employer
+            Employer{' '}
             <input disabled={busy} maxLength={300} value={company} onChange={(e) => setCompany(e.target.value)} />
           </label>
           <button

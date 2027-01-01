@@ -264,45 +264,48 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
       })
     : {}
   const company = choose(listing.company || fallback.company, posting?.hiringOrganization?.name)
-  const result = {
+
+  function resolvePosting(result) {
+    // Keep the last rendered identity in this document's isolated world. A new
+    // URL (including a provider ID derived from it) is not evidence of a render.
+    const key = Symbol.for('offerplus.rendered')
+    const prior = document[key]
+    // A byline that matched the original employer is another rendering signal.
+    // Compare locally only. Never include the contents of an arbitrary paragraph.
+    const byline = listing.platform === 'JobPosting' && clean(text('h1 + p')) === company
+    const conflict = (listing.title && posting?.title && !result.title) ||
+      (listing.company && posting?.hiringOrganization?.name && !company)
+    const incomplete = (identifier != null && !structuredId) || (prior?.byline && !byline)
+    const step = listing.applyStep && offerPlusWorkdayStep(prior, result, structuredId, multiplePostings || conflict)
+    if (step === 'match' && !incomplete) {
+      result.title = result.title || prior.title
+      result.company = result.company || prior.company
+      if (!listing.description && !posting?.description) result.sponsorship = prior.sponsorship
+      return result
+    }
+    if (conflict || step === 'conflict' || incomplete || !offerPlusRendered(prior, result, structuredId)) {
+      const recoverable = step === 'match' || step === 'missing'
+      return {
+        waiting: true,
+        link: result.link,
+        title: '',
+        company: '',
+        externalId: '',
+        ...(recoverable && { formRequisition: result.externalId }),
+        platform: result.platform,
+        sponsorship: '',
+      }
+    }
+    if (result.title && result.company) document[key] = { ...result, structuredId, byline }
+    return result
+  }
+
+  return resolvePosting({
     title: choose(listing.title || fallback.title, posting?.title),
     company: listing.platform === 'Workday' ? workdayEmployer(company) : company,
     platform: listing.platform,
     link: canonicalLink(url, structuredId),
     externalId: clean(listing.externalId || structuredId),
     sponsorship: sponsorship(listing.description || String(posting?.description || '')),
-  }
-
-  // Keep the last rendered identity in this document's isolated world. A new
-  // URL (including a provider ID derived from it) is not evidence of a render.
-  const key = Symbol.for('offerplus.rendered')
-  const prior = document[key]
-  // A byline that matched the original employer is another rendering signal.
-  // Compare locally only. Never include the contents of an arbitrary paragraph.
-  const byline = listing.platform === 'JobPosting' && clean(text('h1 + p')) === company
-  const conflict = (listing.title && posting?.title && !result.title) ||
-    (listing.company && posting?.hiringOrganization?.name && !company)
-  const incomplete = (identifier != null && !structuredId) || (prior?.byline && !byline)
-  const step = listing.applyStep && offerPlusWorkdayStep(prior, result, structuredId, multiplePostings || conflict)
-  if (step === 'match' && !incomplete) {
-    result.title = result.title || prior.title
-    result.company = result.company || prior.company
-    if (!listing.description && !posting?.description) result.sponsorship = prior.sponsorship
-    return result
-  }
-  if (conflict || step === 'conflict' || incomplete || !offerPlusRendered(prior, result, structuredId)) {
-    const recoverable = step === 'match' || step === 'missing'
-    return {
-      waiting: true,
-      link: result.link,
-      title: '',
-      company: '',
-      externalId: '',
-      ...(recoverable && { formRequisition: result.externalId }),
-      platform: result.platform,
-      sponsorship: '',
-    }
-  }
-  if (result.title && result.company) document[key] = { ...result, structuredId, byline }
-  return result
+  })
 }
