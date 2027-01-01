@@ -57,6 +57,27 @@ export function samePosting(previous: Snapshot, next: Snapshot) {
   )
 }
 
+export function sameSiteAndPlatform(a: Listing, b: Listing) {
+  if (!a.platform || !b.platform || a.platform !== b.platform) return false
+  try {
+    return new URL(a.link).origin === new URL(b.link).origin
+  } catch {
+    return false
+  }
+}
+
+export function sameRequisition(a: Listing, b: Listing) {
+  return Boolean(
+    a.externalId && b.externalId && a.externalId === b.externalId && sameSiteAndPlatform(a, b),
+  )
+}
+
+export function canOfferPrior(prior: Listing, waiting: Listing) {
+  if (!prior.title.trim() || !prior.company.trim()) return false
+  if (!sameSiteAndPlatform(prior, waiting)) return false
+  return waiting.externalId ? sameRequisition(prior, waiting) : true
+}
+
 //= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-scoped-job-review
 //# The panel SHALL suspend stale job actions across tab, document or account changes until the user reviews the active job.
 export function usePanel(

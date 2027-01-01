@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { startWorker, validateCallback } from '../src/worker.ts'
-import { samePosting } from '../src/usePanel.ts'
+import { canOfferPrior, samePosting } from '../src/usePanel.ts'
 const redirect = 'https://' + 'a'.repeat(32) + '.chromiumapp.org/offerplus'
 test('redirect and state validation', () => {
   assert.equal(validateCallback(redirect + '?state=s&code=x', redirect, 's'), 'x')
@@ -266,4 +266,84 @@ test('losing temporary tab access gives recovery instructions and no page URL', 
   const reply = await worker.send({ type: 'capture' }, panel)
   assert.match(reply.error, /toolbar/)
   assert.doesNotMatch(reply.error, /private/)
+})
+
+test('canOfferPrior blocks cross-origin, cross-platform and mismatched-requisition waiting captures', () => {
+  const workdayListing = {
+    title: 'Designer',
+    company: 'Example',
+    link: 'https://site-a.wd1.myworkdayjobs.com/en-US/Careers/job/NY/Designer_R123',
+    platform: 'Workday',
+    externalId: 'R123',
+    sponsorship: 'Not stated',
+  }
+  const sameSiteEmptyReq = {
+    ...workdayListing,
+    title: '',
+    company: '',
+    externalId: '',
+    sponsorship: '',
+    waiting: true,
+  }
+  const sameSiteSameReq = { ...sameSiteEmptyReq, externalId: 'R123' }
+  const sameSiteOtherReq = { ...sameSiteEmptyReq, externalId: 'R456' }
+  const otherOriginEmptyReq = {
+    ...sameSiteEmptyReq,
+    link: 'https://site-b.wd1.myworkdayjobs.com/en-US/Careers/job/NY/Designer_R123',
+  }
+  const otherPlatformEmptyReq = { ...sameSiteEmptyReq, platform: 'LinkedIn' }
+  const blankPlatformEmptyReq = { ...sameSiteEmptyReq, platform: '' }
+  assert.equal(canOfferPrior(workdayListing, sameSiteEmptyReq), true)
+  assert.equal(canOfferPrior(workdayListing, sameSiteSameReq), true)
+  assert.equal(canOfferPrior(workdayListing, sameSiteOtherReq), false)
+  assert.equal(canOfferPrior(workdayListing, otherOriginEmptyReq), false)
+  assert.equal(canOfferPrior(workdayListing, otherPlatformEmptyReq), false)
+  assert.equal(canOfferPrior(workdayListing, blankPlatformEmptyReq), false)
+})
+
+test('capture probes applicationForm and reports applyPage on Workday apply steps', async () => {
+  const worker = setup()
+  const workdayJob = {
+    title: 'Designer',
+    company: 'Example',
+    link: 'https://example.wd1.myworkdayjobs.com/en-US/Careers/job/NY/Designer_R123',
+    platform: 'Workday',
+    externalId: 'R123',
+    sponsorship: 'Not stated',
+  }
+  let step = 0
+  chrome.scripting.executeScript = async (details) => {
+    step++
+    if (details.files) return [{ documentId: 'doc-1', result: workdayJob }]
+    if (details.args?.[0]?.probe) return [{ documentId: 'doc-1', result: null }]
+    return [{ documentId: 'doc-1', result: true }]
+  }
+  const reply = await worker.send({ type: 'capture' }, panel)
+  assert.equal(reply.value.form, false)
+  assert.equal(reply.value.applyPage, true)
+  assert.equal(step, 3)
+
+  // Waiting Workday apply step with a recognized form still probes applicationForm so Use this job can unlock Autofill
+  step = 0
+  let probedWaiting = false
+  chrome.scripting.executeScript = async (details) => {
+    step++
+    if (details.files)
+      return [
+        {
+          documentId: 'doc-2',
+          result: { ...workdayJob, title: '', company: '', sponsorship: '', waiting: true },
+        },
+      ]
+    if (details.args?.[0]?.probe) {
+      probedWaiting = true
+      return [{ documentId: 'doc-2', result: true }]
+    }
+    return [{ documentId: 'doc-2', result: false }]
+  }
+  const waitingReply = await worker.send({ type: 'capture' }, panel)
+  assert.equal(probedWaiting, true)
+  assert.equal(waitingReply.value.form, true)
+  assert.equal(waitingReply.value.applyPage, false)
+  assert.equal(step, 2)
 })

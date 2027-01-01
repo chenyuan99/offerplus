@@ -158,7 +158,12 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
       const step = path.indexOf('apply')
       const slug = path[step - 1] ?? ''
       const separator = slug.lastIndexOf('_')
-      if (path.includes('job') && step > path.indexOf('job') && separator >= 0 && /^[\w-]+$/.test(slug.slice(separator + 1))) {
+      const applyStep =
+        path.includes('job') &&
+        step > path.indexOf('job') &&
+        separator >= 0 &&
+        /^[\w-]+$/.test(slug.slice(separator + 1))
+      if (applyStep) {
         path.splice(step)
         url.pathname = '/' + path.join('/')
       }
@@ -168,6 +173,7 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
         title: text('[data-automation-id="jobPostingHeader"]'),
         company: text('[data-automation-id="companyName"]'),
         description: text('[data-automation-id="jobPostingDescription"]'),
+        applyStep,
       }
     }
     return posting
@@ -261,8 +267,37 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
   const conflict = (listing.title && posting?.title && !result.title) ||
     (listing.company && posting?.hiringOrganization?.name && !company)
   const incomplete = (identifier != null && !structuredId) || (prior?.byline && !byline)
+  // Workday can move from a listing to its application step in the same document
+  // without keeping the posting header, employer or schema on the form step.
+  const keepWorkday =
+    listing.applyStep &&
+    prior?.platform === 'Workday' &&
+    prior.title &&
+    prior.company &&
+    prior.externalId &&
+    result.externalId === prior.externalId &&
+    result.link === prior.link &&
+    !conflict &&
+    !incomplete &&
+    (!structuredId || structuredId === prior.externalId) &&
+    (!result.title || result.title.toLowerCase() === prior.title.toLowerCase()) &&
+    (!result.company || result.company.toLowerCase() === prior.company.toLowerCase())
+  if (keepWorkday) {
+    result.title = result.title || prior.title
+    result.company = result.company || prior.company
+    if (!listing.description && !posting?.description) result.sponsorship = prior.sponsorship
+    return result
+  }
   if (conflict || incomplete || !offerPlusRendered(prior, result, structuredId)) {
-    return { waiting: true, link: result.link, title: '', company: '', externalId: '', platform: '', sponsorship: '' }
+    return {
+      waiting: true,
+      link: result.link,
+      title: '',
+      company: '',
+      externalId: result.externalId,
+      platform: result.platform,
+      sponsorship: '',
+    }
   }
   if (result.title && result.company) document[key] = { ...result, structuredId, byline }
   return result

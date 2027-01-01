@@ -14,6 +14,7 @@ export type Snapshot = {
   listing: Listing
   key: string
   form?: boolean
+  applyPage?: boolean
   connected: boolean
   tabId: number
   windowId: number
