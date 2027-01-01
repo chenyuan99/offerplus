@@ -1234,13 +1234,14 @@ it('distinguishes unavailable employer evidence from no filings and a confirmed 
 
 //= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-expiry-recovery
 //# The panel SHALL clear expired reviews and provide reconnection independently of page capture without removing a newer session.
-it.each(['stalled', 'failed', 'unreadable', 'storage first'])('offers immediate reconnection on expiry with %s capture', async (mode) => {
-  const { state, runtime, storage, tabs, scripting } = await expiringPanel()
+it.each(['stalled', 'failed', 'unreadable', 'timer first', 'storage first'])('offers immediate reconnection on expiry with %s capture', async (mode) => {
+  const { state, runtime, storage, tabs, scripting, identity } = await expiringPanel()
   const oldValue = state.session
+  const notifyRemoval = () => act(async () => storage.onChanged.emit({ session: { oldValue } }, 'session'))
   if (mode === 'storage first') {
     vi.setSystemTime(Date.parse(oldValue.expires_at))
     state.session = undefined
-    await act(async () => storage.onChanged.emit({ session: { oldValue } }, 'session'))
+    await notifyRemoval()
   } else {
     if (mode === 'stalled') vi.spyOn(scripting, 'executeScript').mockImplementation(() => new Promise(() => {}))
     if (mode === 'failed') vi.spyOn(scripting, 'executeScript').mockRejectedValue(new Error('unavailable'))
@@ -1253,10 +1254,33 @@ it.each(['stalled', 'failed', 'unreadable', 'storage first'])('offers immediate 
   const consent = screen.getByRole('button', { name: 'Connect OfferPlus' })
   fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
   expect(consent).toHaveFocus()
+  // A click can finish before the worker completes the interactive sign-in.
+  const gate = Promise.withResolvers()
+  const launch = identity.launchWebAuthFlow
+  identity.launchWebAuthFlow = async (options) => {
+    await gate.promise
+    return launch(options)
+  }
   const send = vi.spyOn(runtime, 'sendMessage')
   await act(async () => { fireEvent.click(consent) })
+  expect(send).toHaveBeenCalledTimes(1)
   expect(send).toHaveBeenCalledWith({ type: 'connect' })
+  expect(state.session).toBeUndefined()
+  expect(state.requests).toEqual([])
+  // Await the worker reply, since the following page capture may never settle.
+  await act(async () => {
+    gate.resolve()
+    await expect(send.mock.results[0].value).resolves.toStrictEqual({ value: undefined })
+  })
   expect(state.session.access).not.toBe(oldValue.access)
+  const fresh = state.session
+  expect(Date.parse(fresh.expires_at)).toBeGreaterThan(Date.now())
+  if (mode === 'storage first') await advanceClock(400)
+  else await notifyRemoval()
+  expect(state.session).toBe(fresh)
+  expect(screen.getByText('Account')).toBeVisible()
+  expect(screen.queryByText('Session expired. Connect OfferPlus again.')).toBeNull()
+  expect(state.requests.map(({ name }) => name)).toEqual(['exchange'])
 })
 
 it('leaves the renewed session intact when the last cleanup read returns an old value', async () => {

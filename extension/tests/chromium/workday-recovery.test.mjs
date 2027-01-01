@@ -135,11 +135,15 @@ async function staleFill({ job, evaluate, visible }) {
 }
 
 async function tenantChange(panel) {
-  const { job, visible, evaluate, click } = panel
+  const { job, visible, evaluate, click, waitFor } = panel
   await step(job, apply.replace('/Careers/', '/Other/'), form)
   await visible('Enter job details')
   assert.doesNotMatch(await evaluate('document.body.innerText'), /Use this job|Designer|Studio/)
+  assert.equal(await evaluate("document.querySelector('[role=alert] button').disabled"), true)
   await step(job, listing, forms.Workday.heading)
+  // The outgoing tenant's disabled form also says "Confirm this job".
+  await waitFor(() => evaluate("document.querySelector('#job-title')?.textContent === 'Designer'"))
+  assert.equal(await evaluate("document.querySelector('.url').textContent"), listing)
   await click('Confirm this job')
   await step(job, apply, form)
   await review(panel)
