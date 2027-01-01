@@ -478,6 +478,10 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
       results[index] = 'Review · too long'
       return
     }
+    if (Date.now() >= expires) {
+      results[index] = 'Review · form changed'
+      return
+    }
     node.value = value
     values[index] = node.value
     node.dispatchEvent(new Event('input', { bubbles: true }))
@@ -489,7 +493,17 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     const results = fields.map(
       (field) => field.reason ?? (field.existing ? 'Skipped · kept existing' : 'Skipped'),
     )
-    for (const item of items) write(item, results)
+    //= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-live-field-consent
+    //# Each approved field SHALL require current consent from the reviewing panel for the same connection, grant, job, tab, document and form at execution time.
+    for (const item of items) {
+      if (Date.now() >= expires) return null
+      // The isolated world gets no credentials. Ask the original panel again
+      // after dispatch and before each edit, then recheck the DOM synchronously.
+      const allowed = await chrome.runtime.sendMessage({ type: 'authorizeField', token, index: item.index })
+      if (allowed !== true || Date.now() >= expires) return null
+      write(item, results)
+      if (results[item.index] === 'Review · form changed') break
+    }
     // Let controlled inputs reconcile. Never retry a rejected edit automatically.
     await new Promise((resolve) => setTimeout(resolve, 450))
     //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-field-results
@@ -574,7 +588,7 @@ export async function probeForm(tabId: number, documentId: string, listing: List
       token: '',
       expires: Date.now() + 5000,
       listing,
-      probe: listing.platform === 'Workday' ? 'identity' : true,
+      probe: 'identity',
     }],
   })
   const formId = typeof probe?.result === 'string' ? probe.result : undefined

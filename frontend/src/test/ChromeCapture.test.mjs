@@ -153,3 +153,69 @@ it.each(['http://example.test/job', 'https://example.test/invite/example', 'http
     expect(capture()).toBeNull()
   },
 )
+
+const workday = 'https://sample.wd5.myworkdayjobs.com/Careers/job/Dev_R42'
+const heading = '<h1 data-automation-id="jobPostingHeader">Dev</h1>'
+const employer = '<div data-automation-id="companyName">Example</div>'
+const partial = employer + schema({ title: '', identifier: { value: '' } })
+
+//= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-incomplete-workday-evidence
+//# The panel SHALL offer local confirmation for consistent incomplete Workday forms within the original five seconds without treating a URL hint as a verified listing.
+it.each(['direct', 'switch'])('keeps only current, consistent Workday clues on %s and retry', (path) => {
+  if (path === 'switch') {
+    navigate(workday)
+    document.body.innerHTML = heading + employer
+    expect(capture().externalId).toBe('R42')
+  }
+  const id = path === 'direct' ? 'R42' : 'R43'
+  navigate(workday.replace('R42', id) + '/apply')
+  document.body.innerHTML = partial
+  for (let attempt = 0; attempt < 2; attempt++) {
+    expect(capture()).toMatchObject({
+      waiting: true, formRequisition: id, externalId: '', title: '', company: 'Example',
+    })
+  }
+})
+
+//= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-conflicting-workday-evidence
+//# The extension SHALL block recovery and filling whenever a public Workday label or structured posting destination contradicts the current job.
+it.each([
+  employer.replace('Example', 'Other'),
+  heading.replace('Dev', 'Another role'),
+  schema({ url: workday.replace('/Careers/', '/Other/') }),
+  schema({ url: workday.replace('R42', 'R43') }),
+  schema({ url: workday.replace('sample.', 'another.') }),
+  schema({ url: workday + '?requisitionId=R43' }),
+])('rejects secondary Workday evidence at listing and application capture %s', (conflict) => {
+  for (const suffix of ['', '/apply']) {
+    navigate(workday + suffix)
+    document.body.innerHTML = heading + employer + schema({ url: workday })
+    expect(capture().externalId).toBe('R42')
+    document.body.innerHTML = heading + employer + conflict
+    const result = capture()
+    expect(result).toMatchObject({ waiting: true, title: '', company: '', externalId: '' })
+    expect(result).not.toHaveProperty('formRequisition')
+  }
+})
+
+it('requires the newly rendered requisition and role before accepting another job at the same employer', () => {
+  navigate(workday)
+  document.body.innerHTML = schema({ identifier: 'R42' })
+  expect(capture().externalId).toBe('R42')
+  navigate(workday.replace('R42', 'R43'))
+  expect(capture().waiting).toBe(true)
+  document.body.innerHTML = schema({ identifier: 'R43' })
+  expect(capture().waiting).toBe(true)
+  document.body.innerHTML = schema({ identifier: 'R43', title: 'Designer' })
+  expect(capture()).toMatchObject({ title: 'Designer', company: 'Example', externalId: 'R43' })
+})
+
+it('rejects an application careers header that conflicts with the listing', () => {
+  navigate(workday)
+  document.body.innerHTML = heading + employer
+  expect(capture().company).toBe('Example')
+  navigate(workday + '/apply')
+  document.body.innerHTML = '<div data-automation-id="headerTitle"><h1>Careers at Other</h1></div>'
+  expect(capture().waiting).toBe(true)
+  expect(capture()).not.toHaveProperty('formRequisition')
+})

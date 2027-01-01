@@ -392,6 +392,7 @@ function Account({
 //# The extension SHALL offer an explicitly opened side panel with keyboard-accessible job checks and saving directly from the toolbar.
 export function JobReview() {
   const drafts = useRef<Drafts>(new Map())
+  const recovery = useRef<RecoveryDraft | undefined>(undefined)
   useEffect(() => {
     const pending = drafts.current
     return () => pending.clear()
@@ -433,7 +434,10 @@ export function JobReview() {
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const [sessionExpired, setSessionExpired] = useState(false)
-  const error = failure || (sessionExpired ? 'Session expired. Connect OfferPlus again.' : '')
+  //= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-expiry-recovery
+  //# The panel SHALL clear expired reviews and provide reconnection independently of page capture without removing a newer session.
+  const [accountDeadline, setAccountDeadline] = useState<number>()
+  const error = sessionExpired ? 'Session expired. Connect OfferPlus again.' : failure
   const [confirming, setConfirming] = useState(false)
   const [date, setDate] = useState(dateInput)
   const intent = useRef('')
@@ -555,8 +559,12 @@ export function JobReview() {
     reset()
     setBusy(false)
     setFailure('')
-    if (next.connected) setSessionExpired(false)
+    if (next.connected) {
+      setSessionExpired(false)
+      setAccountDeadline(next.expires)
+    }
     if (previous.current?.snapshot.connection !== next.connection) previous.current = undefined
+    if (recovery.current?.key !== next.key) recovery.current = undefined
     if (next.listing.waiting) {
       const prior = previous.current
       if (prior && !canOfferPrior(prior.job, next.listing)) {
@@ -574,13 +582,18 @@ export function JobReview() {
     const prior = previous.current
     const same = prior && samePosting(prior.snapshot, next)
     const listing = { ...next.listing }
-    if (same) {
+    if (prior && !same && (prior.job.platform === 'Workday' || listing.platform === 'Workday')) {
+      pendingConfirmation.current = true
+      previous.current = undefined
+    }
+    if (same && !next.listing.formRequisition) {
       listing.title = prior.job.title
       listing.company = prior.job.company
     }
     if (title && title !== next.listing.title) listing.title = title
     if (company && company !== next.listing.company) listing.company = company
     const confirm =
+      Boolean(next.listing.formRequisition) ||
       pendingConfirmation.current ||
       Boolean(prior && !same && !drafts.current.has(next.tabId)) ||
       !next.listing.title ||
@@ -611,7 +624,7 @@ export function JobReview() {
     void refresh('page', id)
   })
   const expireIfNeeded = usePanel(
-    snapshot ?? workspace.expiry,
+    accountDeadline ?? snapshot?.expires ?? workspace.expiry?.expires,
     (reason, id) => {
       if (reason === 'account' && connecting.current) return
       void refresh(reason, id)
@@ -631,11 +644,13 @@ export function JobReview() {
     const before = last.current
     if (accountChange) {
       drafts.current.clear()
+      setAccountDeadline(undefined)
       setAccount(false)
       last.current = undefined
     }
     pause('', accountChange)
     const restart = accountChange || reason === 'tab' || reason === 'retry'
+    if (restart || reason === 'loading') recovery.current = undefined
     setDeadline((current) => (restart || current === undefined ? Date.now() + 5000 : current))
     if (reason === 'loading') {
       setSection('Job')
@@ -644,16 +659,31 @@ export function JobReview() {
     const rev = revision.current
     if (!accountChange) setSection('Job')
     try {
-      const [reply, local, stored, win] = await Promise.all([
+      // Arm the deadline even when the active page never answers.
+      const [reply, local, win] = await Promise.all([
         chrome.runtime.sendMessage({ type: 'capture' }),
         chrome.storage.local.get('reconnect'),
-        chrome.storage.session.get('session'),
         chrome.windows.getCurrent(),
+        chrome.storage.session.get('session').then(({ session }) => {
+          if (rev !== revision.current || !session) return
+          const expires = Date.parse(session.expires_at)
+          if (expires > Date.now()) {
+            setAccountDeadline(expires)
+            setAccount(true)
+            setSessionExpired(false)
+          } else {
+            setSessionExpired(true)
+          }
+        }),
       ])
       if (rev !== revision.current) return
       setReconnect(Boolean(local.reconnect))
-      setAccount(Date.parse(stored.session?.expires_at) > Date.now())
       const next = verifiedPage(reply, win.id, id, reason, drafts.current)
+      if (!next.connected && (reason === 'expired' || sessionExpired)) {
+        setDeadline(undefined)
+        return false
+      }
+      if (next.expires !== undefined && next.expires <= Date.now()) return void refresh('expired')
       if (!accountChange || !sameDocument(before, next)) setSection(defaultSection(next))
       receive({ snapshot: next })
       return next.connected
@@ -676,6 +706,7 @@ export function JobReview() {
     setReview(undefined)
     intent.current = 'begin-review'
   }
+  const activeRevision = revision.current
   const key = snapshot?.key ?? ''
   const { valid, similar, canReview } = eligibility(job, checks, similarReviewed, confirming)
   async function tailor() {
@@ -750,7 +781,7 @@ export function JobReview() {
           </h1>
           <Account
             connected={account}
-            canConnect={Boolean(snapshot || reconnect)}
+            canConnect={Boolean(snapshot || reconnect || sessionExpired)}
             busy={busy}
             disconnect={() =>
               void act(async () => {
@@ -822,11 +853,13 @@ export function JobReview() {
                   key={snapshot?.key}
                   snapshot={snapshot}
                   previous={previous.current}
+                  draft={recovery}
                   busy={busy}
                   retry={() => void refresh('retry', snapshot?.tabId)}
                   accept={(listing) => {
                     if (!snapshot?.form || !snapshot.listing.formRequisition) return
                     discard(snapshot.tabId)
+                    recovery.current = undefined
                     setJob(listing)
                     setNeedsConfirmation(false)
                     setDeadline(undefined)
@@ -981,22 +1014,23 @@ export function JobReview() {
                           snapshot={snapshot}
                           job={job}
                           paused={busy}
+                          current={() => revision.current === activeRevision}
                         />
                       )}
                     </>
                   )}
                   {!showJob && connected && needsConfirmation && <p>Confirm this listing in Job first.</p>}
-                  {!connected && apiOrigin() && !reconnect && (
-                    <>
-                      <p>
-                        Check or save shares the title, employer, site and link with OfferPlus. A description
-                        is sent only if you review and approve it.
-                      </p>
-                      <button disabled={busy} id="connect" onClick={() => act(connect)}>
-                        Connect OfferPlus
-                      </button>
-                    </>
-                  )}
+                </>
+              )}
+              {!account && (snapshot || sessionExpired) && apiOrigin() && !reconnect && (
+                <>
+                  <p>
+                    Check or save shares the title, employer, site and link with OfferPlus. A description
+                    is sent only if you review and approve it.
+                  </p>
+                  <button disabled={busy} id="connect" onClick={() => act(connect)}>
+                    Connect OfferPlus
+                  </button>
                 </>
               )}
               {feedback === 'wink' && <output>OfferPlus connected.</output>}
@@ -1028,7 +1062,7 @@ export function JobReview() {
 
 function reviewAccess(snapshot: Snapshot | undefined, needsConfirmation: boolean) {
   const connected = snapshot?.connected
-  const ready = connected && !needsConfirmation && !snapshot?.listing.waiting
+  const ready = connected && !needsConfirmation && !snapshot.listing.waiting && !snapshot.listing.formRequisition
   const canAutofill = ready || (connected && !needsConfirmation && snapshot.listing.formRequisition)
   return { connected, ready, canAutofill }
 }
@@ -1052,25 +1086,31 @@ function JobHeading({
   )
 }
 
+type RecoveryDraft = { key: string; title: string; company: string }
 function Recovery({
   snapshot,
+  draft,
   previous,
   busy,
   retry,
   accept,
 }: Readonly<{
   snapshot?: Snapshot
+  draft: React.RefObject<RecoveryDraft | undefined>
   previous?: { snapshot: Snapshot; job: Listing }
   busy: boolean
   retry: () => void
   accept: (job: Listing) => void
 }>) {
   const heading = useRef<HTMLHeadingElement>(null)
-  const [title, setTitle] = useState('')
-  const [company, setCompany] = useState('')
-  useEffect(() => {
-    heading.current?.focus()
-  }, [])
+  //= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-incomplete-workday-evidence
+  //# The panel SHALL offer local confirmation for consistent incomplete Workday forms within the original five seconds without treating a URL hint as a verified listing.
+  const [title, setTitle] = useState(draft.current?.title ?? snapshot?.listing.title ?? '')
+  const [company, setCompany] = useState(draft.current?.company ?? snapshot?.listing.company ?? '')
+  useLayoutEffect(() => {
+    if (!draft.current) heading.current?.focus()
+    if (snapshot) draft.current = { key: snapshot.key, title, company }
+  }, [draft, snapshot, title, company])
   const listing = snapshot?.listing
   const requisition = snapshot?.form && listing?.formRequisition
   const prior =
@@ -1096,6 +1136,7 @@ function Recovery({
       )}
       {!prior && requisition && (
         <>
+          <p>Workday · Req. {requisition}</p>
           <label>
             Job title{' '}
             <input disabled={busy} maxLength={300} value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -1201,7 +1242,7 @@ function actionReason(
   if (loading) return 'Reading this page…'
   if (!snapshot) return 'Page access required.'
   if (!snapshot.connected) return 'Connect to check or save.'
-  if (snapshot.listing.waiting) return 'Check and Save need verified job details.'
+  if (snapshot.listing.waiting || snapshot.listing.formRequisition) return 'Check and Save need verified job details.'
   if (confirmation) return 'Confirm this job first.'
   return busy ? 'Working…' : ''
 }

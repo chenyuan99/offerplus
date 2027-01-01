@@ -11,7 +11,7 @@ const expired = 'Review expired after two minutes. Choose the file again.'
 const sessionError = 'Could not verify your account. Reconnect OfferPlus and review again.'
 
 export type Drafts = Map<number, { key: string; review: Review }>
-type Context = { drafts?: Drafts; snapshot: Snapshot; job: Listing; paused?: boolean }
+type Context = { drafts?: Drafts; snapshot: Snapshot; job: Listing; paused?: boolean; current?: () => boolean }
 const stale = 'Form or session changed. Check the page and review again.'
 const unavailable = 'No single supported application form here. Complete this step manually.'
 
@@ -42,6 +42,39 @@ async function execute(
   })
   if (Date.now() >= expires || injection?.frameId !== 0 || injection.documentId !== snapshot.documentId) return null
   return injection.result
+}
+
+//= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-live-field-consent
+//# Each approved field SHALL require current consent from the reviewing panel for the same connection, grant, job, tab, document and form at execution time.
+async function applyApproved(snapshot: Snapshot, draft: Review, live: () => boolean) {
+  const answers = approved(draft.rows)
+  const active = () => live() && Date.now() < draft.expires
+  let next = 0
+  function authorize(
+    message: { type: string; token: string; index: number },
+    sender: chrome.runtime.MessageSender,
+    reply: (allowed: boolean) => void,
+  ) {
+    if (
+      message?.type !== 'authorizeField' || message.token !== draft.token ||
+      sender.id !== chrome.runtime.id || sender.frameId !== 0 ||
+      sender.tab?.id !== snapshot.tabId || sender.documentId !== snapshot.documentId ||
+      answers[next]?.index !== message.index || !active()
+    ) return false
+    next++
+    void verify(snapshot, active).then(
+      (grant) => reply(grant === draft.grant && active()),
+      () => reply(false),
+    )
+    return true
+  }
+  chrome.runtime.onMessage.addListener(authorize)
+  try {
+    if (!active()) return null
+    return await execute(snapshot, draft, { answers })
+  } finally {
+    chrome.runtime.onMessage.removeListener(authorize)
+  }
 }
 
 async function readProfile(file: File) {
@@ -109,7 +142,7 @@ function Proposal({ row, update }: Readonly<{ row: Row; update: (row: Row) => vo
 
 //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-local-review
 //# The side panel SHALL present editable, individually excludable proposals with their profile sources and job destination only on request.
-export function Autofill({ drafts, snapshot, job, paused = false }: Readonly<Context>) {
+export function Autofill({ drafts, snapshot, job, paused = false, current }: Readonly<Context>) {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -231,8 +264,9 @@ export function Autofill({ drafts, snapshot, job, paused = false }: Readonly<Con
     try {
       const grant = await verify(snapshot, () => live.current)
       if (grant !== draft.grant || Date.now() >= draft.expires) throw new Error(stale)
-      const outcomes = await execute(snapshot, draft, { answers: approved(draft.rows) })
-      if (!outcomes) throw new Error(stale)
+      const active = () => live.current && (current?.() ?? true)
+      const outcomes = await applyApproved(snapshot, draft, active)
+      if (!outcomes || !active()) throw new Error(stale)
       locationScope.current = { grant, token: draft.token, expires: draft.expires }
       setResults(draft.rows.map((row, index) => resultFor(row, index, outcomes[index])))
     } catch {

@@ -1,31 +1,74 @@
 import { probeForm } from './applicationForm.ts'
 import { apiOrigin, fields, validMessage, web, type Checks, type Job, type Message, type Snapshot } from './contracts.ts'
-type Session = { identity?: string; access: string; expires_at: string }
+type Session = { identity?: string; connection?: string; access: string; expires_at: string }
 const random = () => crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '')
 const store = () => chrome.storage.session
 const current = async () => (await store().get('session')).session as Session | undefined
-async function forget(access: string) {
-  if ((await current())?.access === access) await store().remove('session')
+// Only this worker mutates session storage. Sequence connect and cleanup so a
+// reconnect cannot land between the last comparison and removal.
+let mutations = Promise.resolve()
+let generation = 0
+let legacy: { session: Session; id: string } | undefined
+function mutate(change: () => Promise<void>) {
+  const result = mutations.then(change)
+  mutations = result.catch(() => undefined)
+  return result
+}
+function sameSession(a: Session | undefined, b: Session) {
+  return a?.access === b.access && a.identity === b.identity && a.connection === b.connection && a.expires_at === b.expires_at
+}
+function connectionId(session: Session) {
+  // Keep the connection stable across MV3 worker suspension. Older sessions
+  // have no nonce, so their reviews safely expire when the worker restarts.
+  if (session.connection) return session.connection
+  if (!legacy || !sameSession(legacy.session, session))
+    legacy = { session: { ...session }, id: crypto.randomUUID() }
+  return legacy.id
+}
+function forget(session: Session) {
+  const version = generation
+  return mutate(async () => {
+    if (sameSession(await current(), session) && version === generation) {
+      legacy = undefined
+      await store().remove('session')
+    }
+  })
+}
+function requireTime(session: Session) {
+  if (!(Date.parse(session.expires_at) > Date.now())) throw new Error('Session expired. Reconnect OfferPlus.')
+}
+async function requireSession(session: Session) {
+  const version = generation
+  if (!sameSession(await current(), session) || version !== generation)
+    throw new Error('Account changed. Reopen OfferPlus.')
+  requireTime(session)
 }
 function requireApi() {
   const origin = apiOrigin()
   if (!origin) throw new Error('Offline preview. Install the connected build to sign in.')
   return origin
 }
-async function request(path: string, body: unknown, access?: string) {
+//= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-session-deadline
+//# The extension SHALL refuse authenticated requests and results at or after session expiry.
+async function request(path: string, body: unknown, session?: Session) {
   const origin = requireApi()
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if (access) headers.Authorization = 'Bearer ' + access
-  const response = await fetch(origin + '/functions/v1/agent-api' + path, {
+  if (session) headers.Authorization = 'Bearer ' + session.access
+  const options: RequestInit = {
     method: body === undefined ? 'GET' : 'POST',
     headers,
     body: JSON.stringify(body),
     redirect: 'error',
     credentials: 'omit',
     signal: AbortSignal.timeout(15000),
-  })
-  if (access && (await current())?.access !== access) throw new Error('Account changed. Reopen OfferPlus.')
-  if (response.status === 401 && access) await forget(access)
+  }
+  if (session) {
+    await requireSession(session)
+    requireTime(session)
+  }
+  const response = await fetch(origin + '/functions/v1/agent-api' + path, options)
+  if (session) await requireSession(session)
+  if (response.status === 401 && session) await forget(session)
   if (response.status === 409 && path === '/saved-jobs/tailor-reviewed')
     throw new Error('Job changed or multiple applications match. Check the job again in OfferPlus.')
   if (!response.ok)
@@ -34,7 +77,9 @@ async function request(path: string, body: unknown, access?: string) {
         ? 'Session expired. Reconnect OfferPlus.'
         : 'Request not confirmed. Review the listing and retry.',
     )
-  return response.json()
+  const result = await response.json()
+  if (session) await requireSession(session)
+  return result
 }
 export function validateCallback(result: string, redirect: string, state: string) {
   const url = new URL(result)
@@ -65,16 +110,24 @@ async function connect() {
   if (!/^ext_[a-f0-9]{64}$/.test(session?.access) || !Number.isFinite(expires) || expires <= Date.now())
     throw new Error('OfferPlus did not return a valid session. Try connecting again.')
   await chrome.storage.local.remove('reconnect')
-  await store().set({
-    session: { identity: crypto.randomUUID(), access: session.access, expires_at: session.expires_at },
+  await mutate(async () => {
+    requireTime(session)
+    await store().set({
+      session: {
+        identity: crypto.randomUUID(),
+        connection: crypto.randomUUID(),
+        access: session.access,
+        expires_at: session.expires_at,
+      },
+    })
   })
 }
 
 async function panelGrant(session: Session, connection: string) {
   const expires = Date.parse(session.expires_at)
-  if (connection !== session.identity || !Number.isFinite(expires) || expires <= Date.now())
+  if (connection !== connectionId(session) || !Number.isFinite(expires) || expires <= Date.now())
     throw new Error('Account changed. Reconnect OfferPlus.')
-  return request('/auth/extension/panel', {}, session.access)
+  return request('/auth/extension/panel', {}, session)
 }
 
 const restricted = 'OfferPlus can’t read this page. Open a job listing to review it.'
@@ -87,6 +140,10 @@ async function activeTab() {
   return { tabId: tab.id, windowId: tab.windowId }
 }
 async function capture(expectedKey?: string): Promise<Snapshot> {
+  const session = await current()
+  const expires = session ? Date.parse(session.expires_at) : undefined
+  const connected = expires !== undefined && expires > Date.now()
+  if (session && !connected) await forget(session)
   const { tabId, windowId } = await activeTab()
   const scope = windowId + '/' + tabId + '/'
   if (expectedKey !== undefined && !expectedKey.startsWith(scope))
@@ -97,11 +154,7 @@ async function capture(expectedKey?: string): Promise<Snapshot> {
   })
   const listing = injection?.result
   if (!listing) throw new Error(restricted)
-  const session = await current()
-  const expires = session ? Date.parse(session.expires_at) : undefined
-  const connected = expires !== undefined && expires > Date.now()
-  if (session && !connected) await forget(session.access)
-  const connection = connected ? session?.identity : undefined
+  const connection = session && connected ? connectionId(session) : undefined
   const documentId = injection.documentId
   const knownApplyPlatform = ['Lever', 'Greenhouse', 'Workday'].includes(listing.platform)
   const { form, formId } =
@@ -117,6 +170,7 @@ async function capture(expectedKey?: string): Promise<Snapshot> {
     applyPage = step?.result === true
   }
   if ((await activeTab()).tabId !== tabId) throw new Error('Active tab changed. Review the job again.')
+  if (session && connected) await requireSession(session)
   const key = scope + JSON.stringify([documentId, listing, connection, connected ? expires : null, formId])
   return {
     listing,
@@ -132,11 +186,11 @@ async function capture(expectedKey?: string): Promise<Snapshot> {
     expires: connected ? expires : undefined,
   }
 }
-async function verify(key: string, link: string, access: string) {
+async function verify(key: string, link: string, session: Session) {
   const snapshot = await capture(key)
-  if (snapshot.listing.waiting || key !== snapshot.key || link !== snapshot.listing.link)
+  if (snapshot.listing.waiting || snapshot.listing.formRequisition || key !== snapshot.key || link !== snapshot.listing.link)
     throw new Error('Listing changed. Review the active tab again.')
-  if (access !== (await current())?.access) throw new Error('Account changed. Review again.')
+  await requireSession(session)
   // The form and active-tab checks can finish after the original session read.
   if (!snapshot.connected || !snapshot.expires || snapshot.expires <= Date.now())
     throw new Error('Session expired. Reconnect OfferPlus.')
@@ -147,12 +201,12 @@ async function verify(key: string, link: string, access: string) {
 //# The extension SHALL reject partial listing transitions and verify the current account bookmark against the reviewed posting before reporting a history match or recording an application.
 // The API indexes by URL. Resolve the actual account row in this worker only.
 // Capture binds any requisition to that destination before producing the key.
-async function bookmark(snapshot: Snapshot, job: Job, access: string, id: unknown, correcting = false) {
+async function bookmark(snapshot: Snapshot, job: Job, session: Session, id: unknown, correcting = false) {
   const conflict = new Error('Bookmark mismatch. Check Saved jobs and reload the original listing.')
   if (typeof id !== 'string' || !id.trim()) throw conflict
-  await verify(snapshot.key, job.link, access)
-  const rows = await request('/saved-jobs', undefined, access)
-  await verify(snapshot.key, job.link, access)
+  await verify(snapshot.key, job.link, session)
+  const rows = await request('/saved-jobs', undefined, session)
+  await verify(snapshot.key, job.link, session)
   if (!Array.isArray(rows)) throw conflict
   const matches = rows.filter((row) => row?.id === id || row?.job_url === job.link)
   const row = matches[0]
@@ -165,14 +219,14 @@ async function bookmark(snapshot: Snapshot, job: Job, access: string, id: unknow
   throw conflict
 }
 
-async function checkPosting(snapshot: Snapshot, job: Job, access: string, saving: boolean) {
-  const result: Checks = await request('/jobs/check', job, access)
-  await verify(snapshot.key, job.link, access)
+async function checkPosting(snapshot: Snapshot, job: Job, session: Session, saving: boolean) {
+  const result: Checks = await request('/jobs/check', job, session)
+  await verify(snapshot.key, job.link, session)
   const history = result?.history
   if (!history || (history.state && history.saved_id != null))
     throw new Error('Bookmark mismatch. Reload the original listing.')
   if (history.saved_id != null) {
-    const match = await bookmark(snapshot, job, access, history.saved_id, saving)
+    const match = await bookmark(snapshot, job, session, history.saved_id, saving)
     if (!saving) return result
     if (match) return match
   } else {
@@ -180,8 +234,8 @@ async function checkPosting(snapshot: Snapshot, job: Job, access: string, saving
     if (history.state || history.saved_id !== null)
       throw new Error('Save unconfirmed. Check Saved jobs before retrying.')
   }
-  await verify(snapshot.key, job.link, access)
-  return request('/saved-jobs', job, access)
+  await verify(snapshot.key, job.link, session)
+  return request('/saved-jobs', job, session)
 }
 
 //= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-data-minimization-and-recovery
@@ -194,52 +248,58 @@ async function run(msg: Message) {
   if (msg.type === 'panelGrant') return panelGrant(session, msg.connection)
   if (msg.type === 'disconnect') {
     try {
-      await request('/auth/extension/revoke', {}, session.access)
+      await request('/auth/extension/revoke', {}, session)
     } finally {
-      await forget(session.access)
+      await forget(session)
     }
     return
   }
   if (!('job' in msg)) throw new Error('Unknown action')
-  const snapshot = await verify(msg.key, msg.job.link, session.access)
+  const snapshot = await verify(msg.key, msg.job.link, session)
   const job = fields(msg.job)
   if (msg.type === 'review') {
     const [capture] = await chrome.scripting.executeScript({
       target: { tabId: snapshot.tabId, documentIds: [snapshot.documentId] },
       files: ['capture.js', 'review.js'],
     })
-    await verify(msg.key, job.link, session.access)
+    await verify(msg.key, job.link, session)
     return capture.result ?? ''
   }
   if (msg.type === 'tailor') {
-    if (msg.expected?.saved_id) await bookmark(snapshot, job, session.access, msg.expected.saved_id)
+    if (msg.expected?.saved_id) await bookmark(snapshot, job, session, msg.expected.saved_id)
     const endpoint = '/saved-jobs/tailor-reviewed'
     const target = await request(
       endpoint,
       { ...job, reviewed: msg.reviewed, confirmed: true, expected: msg.expected },
-      session.access,
+      session,
     )
-    await verify(msg.key, job.link, session.access)
+    await verify(msg.key, job.link, session)
     return target
   }
   if (msg.type === 'record') {
-    await bookmark(snapshot, job, session.access, msg.id)
+    await bookmark(snapshot, job, session, msg.id)
     const result = await request(
       '/saved-jobs/' + msg.id + '/apply',
       { confirmed: msg.confirmed, submitted: msg.submitted },
-      session.access,
+      session,
     )
-    await verify(msg.key, job.link, session.access)
+    await verify(msg.key, job.link, session)
     return result
   }
-  const result = await checkPosting(snapshot, job, session.access, msg.type === 'save')
-  await verify(msg.key, job.link, session.access)
+  const result = await checkPosting(snapshot, job, session, msg.type === 'save')
+  await verify(msg.key, job.link, session)
   return result
 }
 
 //= openspec/changes/add-chrome-extension/specs/chrome-extension/spec.md#requirement-user-initiated-capture
 //# The extension SHALL read the active listing only on user invocation and accept record changes only from trusted extension UI.
 export function startWorker() {
+  chrome.storage.onChanged?.addListener((changes, area) => {
+    if (area === 'session' && changes.session) {
+      generation++
+      legacy = undefined
+    }
+  })
   //= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-toolbar-access
   //# The toolbar action SHALL open or refresh the side panel for the clicked tab without additional site permissions.
   chrome.action.onClicked.addListener(({ id, windowId }) => {

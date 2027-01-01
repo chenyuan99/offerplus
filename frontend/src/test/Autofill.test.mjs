@@ -14,6 +14,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 function prepare(platform = 'Workday') {
+  vi.stubGlobal('chrome', { runtime: { sendMessage: async (message) => message.type === 'authorizeField' } })
   document.body.innerHTML = application(platform)
   const listing = { platform, externalId: '42' }
   vi.stubGlobal('offerPlusCapture', () => listing)
@@ -381,7 +382,8 @@ function panel() {
     if (message.answers) fixture.writes.push(message.answers)
     return [{ frameId, documentId, result: message.answers ? ['Changed', 'Skipped', 'Missing'] : fields }]
   })
-  vi.stubGlobal('chrome', { runtime: { sendMessage }, scripting: { executeScript } })
+  const onMessage = { addListener: vi.fn(), removeListener: vi.fn() }
+  vi.stubGlobal('chrome', { runtime: { sendMessage, onMessage }, scripting: { executeScript } })
   const drafts = new Map()
   const mount = () => render(createElement(Autofill, { job, snapshot, drafts }))
   const view = mount()

@@ -5,6 +5,7 @@ import { createElement, useState } from 'react'
 import { createHash } from 'node:crypto'
 import { ResumeVersions } from '../components/ResumeVersions'
 import { afterEach, expect, it, vi } from 'vitest'
+import { applicationForm } from '../../../extension/src/applicationForm'
 import { JobReview } from '../../../extension/src/JobReview'
 import { postingChanged } from '../../../extension/src/usePanel'
 import { startWorker } from '../../../extension/src/worker'
@@ -1228,4 +1229,196 @@ it('distinguishes unavailable employer evidence from no filings and a confirmed 
   expect(screen.getByText('Studio · 12 filings · 2024-01-01 – 2025-08-10')).toBeVisible()
   expect(screen.getByRole('link', { name: 'H-1B history' })).toHaveAttribute('href', web + '/h1b?employer=Studio')
   expect(state.requests.map(({ name }) => name)).toEqual(['check', 'check', 'check'])
+})
+
+//= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-expiry-recovery
+//# The panel SHALL clear expired reviews and provide reconnection independently of page capture without removing a newer session.
+it.each(['stalled', 'failed', 'unreadable', 'storage first'])('offers immediate reconnection on expiry with %s capture', async (mode) => {
+  const { state, runtime, storage, tabs, scripting } = await expiringPanel()
+  const oldValue = state.session
+  if (mode === 'storage first') {
+    vi.setSystemTime(Date.parse(oldValue.expires_at))
+    state.session = undefined
+    await act(async () => storage.onChanged.emit({ session: { oldValue } }, 'session'))
+  } else {
+    if (mode === 'stalled') vi.spyOn(scripting, 'executeScript').mockImplementation(() => new Promise(() => {}))
+    if (mode === 'failed') vi.spyOn(scripting, 'executeScript').mockRejectedValue(new Error('unavailable'))
+    if (mode === 'unreadable') state.listing = null
+    await act(async () => tabs.onUpdated.emit(1, { status: 'complete' }, { windowId: 3, active: true }))
+    await advanceClock(400)
+  }
+  expectExpired(state)
+  expect(screen.queryByText('Designer')).toBeNull()
+  const consent = screen.getByRole('button', { name: 'Connect OfferPlus' })
+  fireEvent.click(screen.getByRole('button', { name: 'Connect' }))
+  expect(consent).toHaveFocus()
+  const send = vi.spyOn(runtime, 'sendMessage')
+  await act(async () => { fireEvent.click(consent) })
+  expect(send).toHaveBeenCalledWith({ type: 'connect' })
+  expect(state.session.access).not.toBe(oldValue.access)
+})
+
+it('leaves the renewed session intact when the last cleanup read returns an old value', async () => {
+  const fixture = await expiringPanel()
+  const { state, storage } = fixture
+  const old = state.session
+  const gate = Promise.withResolvers()
+  const get = storage.session.get
+  let expiredReads = 0
+  storage.session.get = async () => {
+    const result = await get()
+    if (result.session === old && ++expiredReads === 3) await gate.promise
+    return result
+  }
+  await advanceClock(400)
+  expect(expiredReads).toBe(3)
+  const next = await renew(fixture, old.identity)
+  await act(async () => gate.resolve())
+  expect(state.session).toBe(next)
+  expect(screen.getByText('Account')).toBeVisible()
+})
+
+//= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-incomplete-workday-evidence
+//# The panel SHALL offer local confirmation for consistent incomplete Workday forms within the original five seconds without treating a URL hint as a verified listing.
+it.each(['direct', 'switch'])('lets a partial Workday %s recover on the original deadline and retry', async (mode) => {
+  vi.useFakeTimers()
+  const { state, scripting, tabs } = browser()
+  const link = 'https://sample.wd5.myworkdayjobs.com/Careers/job/Designer_R42'
+  const current = mode === 'switch' ? 'R43' : 'R42'
+  const partial = {
+    platform: 'Workday', link: link.replace('R42', current), formRequisition: current,
+    waiting: true, title: '', company: 'Studio', externalId: '', sponsorship: '',
+  }
+  state.listing = mode === 'switch' ? { ...listing, platform: 'Workday', link, externalId: 'R42' } : partial
+  const execute = scripting.executeScript
+  scripting.executeScript = async (req) => req.args?.[0]?.probe ? [{ result: 'form' }] : execute(req)
+  await act(async () => { render(createElement(JobReview)) })
+  if (mode === 'switch') {
+    expect(screen.getByText('Designer')).toBeVisible()
+    state.listing = partial
+    await act(async () => tabs.onUpdated.emit(1, { url: partial.link }, { windowId: 3, active: true }))
+  }
+  for (const retry of [false, true]) {
+    if (retry) await act(async () => { fireEvent.click(screen.getByText('Try again')) })
+    await advanceClock(5000)
+    expect(screen.getByRole('heading', { name: 'Enter job details' })).toHaveFocus()
+    expect(screen.getByLabelText('Employer')).toHaveValue('Studio')
+    expect(screen.getByLabelText('Job title')).toHaveValue('')
+    expect(screen.queryByText('Use this job')).toBeNull()
+    expect(screen.getByRole('alert')).toHaveTextContent(current)
+    expect(screen.getByText('Confirm this job')).toBeDisabled()
+  }
+  fireEvent.change(screen.getByLabelText('Job title'), { target: { value: 'New role' } })
+  fireEvent.click(screen.getByText('Confirm this job'))
+  expect(screen.getByText('Review autofill')).toBeEnabled()
+  fireEvent.click(screen.getByRole('tab', { name: 'Job' }))
+  expect(screen.getByText('Check job')).toBeDisabled()
+  expect(screen.getByText('Save job')).toBeDisabled()
+  expect(state.requests).toEqual([])
+})
+
+async function dispatchedFill(pause) {
+  vi.useFakeTimers()
+  const fixture = browser()
+  const { state, scripting, runtime } = fixture
+  state.listing = { ...listing, platform: 'Workday' }
+  vi.stubGlobal('offerPlusCapture', () => state.listing)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}])
+  const form = document.createElement('form')
+  form.dataset.automationId = 'applicationForm'
+  form.innerHTML = '<label>Phone<input data-automation-id="phone-number"></label><label>Email<input data-automation-id="email"></label>'
+  for (const input of form.elements) input.style.visibility = 'visible'
+  document.body.append(form)
+  const writes = []
+  form.oninput = (e) => writes.push(e.target.value)
+  const gate = Promise.withResolvers()
+  let paused = false
+  const hold = async () => {
+    paused = true
+    await gate.promise
+  }
+  const send = runtime.sendMessage
+  runtime.sendMessage = async (message) => {
+    if (message.type !== 'authorizeField') return send(message)
+    if (pause === 'between' && writes.length === 1) await hold()
+    const sender = { id, tab: { id: 1, windowId: 3 }, frameId: 0, documentId: 'document' }
+    return new Promise((resolve) => {
+      if (!runtime.onMessage.emit(message, sender, resolve).includes(true)) resolve(false)
+    })
+  }
+  const execute = scripting.executeScript
+  scripting.executeScript = async (req) => {
+    if (req.func !== applicationForm) return execute(req)
+    const [operation] = req.args
+    if (operation.answers && pause === 'before') await hold()
+    return [{ frameId: 0, documentId: 'document', result: await req.func(operation) }]
+  }
+  await act(async () => { render(createElement(JobReview)) })
+  fireEvent.click(screen.getByText('Review autofill'))
+  await selectProfileFile('approved.json')
+  await act(async () => { fireEvent.click(screen.getByText('Fill selected (2)')) })
+  return { ...fixture, form, writes, gate, paused }
+}
+
+//= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-live-field-consent
+//# Each approved field SHALL require current consent from the reviewing panel for the same connection, grant, job, tab, document and form at execution time.
+it.each([
+  ['before', 'remove'], ['before', 'same'], ['before', 'different'], ['before', 'tab'],
+  ['between', 'same'], ['between', 'form'], ['between', 'expiry'], ['between', 'consent'],
+  ['before', 'unchanged'],
+])('checks the live panel %s mutation with %s context', async (pause, change) => {
+  const fixture = await dispatchedFill(pause)
+  const { state, storage, form, writes, gate, paused, tabs } = fixture
+  try {
+    expect(paused).toBe(true)
+    expect(writes).toEqual(pause === 'before' ? [] : ['5550100'])
+    const oldValue = state.session
+    if (change === 'remove') {
+      state.session = undefined
+      await act(async () => storage.onChanged.emit({ session: { oldValue } }, 'session'))
+    }
+    if (change === 'same' || change === 'different') await renew(fixture, change === 'same' ? 'first' : 'second')
+    if (change === 'tab') {
+      state.active = 3
+      await act(async () => tabs.onActivated.emit({ tabId: 3, windowId: 3 }))
+    }
+    if (change === 'consent') fireEvent.click(screen.getByRole('tab', { name: 'Job' }))
+    if (change === 'form') form.replaceWith(form.cloneNode(true))
+    if (change === 'expiry') vi.setSystemTime(Date.parse(oldValue.expires_at))
+    await act(async () => gate.resolve())
+    await advanceClock(450)
+    const allowed = change === 'unchanged' ? ['5550100', 'sample@example.test'] : []
+    expect(writes).toEqual(pause === 'between' ? ['5550100'] : allowed)
+    expect(state.requests.every((r) => r.name === 'panel' && !Object.keys(r.body).length)).toBe(true)
+  } finally {
+    gate.resolve()
+    document.querySelector('form[data-automation-id=applicationForm]')?.remove()
+    delete document[Symbol.for('offerplus.application')]
+  }
+})
+
+it('retains edits and keyboard focus on the same recovery prompt only', async () => {
+  vi.useFakeTimers()
+  const { state, tabs, scripting } = browser()
+  state.listing = {
+    ...listing, platform: 'Workday', externalId: '', waiting: true, title: '', company: '',
+    formRequisition: 'R42',
+  }
+  const execute = scripting.executeScript
+  scripting.executeScript = async (req) => req.args?.[0]?.probe ? [{ result: 'stable' }] : execute(req)
+  await act(async () => { render(createElement(JobReview)) })
+  await advanceClock(5000)
+  const title = screen.getByLabelText('Job title')
+  fireEvent.change(title, { target: { value: 'Reviewed role' } })
+  const tab = screen.getByRole('tab', { name: 'Job' })
+  tab.focus()
+  const redraw = () => act(async () => tabs.onUpdated.emit(1, { status: 'complete' }, { windowId: 3, active: true }))
+  await redraw()
+  expect(tab).toHaveFocus()
+  expect(screen.getByLabelText('Job title')).toHaveValue('Reviewed role')
+  state.listing = { ...state.listing, formRequisition: 'R43', link: state.listing.link + '3' }
+  await redraw()
+  expect(screen.getByLabelText('Job title')).toHaveValue('')
+  expect(screen.getByRole('heading', { name: 'Enter job details' })).toHaveFocus()
 })

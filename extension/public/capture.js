@@ -151,6 +151,38 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
     return name === expected || name === expected + ' usa' ? brand : company
   }
 
+  //= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-conflicting-workday-evidence
+  //# The extension SHALL block recovery and filling whenever a public Workday label or structured posting destination contradicts the current job.
+  function workdayConflict(result, prior) {
+    const values = (name) => Array.from(document.querySelectorAll('[data-automation-id="' + name + '"]'))
+      .filter((node) => !node.closest(controls) && !node.querySelector(controls))
+      .map((node) => clean(node.textContent)).filter(Boolean)
+    const differs = (a, b) => a.toLowerCase() !== b.toLowerCase()
+    if (values('jobPostingHeader').some((title) => differs(title, result.title)) ||
+        values('companyName').some((label) => differs(workdayEmployer(label), result.company)) ||
+        values('jobRequisitionId').some((id) => id !== result.externalId)) return true
+
+    if (listing.applyStep) {
+      const employer = result.company || (prior?.link === result.link && prior.company)
+      const brands = values('headerTitle').map((label) => /^careers at (.+)$/i.exec(label)?.[1]).filter(Boolean)
+      if (brands.some((brand) => differs(brand, employer || brands[0]))) return true
+    }
+
+    const current = new URL(result.link)
+    const disagrees = (address) => {
+      const destination = new URL(address, current)
+      const path = destination.pathname.split(/\/apply(?:\/|$)/)[0].replace(/\/$/, '')
+      return destination.origin !== current.origin || path !== current.pathname ||
+        [...destination.searchParams].some(([key, value]) => jobParameter.test(key) && value !== result.externalId)
+    }
+    try {
+      return disagrees(location.href) || (posting?.url != null &&
+        (typeof posting.url !== 'string' || disagrees(posting.url)))
+    } catch {
+      return true
+    }
+  }
+
   function readListing(url, posting) {
     const host = url.hostname
     const path = url.pathname.split('/').filter(Boolean)
@@ -197,16 +229,16 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
       : { platform: 'Other' }
   }
 
+  const jobParameter =
+    /^(id|gh_jid|currentJobId|job|jid|(?:job|posting|requisition|req|vacancy|position)[_-]?(?:id|code|number|ref))$/i
   function canonicalLink(url, structuredId) {
-    const allowed =
-      /^(id|gh_jid|currentJobId|job|jid|(?:job|posting|requisition|req|vacancy|position)[_-]?(?:id|code|number|ref))$/i
     const privateKey = /token|session|password|secret|email|auth|^code$/i
     // Build a separate query so removing adjacent private values cannot skip a key.
     const query = new URLSearchParams()
     for (const [key, value] of url.searchParams) {
       if (privateKey.test(key)) continue
       if (!/^[a-z0-9._-]{1,160}$/i.test(value)) continue
-      if (allowed.test(key) || (structuredId && value === structuredId)) query.append(key, value)
+      if (jobParameter.test(key) || (structuredId && value === structuredId)) query.append(key, value)
     }
     query.sort()
     url.search = query.toString()
@@ -256,7 +288,8 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
     return description.slice(0, 20000)
   }
   const identifier = posting?.identifier
-  const structuredId = clean(String(identifier?.value ?? identifier ?? ''))
+  const rawId = identifier && typeof identifier === 'object' ? identifier.value : identifier
+  const structuredId = clean(String(rawId ?? ''))
   const fallback = listing.platform === 'LinkedIn'
     ? linkedInFallback(listing.externalId, {
         title: listing.title || posting?.title,
@@ -273,7 +306,8 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
     // A byline that matched the original employer is another rendering signal.
     // Compare locally only. Never include the contents of an arbitrary paragraph.
     const byline = listing.platform === 'JobPosting' && clean(text('h1 + p')) === company
-    const conflict = (listing.title && posting?.title && !result.title) ||
+    const conflict = (listing.platform === 'Workday' && (multiplePostings || workdayConflict(result, prior))) ||
+      (listing.title && posting?.title && !result.title) ||
       (listing.company && posting?.hiringOrganization?.name && !company)
     const incomplete = (identifier != null && !structuredId) || (prior?.byline && !byline)
     const step = listing.applyStep && offerPlusWorkdayStep(prior, result, structuredId, multiplePostings || conflict)
@@ -283,19 +317,28 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
       if (!listing.description && !posting?.description) result.sponsorship = prior.sponsorship
       return result
     }
-    if (conflict || step === 'conflict' || incomplete || !offerPlusRendered(prior, result, structuredId)) {
-      const recoverable = step === 'match' || step === 'missing'
+    //= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-incomplete-workday-evidence
+    //# The panel SHALL offer local confirmation for consistent incomplete Workday forms within the original five seconds without treating a URL hint as a verified listing.
+    const rendered = offerPlusRendered(prior, result, structuredId) ||
+      (listing.platform === 'Workday' && prior && structuredId && structuredId === result.externalId &&
+        prior.link !== result.link && prior.externalId !== result.externalId && result.title && result.company &&
+        prior.title.toLowerCase() !== result.title.toLowerCase())
+    if (conflict || step === 'conflict' || incomplete || !rendered) {
+      const recoverable = step && step !== 'conflict' && !conflict
+      // A previous title can still be visible under the new address. Never copy it into a new review.
+      const staleTitle = prior && prior.link !== result.link && prior.title === result.title
       return {
         waiting: true,
         link: result.link,
-        title: '',
-        company: '',
+        title: recoverable && !staleTitle ? result.title : '',
+        company: recoverable ? result.company : '',
         externalId: '',
         ...(recoverable && { formRequisition: result.externalId }),
         platform: result.platform,
         sponsorship: '',
       }
     }
+    if (step && (!result.title || !result.company)) result.formRequisition = result.externalId
     if (result.title && result.company) document[key] = { ...result, structuredId, byline }
     return result
   }

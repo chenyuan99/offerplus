@@ -173,7 +173,12 @@ test('connected build binds consent to the PKCE exchange and stores only a valid
   response = { access, expires_at, extra: 'ignored' }
   assert.equal((await worker.send({type: 'connect'})).error, undefined)
   assert.match(stored.session.identity,/^[a-f0-9-]{36}$/)
-  assert.deepEqual(stored, {session: {identity:stored.session.identity, access, expires_at}})
+  const { identity, connection } = stored.session
+  assert.match(connection, /^[a-f0-9-]{36}$/)
+  assert.notEqual(connection, identity)
+  assert.deepEqual(stored, { session: { identity, connection, access, expires_at } })
+  assert.equal((await worker.send({ type: 'connect' })).error, undefined)
+  assert.notEqual(stored.session.connection, connection)
 })
 
 test('denied consent never calls the API or changes an existing session', async () => {
@@ -356,4 +361,45 @@ test('capture probes applicationForm and reports applyPage on Workday apply step
   assert.equal(waitingReply.value.applyPage, false)
   assert.equal(waitingReply.value.listing.externalId, '')
   assert.equal(step, 2)
+})
+
+//= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-session-deadline
+//# The extension SHALL refuse authenticated requests and results at or after session expiry.
+for (const type of ['check', 'save', 'panelGrant']) {
+  test(type + ' blocks dispatch at the deadline during request preparation', async (t) => {
+    const worker = setup()
+    const { session } = await chrome.storage.session.get('session')
+    session.identity = 'same'
+    const { key, connection } = (await worker.send({ type: 'capture' })).value
+    let calls = 0
+    globalThis.fetch = async () => {
+      calls++
+      return Response.json({ history: { saved_id: null } })
+    }
+    const original = AbortSignal.timeout
+    t.mock.method(AbortSignal, 'timeout', (ms) => {
+      if (type !== 'save' || calls === 1)
+        t.mock.method(Date, 'now', () => Date.parse(session.expires_at))
+      return original(ms)
+    })
+    const result = await worker.send({ type, job, key, connection })
+    assert.equal(calls, type === 'save' ? 1 : 0)
+    assert.match(result.error, /expired/)
+  })
+}
+
+test('rejects a grant that expires while decoding the response', async (t) => {
+  const worker = setup()
+  const { session } = await chrome.storage.session.get('session')
+  session.identity = 'first'
+  const { connection } = (await worker.send({ type: 'capture' })).value
+  globalThis.fetch = async () => ({
+    ok: true, status: 200, async json() {
+      t.mock.method(Date, 'now', () => Date.parse(session.expires_at))
+      return { grantId: 'stale' }
+    },
+  })
+  const reply = await worker.send({ type: 'panelGrant', connection })
+  assert.match(reply.error, /expired/)
+  assert.equal(reply.value, undefined)
 })
