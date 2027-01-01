@@ -34,12 +34,19 @@ it('opens and closes the section menu and announces clipboard success or fallbac
   await vi.advanceTimersByTimeAsync(1);
   expect(writeText).toHaveBeenCalledWith('pip install swelist');
   expect(feedback.textContent).toBe('Command copied');
-  await vi.advanceTimersByTimeAsync(3000);
-  expect(button.textContent).toBe('Copy');
+  expect(button.textContent).toBe('Copied');
+  expect(button.classList.contains('done')).toBe(true);
+  await vi.advanceTimersByTimeAsync(1000);
   button.click();
   await vi.advanceTimersByTimeAsync(1);
+  expect(button.textContent).toBe('Copy');
+  expect(button.classList.contains('done')).toBe(false);
+  expect(feedback.classList.contains('visually-hidden')).toBe(false);
+  await vi.advanceTimersByTimeAsync(2000);
   expect(feedback.textContent).toMatch(/selected/);
   expect(globalThis.getSelection().toString()).toBe('pip install swelist');
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(feedback.textContent).toBe('');
 });
 
 it('exports only public files and rejects an unrecognized forwarding block', () => {

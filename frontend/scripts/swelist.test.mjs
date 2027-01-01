@@ -186,17 +186,19 @@ test('mobile bookmarks, reloads, history and selectable commands', async t => {
   assert.match(await page.locator('[role=status]').first().innerText(), /selected/);
 });
 
-test('demo links have independent 44px hit areas and keyboard focus', async t => {
+test('standalone demo and skills links have independent 44px hit areas and keyboard focus', async t => {
   const { origin, page } = await open(t);
   await page.goto(origin + '/swelist#demo');
   const transcript = page.getByRole('link', { name: 'Read the transcript' });
   const mp4 = page.getByRole('link', { name: /Open the video directly/ });
+  const skills = page.getByRole('link', { name: /Browse skills on GitHub/ });
   for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await page.locator('#demo-description a').focus();
-    for (const link of [transcript, mp4]) {
+    for (const link of [transcript, mp4, skills]) {
+      if (link === skills) await page.locator('#skills p a').last().focus();
       await page.keyboard.press('Tab');
-      await link.scrollIntoViewIfNeeded();
+      await link.evaluate(a => a.scrollIntoView({ block: 'center' }));
       assert.ok(await link.evaluate(a => {
         const { x, y, width, height } = a.getBoundingClientRect();
         const offsets = [-21, 0, 21];
