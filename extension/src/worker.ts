@@ -103,8 +103,10 @@ async function capture(expectedKey?: string): Promise<Snapshot> {
   if (session && !connected) await forget(session.access)
   const connection = connected ? session?.identity : undefined
   const documentId = injection.documentId
+  const knownApplyPlatform = ['Lever', 'Greenhouse', 'Workday'].includes(listing.platform)
   let form = false
-  if (listing.externalId && ['Lever', 'Greenhouse', 'Workday'].includes(listing.platform)) {
+  let applyPage = false
+  if (listing.externalId && knownApplyPlatform && !listing.waiting) {
     const [probe] = await chrome.scripting.executeScript({
       target: { tabId, documentIds: [documentId] },
       func: applicationForm,
@@ -112,11 +114,19 @@ async function capture(expectedKey?: string): Promise<Snapshot> {
     })
     form = probe?.result === true
   }
+  if (!form && knownApplyPlatform) {
+    const [step] = await chrome.scripting.executeScript({
+      target: { tabId, documentIds: [documentId] },
+      func: () => /\/(?:apply|application|applications)(?:\/|$)/i.test(location.pathname),
+    })
+    applyPage = step?.result === true
+  }
   if ((await activeTab()).tabId !== tabId) throw new Error('Active tab changed. Review the job again.')
   const key = scope + JSON.stringify([documentId, listing, connection, connected ? expires : null])
   return {
     listing,
     form,
+    applyPage,
     key,
     connected,
     tabId,

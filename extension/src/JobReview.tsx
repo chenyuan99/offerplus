@@ -414,6 +414,13 @@ export function JobReview() {
     }
   }
   const previous = useRef<{ snapshot: Snapshot; job: Listing } | undefined>(undefined)
+  const waitingSince = useRef<
+    { tabId: number; connection?: string; link: string; since: number } | undefined
+  >(undefined)
+  const [waitTimedOut, setWaitTimedOut] = useState(false)
+  const [usedPreviousJob, setUsedPreviousJob] = useState(false)
+  const [manualJob, setManualJob] = useState({ title: '', company: '' })
+  const waitPromptHeading = useRef<HTMLHeadingElement>(null)
   const [needsConfirmation, setNeedsConfirmation] = useState(false)
   const [similarReviewed, setSimilarReviewed] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -522,11 +529,15 @@ export function JobReview() {
     if (forget) {
       pendingSaves.current.clear()
       previous.current = undefined
+      waitingSince.current = undefined
       workspace.clear()
     }
     reset()
     setSnapshot(undefined)
     setJob(undefined)
+    setWaitTimedOut(false)
+    setUsedPreviousJob(false)
+    setManualJob({ title: '', company: '' })
     setBusy(false)
     intent.current = ''
     setLoading(false)
@@ -545,15 +556,42 @@ export function JobReview() {
     reset()
     setBusy(false)
     setError('')
+    setUsedPreviousJob(false)
+    setManualJob({ title: '', company: '' })
+    if (previous.current?.snapshot.connection !== next.connection) previous.current = undefined
     if (next.listing.waiting) {
-      previous.current = { snapshot: next, job: next.listing }
+      const prior = previous.current
+      if (
+        prior &&
+        next.listing.externalId &&
+        !sameRequisition(prior.job, next.listing)
+      ) {
+        previous.current = undefined
+      }
+      const sameWait =
+        waitingSince.current?.tabId === next.tabId &&
+        waitingSince.current?.connection === next.connection &&
+        waitingSince.current?.link === next.listing.link
+      if (!sameWait) {
+        waitingSince.current = {
+          tabId: next.tabId,
+          connection: next.connection,
+          link: next.listing.link,
+          since: Date.now(),
+        }
+      }
+      const elapsed = Date.now() - waitingSince.current!.since
+      const timedOut = elapsed >= 5000
+      setWaitTimedOut(timedOut)
       setNeedsConfirmation(true)
       setJob(undefined)
       setSnapshot(next)
-      setLoading(true)
+      setAccount(next.connected)
+      setLoading(!timedOut)
       return
     }
-    if (previous.current?.snapshot.connection !== next.connection) previous.current = undefined
+    waitingSince.current = undefined
+    setWaitTimedOut(false)
     const prior = previous.current
     const same = prior && samePosting(prior.snapshot, next)
     const listing = { ...next.listing }
@@ -582,7 +620,22 @@ export function JobReview() {
   function discard(id: number) {
     drafts.current.delete(id)
   }
-  useListingChanges(snapshot, (id) => {
+  useEffect(() => {
+    if (!snapshot?.listing.waiting || waitTimedOut || usedPreviousJob) return
+    const started = waitingSince.current?.since ?? Date.now()
+    const remaining = Math.max(0, 5000 - (Date.now() - started))
+    const timer = setTimeout(() => {
+      setWaitTimedOut(true)
+      setLoading(false)
+    }, remaining)
+    return () => clearTimeout(timer)
+  }, [snapshot, waitTimedOut, usedPreviousJob])
+  useEffect(() => {
+    if (waitTimedOut && snapshot?.listing.waiting && !usedPreviousJob) {
+      waitPromptHeading.current?.focus()
+    }
+  }, [waitTimedOut, snapshot?.listing.waiting, usedPreviousJob])
+  useListingChanges(waitTimedOut || usedPreviousJob ? undefined : snapshot, (id) => {
     discard(id)
     void refresh('page', id)
   })
@@ -705,7 +758,7 @@ export function JobReview() {
   const reason = actionReason(loading, snapshot, needsConfirmation, busy)
   const announcement = pageStatus(loading, error, job)
   const connected = snapshot?.connected
-  const ready = connected && !needsConfirmation
+  const ready = connected && !needsConfirmation && !snapshot?.listing.waiting
   const showJob = section === 'Job'
   return (
     <main className="panel">
@@ -779,9 +832,115 @@ export function JobReview() {
             </section>
           ) : (
             <>
-              {loading && <p>{snapshot?.listing.waiting
-                ? 'Waiting for updated job details. Reload the listing if it stays here.'
-                : 'Reading this page…'}</p>}
+              {loading && (
+                <p>
+                  {snapshot?.listing.waiting
+                    ? 'Waiting for updated job details…'
+                    : 'Reading this page…'}
+                </p>
+              )}
+              {!loading && snapshot?.listing.waiting && waitTimedOut && !job && (() => {
+                const prior = previous.current
+                const offerPrior =
+                  prior &&
+                  prior.snapshot.tabId === snapshot.tabId &&
+                  prior.snapshot.windowId === snapshot.windowId &&
+                  prior.snapshot.connection === snapshot.connection &&
+                  prior.job.title.trim() &&
+                  prior.job.company.trim() &&
+                  (!snapshot.listing.externalId || sameRequisition(prior.job, snapshot.listing))
+                    ? prior.job
+                    : undefined
+                if (offerPrior) {
+                  return (
+                    <div className="notice" id="same-job-prompt" role="alert">
+                      <h2 ref={waitPromptHeading} tabIndex={-1}>
+                        Is this form for the same job?
+                      </h2>
+                      <p>{jobName(offerPrior)}</p>
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          setJob({ ...offerPrior, link: snapshot.listing.link })
+                          setUsedPreviousJob(true)
+                          setNeedsConfirmation(false)
+                          setWaitTimedOut(false)
+                          setLoading(false)
+                        }}
+                      >
+                        Use this job
+                      </button>
+                      <button
+                        className="secondary"
+                        disabled={busy}
+                        onClick={() => {
+                          waitingSince.current = undefined
+                          void refresh('page', snapshot.tabId)
+                        }}
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  )
+                }
+                const manualValid = manualJob.title.trim() && manualJob.company.trim()
+                return (
+                  <div className="notice" id="manual-job-prompt" role="alert">
+                    <h2 ref={waitPromptHeading} tabIndex={-1}>
+                      Enter job details
+                    </h2>
+                    <label>
+                      Job title
+                      <input
+                        disabled={busy}
+                        maxLength={300}
+                        value={manualJob.title}
+                        placeholder="Enter manually"
+                        onChange={(e) => setManualJob({ ...manualJob, title: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Employer
+                      <input
+                        disabled={busy}
+                        maxLength={300}
+                        value={manualJob.company}
+                        placeholder="Enter manually"
+                        onChange={(e) => setManualJob({ ...manualJob, company: e.target.value })}
+                      />
+                    </label>
+                    <button
+                      disabled={busy || !manualValid}
+                      onClick={() => {
+                        setJob({
+                          title: manualJob.title.trim(),
+                          company: manualJob.company.trim(),
+                          link: snapshot.listing.link,
+                          platform: snapshot.listing.platform || 'Other',
+                          externalId: snapshot.listing.externalId,
+                          sponsorship: snapshot.listing.sponsorship || 'Not stated',
+                        })
+                        setUsedPreviousJob(true)
+                        setNeedsConfirmation(false)
+                        setWaitTimedOut(false)
+                        setLoading(false)
+                      }}
+                    >
+                      Confirm this job
+                    </button>
+                    <button
+                      className="secondary"
+                      disabled={busy}
+                      onClick={() => {
+                        waitingSince.current = undefined
+                        void refresh('page', snapshot.tabId)
+                      }}
+                    >
+                      Try again
+                    </button>
+                  </div>
+                )
+              })()}
               {retrySave && !busy && !error && <p>Save unconfirmed. Retry Save job to check first.</p>}
               {!apiOrigin() && (
                 <p>Review job details locally. Install the connected build to sign in and save jobs.</p>
@@ -907,15 +1066,35 @@ export function JobReview() {
                       focus={(action) => void act(() => workspace.focus(action))}
                     />
                   )}
-                  {section === 'Autofill' && !snapshot.form && <p>Open an application form to autofill.</p>}
-                  {ready && snapshot.connection && snapshot.form && section === 'Autofill' && (
-                    <Autofill
-                      key={snapshot.key}
-                      drafts={drafts.current}
-                      snapshot={snapshot}
-                      job={job}
-                      paused={busy}
-                    />
+                  {section === 'Autofill' && (
+                    <>
+                      <div className="job-heading">
+                        <small>
+                          {job.platform === 'JobPosting' ? 'Job listing' : job.platform}
+                          {job.externalId && ' · Req. ' + job.externalId}
+                        </small>
+                        <h2 ref={heading} tabIndex={-1}>
+                          {job.title || 'Review this job'}
+                        </h2>
+                        <b>{job.company || 'Employer missing'}</b>
+                      </div>
+                      {!snapshot.form && (
+                        <p>
+                          {snapshot.applyPage
+                            ? "OfferPlus can't fill this form yet. Fill it in on the employer's site."
+                            : 'Open an application form to autofill.'}
+                        </p>
+                      )}
+                      {ready && snapshot.connection && snapshot.form && (
+                        <Autofill
+                          key={snapshot.key}
+                          drafts={drafts.current}
+                          snapshot={snapshot}
+                          job={job}
+                          paused={busy}
+                        />
+                      )}
+                    </>
                   )}
                   {!showJob && connected && needsConfirmation && <p>Confirm this listing in Job first.</p>}
                   {!connected && apiOrigin() && !reconnect && (
@@ -1027,7 +1206,7 @@ function actionReason(
   if (loading) return 'Reading this page…'
   if (!snapshot) return 'Page access required.'
   if (!snapshot.connected) return 'Connect to check or save.'
-  if (confirmation) return 'Confirm this job first.'
+  if (snapshot.listing.waiting || confirmation) return 'Confirm this job first.'
   return busy ? 'Working…' : ''
 }
 function pageStatus(loading: boolean, error: string, job?: Listing) {
@@ -1043,6 +1222,15 @@ function defaultSection(snapshot: Snapshot): Section {
 }
 function sameDocument(before: Snapshot | undefined, next: Snapshot) {
   return before?.documentId === next.documentId && before?.listing.link === next.listing.link
+}
+function sameRequisition(a: Listing, b: Listing) {
+  if (!a.externalId || !b.externalId || a.externalId !== b.externalId || a.platform !== b.platform)
+    return false
+  try {
+    return new URL(a.link).origin === new URL(b.link).origin
+  } catch {
+    return false
+  }
 }
 function verifiedPage(
   reply: { value?: Snapshot; error?: string } | undefined,

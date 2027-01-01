@@ -267,3 +267,45 @@ test('losing temporary tab access gives recovery instructions and no page URL', 
   assert.match(reply.error, /toolbar/)
   assert.doesNotMatch(reply.error, /private/)
 })
+
+test('capture reports applyPage only for unrecognized application steps', async () => {
+  const worker = setup()
+  const workdayJob = {
+    title: 'Designer',
+    company: 'Example',
+    link: 'https://example.wd1.myworkdayjobs.com/en-US/Careers/job/NY/Designer_R123',
+    platform: 'Workday',
+    externalId: 'R123',
+    sponsorship: 'Not stated',
+  }
+  let step = 0
+  chrome.scripting.executeScript = async (details) => {
+    step++
+    if (details.files) return [{ documentId: 'doc-1', result: workdayJob }]
+    if (details.args?.[0]?.probe) return [{ documentId: 'doc-1', result: null }]
+    return [{ documentId: 'doc-1', result: true }]
+  }
+  const reply = await worker.send({ type: 'capture' }, panel)
+  assert.equal(reply.value.form, false)
+  assert.equal(reply.value.applyPage, true)
+  assert.equal(step, 3)
+
+  // Waiting Workday apply step skips applicationForm probe but still flags applyPage
+  step = 0
+  chrome.scripting.executeScript = async (details) => {
+    step++
+    if (details.files)
+      return [
+        {
+          documentId: 'doc-2',
+          result: { ...workdayJob, title: '', company: '', sponsorship: '', waiting: true },
+        },
+      ]
+    if (details.args?.[0]?.probe) assert.fail('must not probe applicationForm while waiting')
+    return [{ documentId: 'doc-2', result: true }]
+  }
+  const waitingReply = await worker.send({ type: 'capture' }, panel)
+  assert.equal(waitingReply.value.form, false)
+  assert.equal(waitingReply.value.applyPage, true)
+  assert.equal(step, 2)
+})

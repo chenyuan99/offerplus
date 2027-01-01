@@ -202,3 +202,83 @@ test('application steps retain the public requisition and skip form and editable
   assert.equal(capture('https://example.test/jobs/1', '<main><div id="content" contenteditable>private</div></main>', true), '')
   assert.equal(capture('https://jobs.lever.co/example/123/apply', '<form><section class="posting-description">private</section></form>', true), '')
 })
+
+test('Workday listing to apply transition keeps matching job details when form omits job data', () => {
+  const listing = 'https://example.wd1.myworkdayjobs.com/en-US/Careers/job/NY/Designer_R123'
+  const listingHtml =
+    '<h1 data-automation-id="jobPostingHeader">Designer</h1>' +
+    '<p data-automation-id="companyName">Example</p>' +
+    schema({ title: 'Designer', hiringOrganization: { name: 'Example' }, identifier: { value: 'R123' } })
+  const window = new Window({ url: listing, settings: { disableJavaScriptEvaluation: true } })
+  try {
+    window.document.body.innerHTML = listingHtml
+    const initial = extract(window.location, window.document, false)
+    assert.deepEqual(
+      [initial.title, initial.company, initial.externalId, initial.link, initial.waiting],
+      ['Designer', 'Example', 'R123', listing, undefined],
+    )
+
+    // SPA navigation to first apply step with job data removed
+    window.history.pushState({}, '', listing + '/apply/autofillWithResume')
+    window.document.body.innerHTML = '<form data-automation-id="applicationForm"><input data-automation-id="email"></form>'
+    const step1 = extract(window.location, window.document, false)
+    assert.equal(step1.waiting, undefined)
+    assert.deepEqual(
+      [step1.title, step1.company, step1.externalId, step1.link, step1.platform],
+      ['Designer', 'Example', 'R123', listing, 'Workday'],
+    )
+
+    // Later apply step with job data still absent
+    window.history.pushState({}, '', listing + '/apply/myExperience')
+    const step2 = extract(window.location, window.document, false)
+    assert.equal(step2.waiting, undefined)
+    assert.deepEqual(
+      [step2.title, step2.company, step2.externalId, step2.link],
+      ['Designer', 'Example', 'R123', listing],
+    )
+
+    // Back to listing with original DOM restored
+    window.history.pushState({}, '', listing)
+    window.document.body.innerHTML = listingHtml
+    const back = extract(window.location, window.document, false)
+    assert.equal(back.waiting, undefined)
+    assert.deepEqual(
+      [back.title, back.company, back.externalId, back.link],
+      ['Designer', 'Example', 'R123', listing],
+    )
+
+    // Different requisition on apply step must NOT carry the old job across
+    const other = 'https://example.wd1.myworkdayjobs.com/en-US/Careers/job/NY/Manager_R456'
+    window.history.pushState({}, '', other + '/apply/autofillWithResume')
+    window.document.body.innerHTML = '<form data-automation-id="applicationForm"><input data-automation-id="email"></form>'
+    const switched = extract(window.location, window.document, false)
+    assert.equal(switched.waiting, true)
+    assert.equal(switched.title, '')
+    assert.equal(switched.company, '')
+    assert.equal(switched.externalId, 'R456')
+    assert.equal(switched.platform, 'Workday')
+
+    // Partial conflicting title on same requisition must NOT silently keep the old job
+    window.history.pushState({}, '', listing + '/apply/autofillWithResume')
+    window.document.body.innerHTML = '<h1 data-automation-id="jobPostingHeader">Different Role</h1>'
+    const conflict = extract(window.location, window.document, false)
+    assert.equal(conflict.waiting, true)
+    assert.equal(conflict.title, '')
+    assert.equal(conflict.company, '')
+  } finally {
+    window.close()
+  }
+})
+
+test('Workday apply step opened directly without prior listing returns blank title and employer', () => {
+  const listing = 'https://example.wd1.myworkdayjobs.com/en-US/Careers/job/NY/Designer_R123'
+  const direct = capture(
+    listing + '/apply/autofillWithResume',
+    '<form data-automation-id="applicationForm"><input data-automation-id="email"></form>',
+  )
+  assert.equal(direct.waiting, undefined)
+  assert.deepEqual(
+    [direct.title, direct.company, direct.externalId, direct.link, direct.platform],
+    ['', '', 'R123', listing, 'Workday'],
+  )
+})
