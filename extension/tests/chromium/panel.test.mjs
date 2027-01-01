@@ -304,9 +304,11 @@ async function runPanel(fixture) {
         other,
         reopen,
         async reloadExtension() {
-          const next = context.waitForEvent('serviceworker')
-          await worker.evaluate(() => { setTimeout(() => chrome.runtime.reload(), 0) })
-          worker = await next
+          const [updated] = await Promise.all([
+            context.waitForEvent('serviceworker', { timeout: 8000, predicate: (next) => next.url() === worker.url() }),
+            worker.evaluate(() => { setTimeout(() => chrome.runtime.reload(), 0) }),
+          ])
+          worker = updated
           await mockServices()
           await openAgain()
           return worker

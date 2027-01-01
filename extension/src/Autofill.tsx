@@ -46,34 +46,66 @@ async function execute(
 
 //= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-live-field-consent
 //# Each approved field SHALL require current consent from the reviewing panel for the same connection, grant, job, tab, document and form at execution time.
-async function applyApproved(snapshot: Snapshot, draft: Review, live: () => boolean) {
+async function applyApproved(snapshot: Snapshot, draft: Review, live: () => boolean, signal: AbortSignal) {
   const answers = approved(draft.rows)
-  const active = () => live() && Date.now() < draft.expires
+  const active = () => !signal.aborted && live() && Date.now() < draft.expires
   let next = 0
+  let expected: 'authorizeField' | 'confirmField' | undefined = 'authorizeField'
+  let channel: chrome.runtime.Port | undefined
+  function fromForm(sender?: chrome.runtime.MessageSender) {
+    return (
+      sender?.id === chrome.runtime.id && sender.frameId === 0 &&
+      sender.tab?.id === snapshot.tabId && sender.documentId === snapshot.documentId
+    )
+  }
+  // Keep the panel's lifetime separate from asynchronous replies. Chrome
+  // also disconnects this port if the panel closes without running cleanup.
+  function connect(port: chrome.runtime.Port) {
+    if (channel || port.name !== draft.token || !fromForm(port.sender) || !active()) return
+    channel = port
+    port.onDisconnect.addListener(revoke)
+  }
+  function revoke() {
+    chrome.runtime.onMessage.removeListener(authorize)
+    chrome.runtime.onConnect.removeListener(connect)
+    channel?.onDisconnect.removeListener(revoke)
+    channel?.disconnect()
+    channel = undefined
+  }
   function authorize(
     message: { type: string; token: string; index: number },
     sender: chrome.runtime.MessageSender,
     reply: (allowed: boolean) => void,
   ) {
     if (
-      message?.type !== 'authorizeField' || message.token !== draft.token ||
-      sender.id !== chrome.runtime.id || sender.frameId !== 0 ||
-      sender.tab?.id !== snapshot.tabId || sender.documentId !== snapshot.documentId ||
-      answers[next]?.index !== message.index || !active()
+      !expected || message?.type !== expected || message.token !== draft.token ||
+      !fromForm(sender) || !answers[next] || answers[next].index !== message.index || !active()
     ) return false
-    next++
+    // Accept exactly one request and one receipt for each selected index.
+    const receipt = expected === 'confirmField'
+    expected = undefined
     void verify(snapshot, active).then(
-      (grant) => reply(grant === draft.grant && active()),
+      (grant) => {
+        const allowed = Boolean(channel) && grant === draft.grant && active()
+        if (allowed) {
+          if (receipt) next++
+          expected = receipt ? 'authorizeField' : 'confirmField'
+        }
+        reply(allowed)
+      },
       () => reply(false),
     )
     return true
   }
+  signal.addEventListener('abort', revoke, { once: true })
+  chrome.runtime.onConnect.addListener(connect)
   chrome.runtime.onMessage.addListener(authorize)
   try {
     if (!active()) return null
     return await execute(snapshot, draft, { answers })
   } finally {
-    chrome.runtime.onMessage.removeListener(authorize)
+    signal.removeEventListener('abort', revoke)
+    revoke()
   }
 }
 
@@ -158,9 +190,23 @@ export function Autofill({ drafts, snapshot, job, paused = false, current }: Rea
     }
   }, [open, paused])
   const live = useRef(false)
+  const pending = useRef<AbortController | undefined>(undefined)
+  function cancelFill() {
+    if (!pending.current) return
+    pending.current.abort()
+    pending.current = undefined
+    setReview(undefined)
+    setBusy(false)
+  }
+  useLayoutEffect(() => {
+    if (paused) cancelFill()
+  }, [paused])
   useLayoutEffect(() => {
     live.current = true
+    window.addEventListener('pagehide', cancelFill)
     return () => {
+      window.removeEventListener('pagehide', cancelFill)
+      cancelFill()
       live.current = false
     }
   }, [snapshot])
@@ -217,6 +263,7 @@ export function Autofill({ drafts, snapshot, job, paused = false, current }: Rea
     if (!deadline) return
     const timer = setTimeout(
       () => {
+        cancelFill()
         setReview(undefined)
         drafts?.delete(snapshot.tabId)
         setError(expired)
@@ -259,21 +306,27 @@ export function Autofill({ drafts, snapshot, job, paused = false, current }: Rea
   }
 
   async function fill(draft: Review) {
+    if (pending.current) return
     drafts?.delete(snapshot.tabId)
+    const attempt = new AbortController()
+    pending.current = attempt
+    const active = () => pending.current === attempt && live.current && (current?.() ?? true)
     setBusy(true)
     try {
-      const grant = await verify(snapshot, () => live.current)
+      const grant = await verify(snapshot, active)
       if (grant !== draft.grant || Date.now() >= draft.expires) throw new Error(stale)
-      const active = () => live.current && (current?.() ?? true)
-      const outcomes = await applyApproved(snapshot, draft, active)
+      const outcomes = await applyApproved(snapshot, draft, active, attempt.signal)
       if (!outcomes || !active()) throw new Error(stale)
       locationScope.current = { grant, token: draft.token, expires: draft.expires }
       setResults(draft.rows.map((row, index) => resultFor(row, index, outcomes[index])))
     } catch {
-      setError(stale)
+      if (active()) setError(stale)
     } finally {
-      setReview(undefined)
-      setBusy(false)
+      if (pending.current === attempt) {
+        pending.current = undefined
+        setReview(undefined)
+        setBusy(false)
+      }
     }
   }
   async function show(index: number) {
@@ -298,6 +351,7 @@ export function Autofill({ drafts, snapshot, job, paused = false, current }: Rea
     )
   }
   function close() {
+    cancelFill()
     drafts?.delete(snapshot.tabId)
     restore.current = true
     locationScope.current = undefined
@@ -389,13 +443,13 @@ export function AutofillView({
     title.current?.focus()
   }, [review?.token, error])
   useEffect(() => {
-    if (busy) return
+    if (busy && !review) return
     function dismiss(event: KeyboardEvent) {
       if (event.key === 'Escape') close()
     }
     document.addEventListener('keydown', dismiss)
     return () => document.removeEventListener('keydown', dismiss)
-  }, [busy, close])
+  }, [busy, close, review])
   const count = review ? approved(review.rows).length : 0
   return (
     <section className="autofill" aria-label="Autofill">
@@ -506,7 +560,7 @@ export function AutofillView({
           </button>
         </>
       )}
-      <button disabled={busy} className="quiet" onClick={close}>
+      <button disabled={busy && !review} className="quiet" onClick={close}>
         {results.length ? 'Close results' : 'Cancel autofill'}
       </button>
     </section>

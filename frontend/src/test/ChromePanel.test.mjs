@@ -63,6 +63,7 @@ function browser() {
     }),
     onInstalled: events(),
     onConnectExternal: events(),
+    onConnect: events(),
     onMessage: events(),
     sendMessage(message) {
       return new Promise((resolve) => {
@@ -184,7 +185,7 @@ function browser() {
         access: 'ext_' + 'a'.repeat(64),
         expires_at: new Date(Date.now() + 100000).toISOString(),
       })
-    if (name === 'panel') return Response.json({ grantId: grant })
+    if (name === 'panel') return Response.json({ grantId: state.grant ?? grant })
     if (name === 'apply') return Response.json({ id: 42 })
     return workspaceData(state, name, body, url)
   })
@@ -1317,7 +1318,7 @@ it.each(['direct', 'switch'])('lets a partial Workday %s recover on the original
   expect(state.requests).toEqual([])
 })
 
-async function dispatchedFill(pause) {
+async function dispatchedFill(pause, field) {
   vi.useFakeTimers()
   const fixture = browser()
   const { state, scripting, runtime } = fixture
@@ -1327,73 +1328,174 @@ async function dispatchedFill(pause) {
   vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue([{}])
   const form = document.createElement('form')
   form.dataset.automationId = 'applicationForm'
-  form.innerHTML = '<label>Phone<input data-automation-id="phone-number"></label><label>Email<input data-automation-id="email"></label>'
+  form.innerHTML = `
+    <label>Phone<input data-automation-id="phone-number"></label>
+    <label>Email<input data-automation-id="email"></label>
+    <label>First name<input data-automation-id="legalNameSection_firstName"></label>
+    <label>Last name<input data-automation-id="legalNameSection_lastName" value="Kept"></label>
+    <fieldset><legend>Signature</legend><label>LinkedIn<input data-automation-id="linkedin"></label></fieldset>
+  `
   for (const input of form.elements) input.style.visibility = 'visible'
   document.body.append(form)
   const writes = []
   form.oninput = (e) => writes.push(e.target.value)
+  form.onsubmit = (event) => { event.preventDefault(); writes.push('submit') }
   const gate = Promise.withResolvers()
   let paused = false
   const hold = async () => {
     paused = true
     await gate.promise
   }
+  const sender = { id, tab: { id: 1, windowId: 3 }, frameId: 0, documentId: 'document' }
+  runtime.connect = (client, { name }) => {
+    expect(client).toBe(id)
+    const panel = events()
+    const page = events()
+    state.closePanel = () => page.emit()
+    runtime.onConnect.emit({ sender, name, onDisconnect: panel, disconnect: state.closePanel })
+    return { onDisconnect: page, disconnect: () => panel.emit() }
+  }
   const send = runtime.sendMessage
   runtime.sendMessage = async (message) => {
-    if (message.type !== 'authorizeField') return send(message)
-    if (pause === 'between' && writes.length === 1) await hold()
-    const sender = { id, tab: { id: 1, windowId: 3 }, frameId: 0, documentId: 'document' }
-    return new Promise((resolve) => {
+    if (!['authorizeField', 'confirmField'].includes(message.type)) return send(message)
+    const atField = message.index === field - 1
+    if (atField && pause === 'before' && message.type === 'authorizeField') await hold()
+    const allowed = await new Promise((resolve) => {
       if (!runtime.onMessage.emit(message, sender, resolve).includes(true)) resolve(false)
     })
+    // Delay delivery of a real affirmative response, including the final confirmation.
+    if (atField && allowed === true && pause === message.type) await hold()
+    return allowed
   }
   const execute = scripting.executeScript
   scripting.executeScript = async (req) => {
     if (req.func !== applicationForm) return execute(req)
     const [operation] = req.args
-    if (operation.answers && pause === 'before') await hold()
+    if (operation.answers && pause === 'dispatch') await hold()
     return [{ frameId: 0, documentId: 'document', result: await req.func(operation) }]
   }
   await act(async () => { render(createElement(JobReview)) })
   fireEvent.click(screen.getByText('Review autofill'))
-  await selectProfileFile('approved.json')
+  const profile = {
+    nameData: { firstName: 'Excluded', lastName: 'Replacement' },
+    contactData: { phoneNumber: '5550100', email: 'sample@example.test' },
+    linkedin: 'https://example.test/manual',
+  }
+  const file = new File([JSON.stringify(profile)], 'approved.json')
+  await act(async () => { fireEvent.change(screen.getByLabelText('Profile JSON'), { target: { files: [file] } }) })
+  fireEvent.click(screen.getByText('Fill First name'))
+  expect(screen.getByText(/Protected · always manual/)).toBeVisible()
   await act(async () => { fireEvent.click(screen.getByText('Fill selected (2)')) })
+  await advanceClock(5)
   return { ...fixture, form, writes, gate, paused }
 }
 
+async function interruptFill(fixture, change) {
+  const { state, storage, form, tabs } = fixture
+  const oldValue = state.session
+  if (change === 'remove') {
+    state.session = undefined
+    await act(async () => storage.onChanged.emit({ session: { oldValue } }, 'session'))
+  }
+  if (change === 'same' || change === 'different') await renew(fixture, change === 'same' ? 'first' : 'second')
+  if (change === 'tab') {
+    state.active = 3
+    await act(async () => tabs.onActivated.emit({ tabId: 3, windowId: 3 }))
+  }
+  if (change === 'loading')
+    await act(async () => tabs.onUpdated.emit(1, { status: 'loading' }, { active: true, windowId: 3 }))
+  if (change === 'closed') state.closePanel()
+  if (change === 'leave') fireEvent.click(screen.getByRole('tab', { name: 'Job' }))
+  if (change === 'cancel') fireEvent.click(screen.getByText('Cancel autofill'))
+  if (change === 'escape') fireEvent.keyDown(document, { key: 'Escape' })
+  if (change === 'disconnect') {
+    fireEvent.click(screen.getByText('Account'))
+    fireEvent.click(screen.getByText('Disconnect'))
+  }
+  if (change === 'job') state.listing = { ...state.listing, externalId: 'other' }
+  if (change === 'grant') state.grant = 'another-grant'
+  if (change === 'form') form.replaceWith(form.cloneNode(true))
+  if (change === 'expiry') vi.setSystemTime(Date.parse(oldValue.expires_at))
+}
+
+const changes = ['remove', 'same', 'different', 'tab', 'loading', 'leave', 'closed', 'cancel', 'escape',
+  'disconnect', 'job', 'form', 'expiry', 'unchanged']
 //= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-live-field-consent
 //# Each approved field SHALL require current consent from the reviewing panel for the same connection, grant, job, tab, document and form at execution time.
 it.each([
-  ['before', 'remove'], ['before', 'same'], ['before', 'different'], ['before', 'tab'],
-  ['between', 'same'], ['between', 'form'], ['between', 'expiry'], ['between', 'consent'],
-  ['before', 'unchanged'],
-])('checks the live panel %s mutation with %s context', async (pause, change) => {
-  const fixture = await dispatchedFill(pause)
-  const { state, storage, form, writes, gate, paused, tabs } = fixture
+  ...['remove', 'same', 'different', 'tab', 'unchanged'].map((change) => ['dispatch', 1, change]),
+  ...['before', 'authorizeField', 'confirmField'].flatMap((pause) =>
+    [1, 2].flatMap((field) => changes.map((change) => [pause, field, change]))),
+  ['authorizeField', 1, 'grant'], ['authorizeField', 2, 'grant'],
+])('checks the live panel at %s for field %i with %s context', async (pause, field, change) => {
+  const fixture = await dispatchedFill(pause, field)
+  const { state, form, writes, gate, paused } = fixture
+  const earlier = field === 1 ? [] : ['5550100']
   try {
     expect(paused).toBe(true)
-    expect(writes).toEqual(pause === 'before' ? [] : ['5550100'])
-    const oldValue = state.session
-    if (change === 'remove') {
-      state.session = undefined
-      await act(async () => storage.onChanged.emit({ session: { oldValue } }, 'session'))
-    }
-    if (change === 'same' || change === 'different') await renew(fixture, change === 'same' ? 'first' : 'second')
-    if (change === 'tab') {
-      state.active = 3
-      await act(async () => tabs.onActivated.emit({ tabId: 3, windowId: 3 }))
-    }
-    if (change === 'consent') fireEvent.click(screen.getByRole('tab', { name: 'Job' }))
-    if (change === 'form') form.replaceWith(form.cloneNode(true))
-    if (change === 'expiry') vi.setSystemTime(Date.parse(oldValue.expires_at))
+    expect(writes).toEqual(earlier)
+    await interruptFill(fixture, change)
     await act(async () => gate.resolve())
-    await advanceClock(450)
-    const allowed = change === 'unchanged' ? ['5550100', 'sample@example.test'] : []
-    expect(writes).toEqual(pause === 'between' ? ['5550100'] : allowed)
-    expect(state.requests.every((r) => r.name === 'panel' && !Object.keys(r.body).length)).toBe(true)
+    await advanceClock(1000)
+    const expected = change === 'unchanged' ? ['5550100', 'sample@example.test'] : earlier
+    expect(writes).toEqual(expected)
+    const values = [...form.querySelectorAll('input')].map((node) => node.value)
+    expect(values).toEqual([expected[0] ?? '', expected[1] ?? '', '', 'Kept', ''])
+    expect(screen.queryByText('Proposed answers')).toBeNull()
+    if (change === 'unchanged') expect(screen.getByText('Autofill results')).toBeVisible()
+    if (change === 'cancel' || change === 'escape') expect(screen.getByText('Review autofill')).toBeEnabled()
+    if (change === 'leave') {
+      fireEvent.click(screen.getByRole('tab', { name: 'Autofill' }))
+      expect(screen.getByText('Review autofill')).toBeEnabled()
+      expect(screen.queryByText('approved.json')).toBeNull()
+    }
+    const paths = change === 'disconnect' ? ['panel', 'revoke'] : ['panel']
+    expect(state.requests.every((r) => paths.includes(r.name) && !Object.keys(r.body).length)).toBe(true)
   } finally {
     gate.resolve()
     document.querySelector('form[data-automation-id=applicationForm]')?.remove()
+    delete document[Symbol.for('offerplus.application')]
+  }
+})
+
+it('does not let an old confirmation write to or dismiss a fresh review', async () => {
+  const { form, gate, writes, paused } = await dispatchedFill('confirmField', 1)
+  try {
+    expect(paused).toBe(true)
+    fireEvent.click(screen.getByText('Cancel autofill'))
+    fireEvent.click(screen.getByText('Review autofill'))
+    await selectProfileFile('fresh.json')
+    await act(async () => gate.resolve())
+    await advanceClock(1000)
+    expect(writes).toEqual([])
+    expect(screen.getByText('fresh.json')).toBeVisible()
+    fireEvent.click(screen.getByText('Fill Email'))
+    await act(async () => { fireEvent.click(screen.getByText('Fill selected (1)')) })
+    await advanceClock(1000)
+    expect(writes).toEqual(['5550100'])
+    expect(screen.getByText('Autofill results')).toBeVisible()
+  } finally {
+    gate.resolve()
+    form.remove()
+    delete document[Symbol.for('offerplus.application')]
+  }
+})
+
+it('refuses a write if the live port closes during the final field checks', async () => {
+  const { form, state, gate, writes, paused } = await dispatchedFill('confirmField', 2)
+  try {
+    expect(paused).toBe(true)
+    vi.spyOn(form.elements[1], 'maxLength', 'get').mockImplementation(() => {
+      state.closePanel()
+      return 100
+    })
+    await act(async () => gate.resolve())
+    await advanceClock(1000)
+    expect(writes).toEqual(['5550100'])
+    expect(form.elements[1]).toHaveValue('')
+  } finally {
+    gate.resolve()
+    form.remove()
     delete document[Symbol.for('offerplus.application')]
   }
 })

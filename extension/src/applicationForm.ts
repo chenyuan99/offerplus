@@ -41,8 +41,9 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     const match = previous?.token === token ? previous : undefined
     if (action.show !== undefined) return match?.show?.(action.show) === true
     if (action.validate) return match?.valid?.() === true
-    previous?.clear()
-    return action.answers ? (match?.apply?.(action.answers) ?? null) : null
+    if (!action.answers || !match?.apply) return null
+    match.clear()
+    return match.apply(action.answers)
   }
   if (request.show !== undefined || request.validate || answers) return continueReview(request)
   if (!request.probe) previous?.clear()
@@ -460,6 +461,10 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
       live.every((node, i) => node === nodes[i] && targets[i]?.value === values[i])
     )
   }
+  // Leave a revocable, non-replayable entry in the isolated world during a
+  // fill. Replacing the review or clearing it invalidates the running loop.
+  const filling = { token, clear }
+  const consent = () => page[slot] === filling && Date.now() < expires
   //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-limited-writes
   //# The extension SHALL write only explicitly approved, unambiguous application fields with separate permission for each existing answer replaced.
   function write({ index, value, replace }: Answer, results: string[]) {
@@ -478,29 +483,51 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
       results[index] = 'Review · too long'
       return
     }
-    if (Date.now() >= expires) {
+    if (!consent()) {
       results[index] = 'Review · form changed'
       return
     }
     node.value = value
     values[index] = node.value
     node.dispatchEvent(new Event('input', { bubbles: true }))
-    if (unchanged()) node.dispatchEvent(new Event('change', { bubbles: true }))
+    if (consent() && unchanged()) node.dispatchEvent(new Event('change', { bubbles: true }))
     results[index] = 'Changed'
   }
   async function apply(items: Answer[]) {
     if (!unchanged()) return null
+    const channel = chrome.runtime.connect(chrome.runtime.id, { name: token })
+    page[slot] = filling
+    const revoke = () => {
+      if (page[slot] === filling) clear()
+    }
+    channel.onDisconnect.addListener(revoke)
+    try {
+      return await fill(items)
+    } finally {
+      channel.onDisconnect.removeListener(revoke)
+      channel.disconnect()
+      revoke()
+    }
+  }
+  async function fill(items: Answer[]) {
     const results = fields.map(
       (field) => field.reason ?? (field.existing ? 'Skipped · kept existing' : 'Skipped'),
     )
     //= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-live-field-consent
     //# Each approved field SHALL require current consent from the reviewing panel for the same connection, grant, job, tab, document and form at execution time.
     for (const item of items) {
-      if (Date.now() >= expires) return null
-      // The isolated world gets no credentials. Ask the original panel again
-      // after dispatch and before each edit, then recheck the DOM synchronously.
-      const allowed = await chrome.runtime.sendMessage({ type: 'authorizeField', token, index: item.index })
-      if (allowed !== true || Date.now() >= expires) return null
+      // A busy renderer can receive approval after the panel has gone away.
+      // Confirm receipt with the same panel, then consult the local review
+      // again at the setter. Neither message carries answers or credentials.
+      for (const type of ['authorizeField', 'confirmField']) {
+        if (!consent()) return null
+        const allowed = await chrome.runtime.sendMessage({ type, token, index: item.index })
+        if (allowed !== true) return null
+      }
+      // Promise continuations run ahead of queued Port.onDisconnect events.
+      // Resume in a fresh task so cancellation can invalidate this review.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      if (!consent()) return null
       write(item, results)
       if (results[item.index] === 'Review · form changed') break
     }
@@ -516,7 +543,7 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
       else if (!node.validity.valid || node.getAttribute('aria-invalid') === 'true')
         results[i] += ' · check validation'
     })
-    if (!page[slot] && current() && original === stamp() && nodes.every(visible)) {
+    if (consent() && current() && original === stamp() && nodes.every(visible)) {
       targets.forEach((node, i) => {
         values[i] = node?.value
       })

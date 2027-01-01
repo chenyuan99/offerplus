@@ -24,6 +24,10 @@ Each approved field SHALL require current consent from the reviewing panel for t
 - **WHEN** a session changes after dispatch or consent, form or deadline changes between two writes
 - **THEN** the next write is refused and a new review is required
 
+#### Scenario: Revoked while a positive reply is in transit
+- **WHEN** the user cancels, leaves Autofill, disconnects, renews or changes accounts, or the grant, deadline, job, tab, document or form changes before an approved field is edited
+- **THEN** the delayed reply cannot change that field or later fields, earlier entries stay in place and another attempt requires fresh review
+
 ### Requirement: Session deadline
 
 The extension SHALL refuse authenticated requests and results at or after session expiry.
