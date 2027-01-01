@@ -3,10 +3,12 @@ import { test } from 'node:test'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { application, forms, profile } from '../forms.mjs'
+import { registerWorkdayRecovery } from './workday-recovery.test.mjs'
 
 // Browser DNS is disabled. Route only the exact fixture URL to an ephemeral
 // loopback server.
 export function registerAutofill(runPanel) {
+  registerWorkdayRecovery(runPanel)
   for (const [name, { url }] of Object.entries(forms))
     test(name + ' application in native side panel', async (t) => {
       const server = createServer((_, res) => {

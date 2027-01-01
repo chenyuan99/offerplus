@@ -255,7 +255,8 @@ test('Workday listing to apply transition keeps matching job details when form o
     assert.equal(switched.waiting, true)
     assert.equal(switched.title, '')
     assert.equal(switched.company, '')
-    assert.equal(switched.externalId, 'R456')
+    assert.equal(switched.externalId, '')
+    assert.equal(switched.formRequisition, 'R456')
     assert.equal(switched.platform, 'Workday')
 
     // Partial conflicting title on same requisition must NOT silently keep the old job
@@ -265,6 +266,40 @@ test('Workday listing to apply transition keeps matching job details when form o
     assert.equal(conflict.waiting, true)
     assert.equal(conflict.title, '')
     assert.equal(conflict.company, '')
+    assert.equal(conflict.formRequisition, undefined)
+  } finally {
+    window.close()
+  }
+})
+
+//= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-coherent-posting
+//# The extension SHALL reject partial listing transitions and verify the current account bookmark against the reviewed posting before reporting a history match or recording an application.
+test('only missing Workday evidence permits recovery, never a contradictory employer or ID', () => {
+  const listing = 'https://example.wd1.myworkdayjobs.com/Careers/job/Dev_R123'
+  const window = new Window({ url: listing + '/', settings: { disableJavaScriptEvaluation: true } })
+  try {
+    const read = (html) => {
+      window.document.body.innerHTML = html
+      return extract(window.location, window.document, false)
+    }
+    const initial = read(schema({ identifier: 'R123' }))
+    window.history.pushState({}, '', listing + '/apply')
+    assert.deepEqual(read(''), initial)
+    const missing = read(schema({ identifier: { value: '' } }))
+    assert.equal(missing.waiting, true)
+    assert.equal(missing.externalId, '')
+    assert.equal(missing.formRequisition, 'R123')
+    for (const conflict of [
+      schema({ identifier: 'R456' }),
+      schema({ identifier: 'R123', hiringOrganization: { name: 'Different' } }),
+      '<div data-automation-id="companyName">Other</div>',
+      schema({ identifier: 'R123' }) + schema({ identifier: 'R456' }),
+    ]) {
+      const result = read(conflict)
+      assert.equal(result.waiting, true)
+      assert.deepEqual([result.title, result.company, result.externalId], ['', '', ''])
+      assert.equal(result.formRequisition, undefined)
+    }
   } finally {
     window.close()
   }

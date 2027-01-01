@@ -218,6 +218,7 @@ function workspaceData(state, name, body, url) {
 }
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   history.replaceState(null, '', '/')
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -495,6 +496,115 @@ it('fails closed on a conflicting target, a grant error or a disconnected worksp
   expect(await screen.findByText(/Panel disconnected/)).toBeVisible()
 })
 
+it('requires another decision after form replacement and withholds recovery on conflicting evidence', async () => {
+  const { state, scripting, tabs } = browser()
+  const link = 'https://sample.wd5.myworkdayjobs.com/Careers/job/Designer_R42'
+  state.listing = { ...listing, platform: 'Workday', link, externalId: 'R42' }
+  const execute = scripting.executeScript
+  let formId = 'first'
+  scripting.executeScript = async (request) => request.args?.[0]?.probe
+    ? [{ result: formId }]
+    : execute(request)
+  render(createElement(JobReview))
+  await screen.findByText(listing.title)
+  vi.useFakeTimers()
+  try {
+    const update = () => act(async () => {
+      tabs.onUpdated.emit(1, { url: link + '/apply' }, { active: true, windowId: 3 })
+    })
+    const advance = (ms) => act(() => vi.advanceTimersByTimeAsync(ms))
+    state.listing = { ...state.listing, title: '', company: '', externalId: '', waiting: true, formRequisition: 'R42' }
+    await update()
+    await advance(5000)
+    expect(screen.getByRole('alert')).toHaveTextContent('Designer · Studio · R42')
+    fireEvent.click(screen.getByText('Try again'))
+    await advance(5000)
+    fireEvent.click(screen.getByText('Use this job'))
+    expect(screen.getByText('Review autofill')).toBeEnabled()
+    formId = 'replacement'
+    await advance(350)
+    expect(screen.queryByText('Review autofill')).toBeNull()
+    await advance(5000)
+    expect(screen.getByText('Use this job')).toBeEnabled()
+    state.listing = { ...state.listing, formRequisition: undefined }
+    await update()
+    expect(screen.queryByText('Use this job')).toBeNull()
+    expect(screen.queryByText('Confirm this job')).toBeNull()
+    expect(screen.getByText('Check job')).toBeDisabled()
+    expect(screen.getByText('Save job')).toBeDisabled()
+    state.listing = { ...state.listing, formRequisition: 'R43', link: link.replace('R42', 'R43') }
+    await update()
+    fireEvent.change(screen.getByLabelText('Job title'), { target: { value: 'Other role' } })
+    fireEvent.change(screen.getByLabelText('Employer'), { target: { value: 'Other employer' } })
+    fireEvent.click(screen.getByText('Confirm this job'))
+    expect(screen.getByText('Workday · Req. R43')).toBeVisible()
+    expect(screen.getByText('Review autofill')).toBeEnabled()
+    expect(state.requests).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+//= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-scoped-job-review
+//# The panel SHALL suspend stale job actions across tab, document or account changes until the user reviews the active job.
+it('keeps the original recovery deadline through query churn and rejects a late reply after switching tabs', async () => {
+  const { state, runtime, scripting, tabs } = await openPanel()
+  vi.useFakeTimers()
+  try {
+    const url = 'https://sample.wd5.myworkdayjobs.com/Careers/job/Designer_R42'
+    state.listing = {
+      link: url, platform: 'Workday', externalId: '', formRequisition: 'R42',
+      title: '', company: '', sponsorship: '', waiting: true,
+    }
+    const execute = scripting.executeScript
+    scripting.executeScript = async (request) => request.args?.[0]?.probe
+      ? [{ result: 'form-' + state.active }]
+      : execute(request)
+    const navigate = async () => act(async () => {
+      tabs.onUpdated.emit(1, { url: state.listing.link }, { active: true, windowId: 3 })
+    })
+    const advance = (ms) => act(() => vi.advanceTimersByTimeAsync(ms))
+    await navigate()
+    await advance(4000)
+    state.listing = { ...state.listing, link: url + '?id=R42' }
+    await navigate()
+    await advance(800)
+    const send = runtime.sendMessage
+    let release
+    runtime.sendMessage = async (message) => {
+      const reply = await send(message)
+      if (message.type === 'capture' && state.active === 1)
+        await new Promise((resolve) => { release = resolve })
+      return reply
+    }
+    state.listing = { ...listing, title: 'Superseded role' }
+    await navigate()
+    expect(release).toBeTypeOf('function')
+    await advance(199)
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    await advance(1)
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
+    expect(screen.queryByText('Use this job')).toBeNull()
+    state.active = 3
+    state.listing = {
+      link: url.replace('R42', 'R43'), platform: 'Workday', externalId: '', formRequisition: 'R43',
+      title: '', company: '', sponsorship: '', waiting: true,
+    }
+    await act(async () => tabs.onActivated.emit({ tabId: 3, windowId: 3 }))
+    await advance(5000)
+    const prompt = screen.getByRole('heading', { name: 'Enter job details' })
+    expect(prompt).toHaveFocus()
+    fireEvent.change(screen.getByLabelText('Employer'), { target: { value: 'Current employer' } })
+    await act(async () => release())
+    expect(prompt).toBeVisible()
+    expect(screen.getByLabelText('Employer')).toHaveValue('Current employer')
+    expect(screen.queryByText('Superseded role')).toBeNull()
+    expect(state.requests).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 //= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-upgrade-recovery
 //# The panel SHALL prompt previous installations to reconnect and retain the verified section after connecting.
 it('recovers once after update and stays in the selected section', async () => {
@@ -616,18 +726,224 @@ it('avoids script injection on browser surfaces even if the URL is available', a
   expect(read).not.toHaveBeenCalled()
 })
 
-it('clears access when the session expires while the panel is open', async () => {
-  const { state } = browser()
-  state.session.expires_at = new Date(Date.now() + 400).toISOString()
-  render(createElement(JobReview))
-  await screen.findByText('Account')
-  expect(
-    await screen.findByText(/Click the OfferPlus icon|can’t read|Session expired/, {
-      selector: '#review-error',
-    }),
-  ).toHaveTextContent('Session expired')
+async function expiringPanel() {
+  vi.useFakeTimers()
+  const fixture = browser()
+  fixture.state.session.expires_at = new Date(Date.now() + 400).toISOString()
+  await act(async () => { render(createElement(JobReview)) })
+  expect(screen.getByText('Account')).toBeVisible()
+  return fixture
+}
+
+// Resolve the real operation, but defer delivery to the panel until after a context change.
+function holdReply(target, method) {
+  const read = target[method]
+  const gate = Promise.withResolvers()
+  let pending = false
+  vi.spyOn(target, method).mockImplementationOnce(async (...args) => {
+    const result = await read(...args)
+    pending = true
+    await gate.promise
+    return result
+  })
+  return async () => {
+    expect(pending).toBe(true)
+    await act(async () => { gate.resolve() })
+  }
+}
+
+const advanceClock = (ms) => act(() => vi.advanceTimersByTimeAsync(ms))
+function expectExpired(state) {
+  expect(document.querySelector('#review-error')).toHaveTextContent('Session expired. Connect OfferPlus again.')
+  expect(screen.queryByText('Account')).toBeNull()
   expect(screen.getByRole('button', { name: 'Check job' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Save job' })).toBeDisabled()
   expect(state.session).toBeUndefined()
+}
+
+//= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-scoped-job-review
+//# The panel SHALL suspend stale job actions across tab, document or account changes until the user reviews the active job.
+it('clears access when the session expires while the panel is open', async () => {
+  const { state, storage } = await expiringPanel()
+  const oldValue = state.session
+  // The elapsed timer can wake a millisecond before the wall clock reaches expires_at.
+  vi.setSystemTime(Date.now() - 1)
+  await advanceClock(400)
+  expect(screen.getByRole('button', { name: 'Check job' })).toBeEnabled()
+  expect(state.session).toBe(oldValue)
+  await advanceClock(1)
+  expectExpired(state)
+  // Chrome also announces the worker's removal of the expired session.
+  await act(async () => { storage.onChanged.emit({ session: { oldValue } }, 'session') })
+  expectExpired(state)
+  expect(state.requests).toEqual([])
+})
+
+it.each(['Check job', 'Save job', 'pageshow', 'timer'])('expires on resume before %s can use stale access', async (action) => {
+  const { state, runtime } = await expiringPanel()
+  const messages = vi.spyOn(runtime, 'sendMessage')
+  vi.setSystemTime(Date.now() + 30000)
+  if (action === 'timer') await advanceClock(400)
+  else if (action === 'pageshow') await act(async () => { window.dispatchEvent(new Event('pageshow')) })
+  else await act(async () => { fireEvent.click(screen.getByText(action)) })
+  expect(messages.mock.calls.map(([m]) => m.type)).toEqual(['capture'])
+  expectExpired(state)
+  expect(state.requests).toEqual([])
+})
+
+it.each(['Check job', 'Save job'])('rejects %s when access expires during worker verification', async (action) => {
+  const { state, tabs } = await expiringPanel()
+  const query = tabs.query
+  vi.spyOn(tabs, 'query').mockImplementationOnce(query).mockImplementationOnce(() => {
+    // The final active-tab lookup completes after the worker read the session.
+    vi.setSystemTime(Date.now() + 400)
+    return query()
+  })
+  await act(async () => { fireEvent.click(screen.getByText(action)) })
+  expect(state.requests).toEqual([])
+  expectExpired(state)
+})
+
+it.each([
+  ['success', false], ['failure', false], ['success', true], ['failure', true],
+])('discards a late check %s after expiry, reconnected %s', async (result, reconnect) => {
+  const fixture = await expiringPanel()
+  const { state, runtime } = fixture
+  if (result === 'failure') state.failure = 503
+  const release = holdReply(runtime, 'sendMessage')
+  await act(async () => { fireEvent.click(screen.getByText('Check job')) })
+  await advanceClock(400)
+  expectExpired(state)
+  const fresh = reconnect && await renew(fixture)
+  await release()
+  if (fresh) {
+    expect(state.session).toBe(fresh)
+    expect(screen.getByText('Check job')).toBeEnabled()
+    expect(document.querySelector('#review-error')).toBeNull()
+  } else expectExpired(state)
+  expect(screen.queryByText('Refresh checks')).toBeNull()
+  expect(state.requests.map((r) => r.name)).toEqual(['check'])
+})
+
+async function renew({ state, storage }, identity = 'renewed') {
+  const session = { identity, access: 'fresh', expires_at: new Date(Date.now() + 60000).toISOString() }
+  state.session = session
+  await act(async () => { storage.onChanged.emit({ session: { newValue: session } }, 'session') })
+  return session
+}
+
+it.each(['storage', 'capture'])('retains a renewed session after an old %s reply', async (kind) => {
+  const fixture = await expiringPanel()
+  const { runtime, state, storage } = fixture
+  const oldValue = state.session
+  const release = kind === 'storage' ? holdReply(storage.session, 'get') : holdReply(runtime, 'sendMessage')
+  await advanceClock(400)
+  expect(document.querySelector('#review-error')).toHaveTextContent('Session expired')
+  const fresh = await renew(fixture)
+  await release()
+  expect(screen.getByText('Check job')).toBeEnabled()
+  expect(document.querySelector('#review-error')).toBeNull()
+  await act(async () => { storage.onChanged.emit({ session: { oldValue } }, 'session') })
+  expect(state.session).toBe(fresh)
+  expect(screen.getByText('Account')).toBeVisible()
+  expect(screen.getByText('Check job')).toBeEnabled()
+  expect(document.querySelector('#review-error')).toBeNull()
+  expect(state.requests).toEqual([])
+})
+
+it('cancels the old expiry timer when a session is renewed before expiry', async () => {
+  const fixture = await expiringPanel()
+  await advanceClock(399)
+  const fresh = await renew(fixture)
+  const messages = vi.spyOn(fixture.runtime, 'sendMessage')
+  await advanceClock(1)
+  expect(messages).not.toHaveBeenCalled()
+  expect(fixture.state.session).toBe(fresh)
+  expect(screen.getByText('Check job')).toBeEnabled()
+})
+
+async function expiringForm(expireOnRead = false) {
+  const fixture = await expiringPanel()
+  const { scripting, tabs } = fixture
+  const writes = []
+  const execute = scripting.executeScript
+  scripting.executeScript = async (request) => {
+    const operation = request.args?.[0]
+    if (operation?.probe) return [{ result: true }]
+    if (!operation?.token) return execute(request)
+    if (operation.answers) writes.push(operation.answers)
+    if (expireOnRead) vi.setSystemTime(Date.now() + 400)
+    const result = operation.answers ? ['Changed', 'Skipped'] : [
+      { label: 'Phone', source: 'contactData.phoneNumber' },
+      { label: 'Email', source: 'contactData.email', existing: true },
+    ]
+    return [{ frameId: 0, documentId: 'document', result }]
+  }
+  await act(async () => { tabs.onUpdated.emit(1, { status: 'complete' }, { active: true, windowId: 3 }) })
+  return { ...fixture, writes }
+}
+
+async function selectProfileFile(filename) {
+  const file = new File(['{"contactData":{"phoneNumber":"5550100","email":"sample@example.test"}}'], filename)
+  await act(async () => { fireEvent.change(screen.getByLabelText('Profile JSON'), { target: { files: [file] } }) })
+}
+
+async function propose(filename) {
+  fireEvent.click(screen.getByText('Review autofill'))
+  await selectProfileFile(filename)
+  expect(screen.getByText('Proposed answers')).toBeVisible()
+  expect(screen.getByText('Fill selected (1)')).toBeEnabled()
+}
+
+it('discards a form read delivered at expiry before cleanup', async () => {
+  const { writes } = await expiringForm(true)
+  fireEvent.click(screen.getByText('Review autofill'))
+  await selectProfileFile('old.json')
+  expect(screen.queryByText('Proposed answers')).toBeNull()
+  expect(screen.queryByText('Fill selected (1)')).toBeNull()
+  expect(writes).toEqual([])
+})
+
+it.each(['Review autofill', 'Profile JSON', 'Fill selected (1)'])('blocks %s at expiry before timers run', async (action) => {
+  const { state, writes, runtime } = await expiringForm()
+  if (action.includes('Fill')) await propose('old.json')
+  if (action === 'Profile JSON') fireEvent.click(screen.getByText('Review autofill'))
+  const sent = state.requests.length
+  const messages = vi.spyOn(runtime, 'sendMessage')
+  vi.setSystemTime(Date.now() + 400)
+  if (action === 'Profile JSON') await selectProfileFile('old.json')
+  else await act(async () => { fireEvent.click(screen.getByText(action)) })
+  expect(messages.mock.calls.map(([m]) => m.type)).toEqual(['capture'])
+  expect(screen.queryByLabelText('Profile JSON')).toBeNull()
+  expect(screen.queryByText('Proposed answers')).toBeNull()
+  expect(state.session).toBeUndefined()
+  expect(state.requests).toHaveLength(sent)
+  expect(writes).toEqual([])
+})
+
+//= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-bound-approval
+//# The extension SHALL require fresh approval after a change of active tab, document, job, form, reviewed answer, grant or account.
+it.each(['review', 'Fill'])('requires fresh review after expiry during %s and rejects late approval', async (stage) => {
+  const fixture = await expiringForm()
+  const { state, runtime, writes } = fixture
+  await propose('old.json')
+  const release = stage === 'Fill' && holdReply(runtime, 'sendMessage')
+  if (release) await act(async () => { fireEvent.click(screen.getByText('Fill selected (1)')) })
+  await advanceClock(400)
+  expect(state.session).toBeUndefined()
+  expect(document.querySelector('#review-error')).toHaveTextContent('Session expired')
+  expect(screen.queryByText('Proposed answers')).toBeNull()
+  expect(screen.queryByText('Fill selected (1)')).toBeNull()
+  const fresh = await renew(fixture, stage === 'Fill' ? 'first' : 'another')
+  if (release) await release()
+  expect(state.session).toBe(fresh)
+  expect(screen.getByText('Review autofill')).toBeEnabled()
+  expect(screen.queryByText('Proposed answers')).toBeNull()
+  expect(screen.queryByText('old.json')).toBeNull()
+  expect(writes).toEqual([])
+  await propose('new.json')
+  await act(async () => { fireEvent.click(screen.getByText('Fill selected (1)')) })
+  expect(writes).toEqual([[{ index: 0, value: '5550100', replace: false }]])
 })
 
 it('moves from a lost control to the new heading or one polite access notice and keeps focus on surviving tabs', async () => {

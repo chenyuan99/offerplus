@@ -18,13 +18,14 @@ const unavailable = 'No single supported application form here. Complete this st
 //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-bound-approval
 //# The extension SHALL require fresh approval after a change of active tab, document, job, form, reviewed answer, grant or account.
 async function verify(snapshot: Snapshot, live: () => boolean) {
-  if (!live()) throw new Error(stale)
+  const active = () => live() && Date.now() < (snapshot.expires ?? 0)
+  if (!active()) throw new Error(stale)
   const reply = await chrome.runtime.sendMessage({ type: 'panelGrant', connection: snapshot.connection })
   const grant = reply?.value?.grantId
-  if (!live() || typeof grant !== 'string' || !grant) throw new Error(sessionError)
+  if (!active() || typeof grant !== 'string' || !grant) throw new Error(sessionError)
   const current = await chrome.runtime.sendMessage({ type: 'capture' })
   if (current?.error) throw new Error(permission)
-  if (!live() || current?.value?.key !== snapshot.key) throw new Error(stale)
+  if (!active() || current?.value?.key !== snapshot.key) throw new Error(stale)
   return grant
 }
 
@@ -37,9 +38,9 @@ async function execute(
   const [injection] = await chrome.scripting.executeScript({
     target: { tabId: snapshot.tabId, documentIds: [snapshot.documentId] },
     func: applicationForm,
-    args: [{ token, expires, listing: snapshot.listing, ...operation }],
+    args: [{ token, expires, listing: snapshot.listing, formId: snapshot.formId, ...operation }],
   })
-  if (injection?.frameId !== 0 || injection.documentId !== snapshot.documentId) return null
+  if (Date.now() >= expires || injection?.frameId !== 0 || injection.documentId !== snapshot.documentId) return null
   return injection.result
 }
 

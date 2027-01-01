@@ -91,6 +91,32 @@ it('does not carry a stale LinkedIn tab or editable details into another listing
   expect(globalThis.offerPlusCapture(true)).toBe('')
 })
 
+it('distinguishes a missing Workday heading from changed requisitions and employers', () => {
+  const link = 'https://sample.wd5.myworkdayjobs.com/Careers/job/Dev_R42'
+  navigate(link + '/')
+  document.body.innerHTML = schema({ identifier: 'R42' })
+  const listing = capture()
+  navigate(link + '/apply/myInformation')
+  document.body.replaceChildren()
+  expect(capture()).toEqual(listing)
+  document.body.innerHTML = schema({ identifier: '' })
+  expect(capture()).toMatchObject({ waiting: true, externalId: '', formRequisition: 'R42' })
+  for (const change of [
+    { identifier: 'R43' },
+    { identifier: 'R42', hiringOrganization: { name: 'Another employer' } },
+  ]) {
+    document.body.innerHTML = schema(change)
+    const result = capture()
+    expect(result).toMatchObject({ waiting: true, externalId: '', title: '', company: '' })
+    expect(result).not.toHaveProperty('formRequisition')
+  }
+  document.body.replaceChildren()
+  navigate(link + '/apply?requisitionId=R43')
+  expect(capture()).not.toHaveProperty('formRequisition')
+  navigate(link.replace('R42', 'R43') + '/apply')
+  expect(capture()).toMatchObject({ waiting: true, externalId: '', formRequisition: 'R43' })
+})
+
 it('limits Workday review to public text and removes the application step and private query', () => {
   const link = 'https://example.wd5.myworkdayjobs.com/en-US/Jobs/job/Analyst_R123'
   navigate(link + '/apply/autofill?session=private')

@@ -26,6 +26,18 @@ function offerPlusRendered(previous, next, id) {
     !sameRole && !sameEmployer
 }
 
+// A Workday URL identifies the form, even when it cannot yet identify a
+// rendered listing. Contradictions must revoke both automatic and manual use.
+function offerPlusWorkdayStep(prior, result, structuredId, ambiguous) {
+  const query = new URL(result.link).searchParams
+  if (ambiguous || !result.externalId || !offerPlusDestination(result, structuredId) ||
+      [...query.values()].some((value) => value !== result.externalId)) return 'conflict'
+  if (prior?.platform !== 'Workday' || prior.link !== result.link || prior.externalId !== result.externalId)
+    return result.title || result.company ? 'unmatched' : 'missing'
+  const differs = (value, expected) => value && value.toLowerCase() !== expected.toLowerCase()
+  return differs(result.title, prior.title) || differs(result.company, prior.company) ? 'conflict' : 'match'
+}
+
 // Runs in Chrome's isolated world only on request. Never read form values.
 globalThis.offerPlusCapture = function offerPlusCapture(review) {
   const controls = 'form, input, textarea, select, [contenteditable], [role="textbox"]'
@@ -37,6 +49,7 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
   const clean = (value) =>
     typeof value === 'string' && value.length <= 300 ? value.trim().replace(/\s+/g, ' ') : ''
 
+  let multiplePostings = false
   function structuredPosting() {
     const postings = []
     for (const tag of document.querySelectorAll('script[type="application/ld+json"]')) {
@@ -51,6 +64,7 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
         /* malformed or unrelated schema */
       }
     }
+    multiplePostings = postings.length > 1
     return postings.length === 1 ? postings[0] : null
   }
 
@@ -166,6 +180,8 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
       if (applyStep) {
         path.splice(step)
         url.pathname = '/' + path.join('/')
+      } else if (path.includes('job') && url.pathname.endsWith('/')) {
+        url.pathname = url.pathname.slice(0, -1)
       }
       return {
         platform: 'Workday',
@@ -248,57 +264,48 @@ globalThis.offerPlusCapture = function offerPlusCapture(review) {
       })
     : {}
   const company = choose(listing.company || fallback.company, posting?.hiringOrganization?.name)
-  const result = {
+
+  function resolvePosting(result) {
+    // Keep the last rendered identity in this document's isolated world. A new
+    // URL (including a provider ID derived from it) is not evidence of a render.
+    const key = Symbol.for('offerplus.rendered')
+    const prior = document[key]
+    // A byline that matched the original employer is another rendering signal.
+    // Compare locally only. Never include the contents of an arbitrary paragraph.
+    const byline = listing.platform === 'JobPosting' && clean(text('h1 + p')) === company
+    const conflict = (listing.title && posting?.title && !result.title) ||
+      (listing.company && posting?.hiringOrganization?.name && !company)
+    const incomplete = (identifier != null && !structuredId) || (prior?.byline && !byline)
+    const step = listing.applyStep && offerPlusWorkdayStep(prior, result, structuredId, multiplePostings || conflict)
+    if (step === 'match' && !incomplete) {
+      result.title = result.title || prior.title
+      result.company = result.company || prior.company
+      if (!listing.description && !posting?.description) result.sponsorship = prior.sponsorship
+      return result
+    }
+    if (conflict || step === 'conflict' || incomplete || !offerPlusRendered(prior, result, structuredId)) {
+      const recoverable = step === 'match' || step === 'missing'
+      return {
+        waiting: true,
+        link: result.link,
+        title: '',
+        company: '',
+        externalId: '',
+        ...(recoverable && { formRequisition: result.externalId }),
+        platform: result.platform,
+        sponsorship: '',
+      }
+    }
+    if (result.title && result.company) document[key] = { ...result, structuredId, byline }
+    return result
+  }
+
+  return resolvePosting({
     title: choose(listing.title || fallback.title, posting?.title),
     company: listing.platform === 'Workday' ? workdayEmployer(company) : company,
     platform: listing.platform,
     link: canonicalLink(url, structuredId),
     externalId: clean(listing.externalId || structuredId),
     sponsorship: sponsorship(listing.description || String(posting?.description || '')),
-  }
-
-  // Keep the last rendered identity in this document's isolated world. A new
-  // URL (including a provider ID derived from it) is not evidence of a render.
-  const key = Symbol.for('offerplus.rendered')
-  const prior = document[key]
-  // A byline that matched the original employer is another rendering signal.
-  // Compare locally only. Never include the contents of an arbitrary paragraph.
-  const byline = listing.platform === 'JobPosting' && clean(text('h1 + p')) === company
-  const conflict = (listing.title && posting?.title && !result.title) ||
-    (listing.company && posting?.hiringOrganization?.name && !company)
-  const incomplete = (identifier != null && !structuredId) || (prior?.byline && !byline)
-  // Workday can move from a listing to its application step in the same document
-  // without keeping the posting header, employer or schema on the form step.
-  const keepWorkday =
-    listing.applyStep &&
-    prior?.platform === 'Workday' &&
-    prior.title &&
-    prior.company &&
-    prior.externalId &&
-    result.externalId === prior.externalId &&
-    result.link === prior.link &&
-    !conflict &&
-    !incomplete &&
-    (!structuredId || structuredId === prior.externalId) &&
-    (!result.title || result.title.toLowerCase() === prior.title.toLowerCase()) &&
-    (!result.company || result.company.toLowerCase() === prior.company.toLowerCase())
-  if (keepWorkday) {
-    result.title = result.title || prior.title
-    result.company = result.company || prior.company
-    if (!listing.description && !posting?.description) result.sponsorship = prior.sponsorship
-    return result
-  }
-  if (conflict || incomplete || !offerPlusRendered(prior, result, structuredId)) {
-    return {
-      waiting: true,
-      link: result.link,
-      title: '',
-      company: '',
-      externalId: result.externalId,
-      platform: result.platform,
-      sponsorship: '',
-    }
-  }
-  if (result.title && result.company) document[key] = { ...result, structuredId, byline }
-  return result
+  })
 }

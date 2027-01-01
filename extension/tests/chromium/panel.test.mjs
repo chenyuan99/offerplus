@@ -492,6 +492,7 @@ async function runPanel(fixture) {
     await navigate('R777')
     await visible('Req. R777')
     await focused('job-title')
+    assert.ok(await evaluate('[...document.querySelectorAll("footer button")].every(b => b.disabled)'))
     await screenshot(connected?'panel-mutated':'offline-mutated')
     await click('Confirm this job')
     await second.evaluate(() => {
@@ -548,8 +549,13 @@ async function runPanel(fixture) {
       await session('expiring', 1300)
       await visible('Check job')
       await visible('Connect OfferPlus')
+      await visible('Session expired. Connect OfferPlus again.')
+      await waitFor(() => evaluate("document.querySelector('#connect')?.textContent === 'Connect OfferPlus'"))
+      assert.ok(await evaluate('[...document.querySelectorAll("footer button")].every(b => b.disabled)'))
+      assert.deepEqual(await worker.evaluate(() => chrome.storage.session.get(null)), {})
       await session('third')
       await waitFor(() => evaluate("!document.querySelector('footer button').disabled"))
+      assert.doesNotMatch(await text(), /Session expired/)
       await worker.evaluate(() => {
         globalThis.failure = 503
       })
