@@ -136,8 +136,10 @@ async function verify(key: string, link: string, access: string) {
   const snapshot = await capture(key)
   if (snapshot.listing.waiting || key !== snapshot.key || link !== snapshot.listing.link)
     throw new Error('Listing changed. Review the active tab again.')
-  if (!snapshot.connected) throw new Error('Session expired. Reconnect OfferPlus.')
   if (access !== (await current())?.access) throw new Error('Account changed. Review again.')
+  // The form and active-tab checks can finish after the original session read.
+  if (!snapshot.connected || !snapshot.expires || snapshot.expires <= Date.now())
+    throw new Error('Session expired. Reconnect OfferPlus.')
   return snapshot
 }
 

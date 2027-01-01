@@ -431,7 +431,9 @@ export function JobReview() {
   const [saved, setSaved] = useState('')
   const [feedback, setFeedback] = useState<'saved' | 'wink' | 'calm'>('calm')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [failure, setFailure] = useState('')
+  const [sessionExpired, setSessionExpired] = useState(false)
+  const error = failure || (sessionExpired ? 'Session expired. Connect OfferPlus again.' : '')
   const [confirming, setConfirming] = useState(false)
   const [date, setDate] = useState(dateInput)
   const intent = useRef('')
@@ -494,7 +496,7 @@ export function JobReview() {
   async function send<T>(message: Message): Promise<T> {
     const rev = revision.current
     const reply = await chrome.runtime.sendMessage(message)
-    if (revision.current !== rev) throw new Error('Context changed.')
+    if (revision.current !== rev || expireIfNeeded()) throw new Error('Context changed.')
     if (reply?.error) {
       if (message.type === 'record') reset()
       if (reply.error.startsWith('Bookmark mismatch')) {
@@ -512,13 +514,13 @@ export function JobReview() {
     const rev = revision.current
     setBusy(true)
     setFeedback('calm')
-    setError('')
+    setFailure('')
     try {
       await fn()
     } catch (e) {
-      if (revision.current === rev) {
+      if (revision.current === rev && !expireIfNeeded()) {
         intent.current = 'review-error'
-        setError(e instanceof Error ? e.message : 'Retry this action.')
+        setFailure(e instanceof Error ? e.message : 'Retry this action.')
       }
     } finally {
       if (revision.current === rev) setBusy(false)
@@ -538,7 +540,7 @@ export function JobReview() {
     setBusy(false)
     intent.current = ''
     if (message) setDeadline(undefined)
-    setError(message)
+    setFailure(message)
   }
   function receive({
     snapshot: next,
@@ -552,7 +554,8 @@ export function JobReview() {
     revision.current++
     reset()
     setBusy(false)
-    setError('')
+    setFailure('')
+    if (next.connected) setSessionExpired(false)
     if (previous.current?.snapshot.connection !== next.connection) previous.current = undefined
     if (next.listing.waiting) {
       const prior = previous.current
@@ -607,7 +610,7 @@ export function JobReview() {
     discard(id)
     void refresh('page', id)
   })
-  usePanel(
+  const expireIfNeeded = usePanel(
     snapshot ?? workspace.expiry,
     (reason, id) => {
       if (reason === 'account' && connecting.current) return
@@ -615,7 +618,15 @@ export function JobReview() {
     },
     discard,
   )
+  // A resumed panel may receive a click or file selection before its timer runs.
+  function guardSession(event: React.SyntheticEvent) {
+    if (!expireIfNeeded()) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
   async function refresh(reason: string, id?: number) {
+    // The worker's storage removal can itself refresh the panel while signed out.
+    if (reason === 'expired') setSessionExpired(true)
     const accountChange = reason === 'account' || reason === 'expired'
     const before = last.current
     if (accountChange) {
@@ -645,7 +656,6 @@ export function JobReview() {
       const next = verifiedPage(reply, win.id, id, reason, drafts.current)
       if (!accountChange || !sameDocument(before, next)) setSection(defaultSection(next))
       receive({ snapshot: next })
-      if (reason === 'expired' && !next.connected) setError('Session expired. Connect OfferPlus again.')
       return next.connected
     } catch (e) {
       if (rev === revision.current) pause(captureError(e))
@@ -731,7 +741,7 @@ export function JobReview() {
   const canAutofill = ready || (connected && !needsConfirmation && snapshot.listing.formRequisition)
   const showJob = section === 'Job'
   return (
-    <main className="panel">
+    <main className="panel" onClickCapture={guardSession} onChangeCapture={guardSession}>
       <div className="panel-scroll">
         <header>
           <h1 ref={root} className="brand" tabIndex={-1} id="panel-heading">
@@ -862,7 +872,7 @@ export function JobReview() {
                               onChange={(e) => {
                                 revision.current++
                                 reset()
-                                setError('')
+                                setFailure('')
                                 workspace.clear()
                                 discard(snapshot.tabId)
                                 setNeedsConfirmation(true)
@@ -1190,8 +1200,8 @@ function actionReason(
   return busy ? 'Working…' : ''
 }
 function pageStatus(loading: boolean, error: string, job?: Listing) {
-  if (loading) return 'Reading this page…'
   if (error) return error
+  if (loading) return 'Reading this page…'
   return job ? 'Page access granted. ' + jobName(job) : ''
 }
 function captureError(error: unknown) {

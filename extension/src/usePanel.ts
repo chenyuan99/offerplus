@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { probeForm } from './applicationForm.ts'
 import type { Listing, Snapshot } from './contracts.ts'
 
@@ -131,12 +131,27 @@ export function usePanel(
       chrome.storage.onChanged.removeListener(account)
     }
   }, [])
+  const expires = snapshot?.expires
+  const expireIfNeeded = useCallback(() => {
+    if (!expires || Date.now() < expires) return false
+    callbacks.current.refresh('expired')
+    return true
+  }, [expires])
   useEffect(() => {
-    if (!snapshot?.expires) return
-    const timer = setTimeout(
-      () => callbacks.current.refresh('expired'),
-      Math.max(0, snapshot.expires - Date.now()),
-    )
-    return () => clearTimeout(timer)
-  }, [snapshot?.expires])
+    if (!expires) return
+    // Elapsed timers can wake before the wall-clock deadline or after a suspended tab resumes.
+    let timer: ReturnType<typeof setTimeout>
+    const check = () => {
+      if (!expireIfNeeded()) timer = setTimeout(check, expires - Date.now())
+    }
+    check()
+    window.addEventListener('pageshow', expireIfNeeded)
+    document.addEventListener('visibilitychange', expireIfNeeded)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('pageshow', expireIfNeeded)
+      document.removeEventListener('visibilitychange', expireIfNeeded)
+    }
+  }, [expires, expireIfNeeded])
+  return expireIfNeeded
 }
