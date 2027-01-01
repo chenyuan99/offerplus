@@ -106,7 +106,7 @@ async function capture(expectedKey?: string): Promise<Snapshot> {
   const knownApplyPlatform = ['Lever', 'Greenhouse', 'Workday'].includes(listing.platform)
   let form = false
   let applyPage = false
-  if (listing.externalId && knownApplyPlatform && !listing.waiting) {
+  if (listing.externalId && knownApplyPlatform) {
     const [probe] = await chrome.scripting.executeScript({
       target: { tabId, documentIds: [documentId] },
       func: applicationForm,

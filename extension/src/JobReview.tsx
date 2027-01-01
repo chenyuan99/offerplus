@@ -2,7 +2,7 @@ import type { PanelSummary, WorkspaceAction } from '../../frontend/src/services/
 import { Autofill, type Drafts } from './Autofill'
 import { useWorkspace } from './useWorkspace'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { samePosting, useListingChanges, usePanel } from './usePanel'
+import { canOfferPrior, samePosting, useListingChanges, usePanel } from './usePanel'
 import {
   apiOrigin,
   web,
@@ -561,11 +561,7 @@ export function JobReview() {
     if (previous.current?.snapshot.connection !== next.connection) previous.current = undefined
     if (next.listing.waiting) {
       const prior = previous.current
-      if (
-        prior &&
-        next.listing.externalId &&
-        !sameRequisition(prior.job, next.listing)
-      ) {
+      if (prior && !canOfferPrior(prior.job, next.listing)) {
         previous.current = undefined
       }
       const sameWait =
@@ -635,7 +631,7 @@ export function JobReview() {
       waitPromptHeading.current?.focus()
     }
   }, [waitTimedOut, snapshot?.listing.waiting, usedPreviousJob])
-  useListingChanges(waitTimedOut || usedPreviousJob ? undefined : snapshot, (id) => {
+  useListingChanges(snapshot, (id) => {
     discard(id)
     void refresh('page', id)
   })
@@ -759,6 +755,7 @@ export function JobReview() {
   const announcement = pageStatus(loading, error, job)
   const connected = snapshot?.connected
   const ready = connected && !needsConfirmation && !snapshot?.listing.waiting
+  const canAutofill = connected && !needsConfirmation && (!snapshot?.listing.waiting || usedPreviousJob)
   const showJob = section === 'Job'
   return (
     <main className="panel">
@@ -846,9 +843,7 @@ export function JobReview() {
                   prior.snapshot.tabId === snapshot.tabId &&
                   prior.snapshot.windowId === snapshot.windowId &&
                   prior.snapshot.connection === snapshot.connection &&
-                  prior.job.title.trim() &&
-                  prior.job.company.trim() &&
-                  (!snapshot.listing.externalId || sameRequisition(prior.job, snapshot.listing))
+                  canOfferPrior(prior.job, snapshot.listing)
                     ? prior.job
                     : undefined
                 if (offerPrior) {
@@ -1078,6 +1073,19 @@ export function JobReview() {
                         </h2>
                         <b>{job.company || 'Employer missing'}</b>
                       </div>
+                      {(!job.title.trim() || !job.company.trim()) && (
+                        <div className="notice" id="autofill-job-details">
+                          <h3>Enter job details</h3>
+                          <p>Add the job title and employer before autofilling this form.</p>
+                          <button
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() => setSection('Job')}
+                          >
+                            Enter job details
+                          </button>
+                        </div>
+                      )}
                       {!snapshot.form && (
                         <p>
                           {snapshot.applyPage
@@ -1085,7 +1093,7 @@ export function JobReview() {
                             : 'Open an application form to autofill.'}
                         </p>
                       )}
-                      {ready && snapshot.connection && snapshot.form && (
+                      {canAutofill && snapshot.connection && snapshot.form && (
                         <Autofill
                           key={snapshot.key}
                           drafts={drafts.current}
@@ -1218,19 +1226,12 @@ function captureError(error: unknown) {
   return error instanceof Error ? error.message : 'Open a job listing to review it.'
 }
 function defaultSection(snapshot: Snapshot): Section {
-  return snapshot.form ? 'Autofill' : 'Job'
+  if (snapshot.form && snapshot.listing.title.trim() && snapshot.listing.company.trim())
+    return 'Autofill'
+  return 'Job'
 }
 function sameDocument(before: Snapshot | undefined, next: Snapshot) {
   return before?.documentId === next.documentId && before?.listing.link === next.listing.link
-}
-function sameRequisition(a: Listing, b: Listing) {
-  if (!a.externalId || !b.externalId || a.externalId !== b.externalId || a.platform !== b.platform)
-    return false
-  try {
-    return new URL(a.link).origin === new URL(b.link).origin
-  } catch {
-    return false
-  }
 }
 function verifiedPage(
   reply: { value?: Snapshot; error?: string } | undefined,
