@@ -49,6 +49,43 @@ it('opens and closes the section menu and announces clipboard success or fallbac
   expect(feedback.textContent).toBe('');
 });
 
+it('keeps rapid retries and feedback timers independent for each command', async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  document.body.innerHTML = '<nav><button>Menu</button></nav>'
+    + '<div class="command"><code>first</code></div><div class="command"><code>second</code></div>';
+  let finishFirst;
+  const writeText = vi.fn()
+    .mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }))
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error('Denied'));
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  await import('../../public/swelist/commands.js');
+  const [first, second] = document.querySelectorAll('.command button');
+  const [a, b] = document.querySelectorAll('[role=status]');
+  first.click();
+  second.click();
+  await vi.advanceTimersByTimeAsync(50);
+  first.focus();
+  first.click();
+  await vi.advanceTimersByTimeAsync(1);
+  finishFirst();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(writeText.mock.calls).toEqual([['first'], ['second'], ['first']]);
+  expect(document.activeElement).toBe(first);
+  expect(globalThis.getSelection().toString()).toBe('first');
+  expect(first.textContent).toBe('Copy');
+  expect(a.textContent).toMatch(/selected/);
+  expect(b.textContent).toBe('Command copied');
+  await vi.advanceTimersByTimeAsync(2950);
+  expect(b.textContent).toBe('');
+  expect(second.textContent).toBe('Copy');
+  expect(a.textContent).toMatch(/selected/);
+  await vi.advanceTimersByTimeAsync(50);
+  expect(a.textContent).toBe('');
+  expect(globalThis.getSelection().toString()).toBe('first');
+});
+
 it('exports only public files and rejects an unrecognized forwarding block', () => {
   const marker = '<!-- Pages only -->\n<script src="./forward.js"></script>\n<!-- End Pages only -->\n';
   const source = marker + '<a href="https://www.offerplus.io/profile"><img src="./owlffer.svg"></a>';
