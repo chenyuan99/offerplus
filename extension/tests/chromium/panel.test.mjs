@@ -492,6 +492,7 @@ async function runPanel(fixture) {
     await navigate('R777')
     await visible('Req. R777')
     await focused('job-title')
+    assert.ok(await evaluate('[...document.querySelectorAll("footer button")].every(b => b.disabled)'))
     await screenshot(connected?'panel-mutated':'offline-mutated')
     await click('Confirm this job')
     await second.evaluate(() => {

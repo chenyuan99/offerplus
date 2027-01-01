@@ -475,6 +475,29 @@ it('drops unverified answers on stale job, revoked grant or late reply', async (
   await waitFor(() => expect(executeScript).toHaveBeenCalledTimes(3))
 })
 
+it('binds Workday recovery before profile selection and rejects an evidence-only change before Fill', async () => {
+  const { request } = prepare()
+  const waiting = { platform: 'Workday', externalId: '', waiting: true, formRequisition: 'R42' }
+  let live = waiting
+  vi.stubGlobal('offerPlusCapture', () => live)
+  const probe = () => applicationForm({ ...request, listing: waiting, probe: 'identity' })
+  const id = probe()
+  expect(id).toBeTypeOf('string')
+  const form = document.querySelector('form')
+  form.replaceWith(form.cloneNode(true))
+  expect(applicationForm({ ...request, listing: waiting, formId: id })).toBeNull()
+  const formId = probe()
+  expect(formId).not.toBe(id)
+  const bound = { ...request, listing: waiting, formId }
+  const rows = proposals(applicationForm(bound), profile)
+  const answers = approved(rows)
+  expect(answers.length).toBeGreaterThan(0)
+  live = { ...waiting, formRequisition: undefined }
+  expect(await applicationForm({ ...bound, answers })).toBeNull()
+  expect(document.querySelector('.person').value).toBe('')
+  expect(applicationForm({ ...bound, listing: live })).toBeNull()
+})
+
 it('revalidates an untouched form without reading answers into the probe', () => {
   const { request } = prepare()
   expect(applicationForm({ ...request, probe: true })).toBe(true)

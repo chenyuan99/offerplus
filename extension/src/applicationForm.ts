@@ -10,7 +10,8 @@ export type Field = {
 }
 export type Answer = { index: number; value: string; replace: boolean }
 type Request = {
-  probe?: boolean
+  probe?: boolean | 'identity'
+  formId?: string
   validate?: boolean
   token: string
   listing: Listing
@@ -22,7 +23,7 @@ declare function offerPlusCapture(review: boolean): Listing
 
 // Chrome serializes this function. Keep all runtime dependencies inside it except
 // capture.js, already loaded in this document's isolated world by the listing check.
-export function applicationForm(request?: Request): Field[] | Promise<string[] | null> | boolean | null {
+export function applicationForm(request?: Request): Field[] | Promise<string[] | null> | boolean | string | null {
   if (!request) return null
   const { token, listing, answers, expires } = request
   const { platform } = listing
@@ -52,10 +53,23 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     Lever: 'form#application-form',
     Greenhouse: 'form#application_form, form#application-form',
   }
-  if (!Object.hasOwn(selectors, platform) || !listing.externalId || window !== window.top) return null
+  const requisition = listing.waiting ? listing.formRequisition : listing.externalId
+  if (!Object.hasOwn(selectors, platform) || !requisition || window !== window.top) return null
   const forms = () => document.querySelectorAll<HTMLFormElement>(selectors[platform])
   const form = forms()[0]
   const href = location.href
+  //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-bound-approval
+  //# The extension SHALL require fresh approval after a change of active tab, document, job, form, reviewed answer, grant or account.
+  // Bind recovery before a profile is chosen. Only an opaque ID leaves the
+  // isolated world, even when the step or action includes private parameters.
+  function identity() {
+    const key = Symbol.for('offerplus.formIdentity')
+    const node = form as HTMLFormElement & { [key]?: { context: string; id: string } }
+    const context = JSON.stringify([location.href, form.action, form.method, form.id, form.dataset.step])
+    if (node[key]?.context !== context) node[key] = { context, id: crypto.randomUUID() }
+    return node[key].id
+  }
+  const expectedForm = request.formId
   function sameListing() {
     const live = offerPlusCapture(false)
     return live && Object.entries(listing).every(([key, value]) => live[key as keyof Listing] === value)
@@ -75,6 +89,7 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
       sameListing() &&
       forms().length === 1 &&
       forms()[0] === form &&
+      (!expectedForm || identity() === expectedForm) &&
       !authentication()
     )
   }
@@ -404,7 +419,7 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     ).filter(visible)
   const nodes = controls()
   if (!nodes.length || nodes.length > 150) return null
-  if (request.probe) return true
+  if (request.probe) return request.probe === 'identity' ? identity() : true
   const fields = nodes.map((node, index) => describe(node, index))
   for (const field of fields) {
     if (field.source && fields.filter((other) => other.source === field.source).length > 1)
@@ -549,4 +564,19 @@ export function applicationForm(request?: Request): Field[] | Promise<string[] |
     field.existing = Boolean(values[i])
     return { ...field, currentValue: values[i] || undefined }
   })
+}
+
+export async function probeForm(tabId: number, documentId: string, listing: Listing) {
+  const [probe] = await chrome.scripting.executeScript({
+    target: { tabId, documentIds: [documentId] },
+    func: applicationForm,
+    args: [{
+      token: '',
+      expires: Date.now() + 5000,
+      listing,
+      probe: listing.platform === 'Workday' ? 'identity' : true,
+    }],
+  })
+  const formId = typeof probe?.result === 'string' ? probe.result : undefined
+  return { form: Boolean(formId) || probe?.result === true, formId }
 }

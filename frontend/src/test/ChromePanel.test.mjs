@@ -495,6 +495,115 @@ it('fails closed on a conflicting target, a grant error or a disconnected worksp
   expect(await screen.findByText(/Panel disconnected/)).toBeVisible()
 })
 
+it('requires another decision after form replacement and withholds recovery on conflicting evidence', async () => {
+  const { state, scripting, tabs } = browser()
+  const link = 'https://sample.wd5.myworkdayjobs.com/Careers/job/Designer_R42'
+  state.listing = { ...listing, platform: 'Workday', link, externalId: 'R42' }
+  const execute = scripting.executeScript
+  let formId = 'first'
+  scripting.executeScript = async (request) => request.args?.[0]?.probe
+    ? [{ result: formId }]
+    : execute(request)
+  render(createElement(JobReview))
+  await screen.findByText(listing.title)
+  vi.useFakeTimers()
+  try {
+    const update = () => act(async () => {
+      tabs.onUpdated.emit(1, { url: link + '/apply' }, { active: true, windowId: 3 })
+    })
+    const advance = (ms) => act(() => vi.advanceTimersByTimeAsync(ms))
+    state.listing = { ...state.listing, title: '', company: '', externalId: '', waiting: true, formRequisition: 'R42' }
+    await update()
+    await advance(5000)
+    expect(screen.getByRole('alert')).toHaveTextContent('Designer · Studio · R42')
+    fireEvent.click(screen.getByText('Try again'))
+    await advance(5000)
+    fireEvent.click(screen.getByText('Use this job'))
+    expect(screen.getByText('Review autofill')).toBeEnabled()
+    formId = 'replacement'
+    await advance(350)
+    expect(screen.queryByText('Review autofill')).toBeNull()
+    await advance(5000)
+    expect(screen.getByText('Use this job')).toBeEnabled()
+    state.listing = { ...state.listing, formRequisition: undefined }
+    await update()
+    expect(screen.queryByText('Use this job')).toBeNull()
+    expect(screen.queryByText('Confirm this job')).toBeNull()
+    expect(screen.getByText('Check job')).toBeDisabled()
+    expect(screen.getByText('Save job')).toBeDisabled()
+    state.listing = { ...state.listing, formRequisition: 'R43', link: link.replace('R42', 'R43') }
+    await update()
+    fireEvent.change(screen.getByLabelText('Job title'), { target: { value: 'Other role' } })
+    fireEvent.change(screen.getByLabelText('Employer'), { target: { value: 'Other employer' } })
+    fireEvent.click(screen.getByText('Confirm this job'))
+    expect(screen.getByText('Workday · Req. R43')).toBeVisible()
+    expect(screen.getByText('Review autofill')).toBeEnabled()
+    expect(state.requests).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+//= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-scoped-job-review
+//# The panel SHALL suspend stale job actions across tab, document or account changes until the user reviews the active job.
+it('keeps the original recovery deadline through query churn and rejects a late reply after switching tabs', async () => {
+  const { state, runtime, scripting, tabs } = await openPanel()
+  vi.useFakeTimers()
+  try {
+    const url = 'https://sample.wd5.myworkdayjobs.com/Careers/job/Designer_R42'
+    state.listing = {
+      link: url, platform: 'Workday', externalId: '', formRequisition: 'R42',
+      title: '', company: '', sponsorship: '', waiting: true,
+    }
+    const execute = scripting.executeScript
+    scripting.executeScript = async (request) => request.args?.[0]?.probe
+      ? [{ result: 'form-' + state.active }]
+      : execute(request)
+    const navigate = async () => act(async () => {
+      tabs.onUpdated.emit(1, { url: state.listing.link }, { active: true, windowId: 3 })
+    })
+    const advance = (ms) => act(() => vi.advanceTimersByTimeAsync(ms))
+    await navigate()
+    await advance(4000)
+    state.listing = { ...state.listing, link: url + '?id=R42' }
+    await navigate()
+    await advance(800)
+    const send = runtime.sendMessage
+    let release
+    runtime.sendMessage = async (message) => {
+      const reply = await send(message)
+      if (message.type === 'capture' && state.active === 1)
+        await new Promise((resolve) => { release = resolve })
+      return reply
+    }
+    state.listing = { ...listing, title: 'Superseded role' }
+    await navigate()
+    expect(release).toBeTypeOf('function')
+    await advance(199)
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+    await advance(1)
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
+    expect(screen.queryByText('Use this job')).toBeNull()
+    state.active = 3
+    state.listing = {
+      link: url.replace('R42', 'R43'), platform: 'Workday', externalId: '', formRequisition: 'R43',
+      title: '', company: '', sponsorship: '', waiting: true,
+    }
+    await act(async () => tabs.onActivated.emit({ tabId: 3, windowId: 3 }))
+    await advance(5000)
+    const prompt = screen.getByRole('heading', { name: 'Enter job details' })
+    expect(prompt).toHaveFocus()
+    fireEvent.change(screen.getByLabelText('Employer'), { target: { value: 'Current employer' } })
+    await act(async () => release())
+    expect(prompt).toBeVisible()
+    expect(screen.getByLabelText('Employer')).toHaveValue('Current employer')
+    expect(screen.queryByText('Superseded role')).toBeNull()
+    expect(state.requests).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 //= openspec/changes/unify-chrome-panel/specs/panel-session/spec.md#requirement-upgrade-recovery
 //# The panel SHALL prompt previous installations to reconnect and retain the verified section after connecting.
 it('recovers once after update and stays in the selected section', async () => {

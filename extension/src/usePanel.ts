@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { probeForm } from './applicationForm.ts'
 import type { Listing, Snapshot } from './contracts.ts'
 
 declare function offerPlusCapture(review: boolean): Listing | null
@@ -10,6 +11,7 @@ export function postingChanged(before?: Listing) {
   const now = offerPlusCapture(false)
   return (
     !now ||
+    now.formRequisition !== before.formRequisition ||
     Object.keys(before).some((field) => now[field as keyof Listing] !== before[field as keyof Listing])
   )
 }
@@ -20,7 +22,7 @@ export function useListingChanges(snapshot: Snapshot | undefined, changed: (id: 
     if (!snapshot?.documentId) return
     let live = true
     let timer: ReturnType<typeof setTimeout>
-    const { tabId, documentId, listing } = snapshot
+    const { tabId, documentId, listing, formId, applyPage } = snapshot
     async function probe() {
       const [result] = await chrome.scripting
         .executeScript({
@@ -30,7 +32,13 @@ export function useListingChanges(snapshot: Snapshot | undefined, changed: (id: 
         })
         .catch(() => [])
       if (!live) return
-      if (result?.result !== false) notify.current(tabId)
+      let changed = result?.result !== false
+      if (!changed && listing.platform === 'Workday' && (formId || applyPage)) {
+        const current = await probeForm(tabId, documentId, listing).catch(() => null)
+        if (!live) return
+        changed = !current || current.formId !== formId
+      }
+      if (changed) notify.current(tabId)
       else timer = setTimeout(probe, 350)
     }
     timer = setTimeout(probe, 350)
@@ -57,25 +65,14 @@ export function samePosting(previous: Snapshot, next: Snapshot) {
   )
 }
 
-export function sameSiteAndPlatform(a: Listing, b: Listing) {
-  if (!a.platform || !b.platform || a.platform !== b.platform) return false
-  try {
-    return new URL(a.link).origin === new URL(b.link).origin
-  } catch {
-    return false
-  }
-}
-
-export function sameRequisition(a: Listing, b: Listing) {
-  return Boolean(
-    a.externalId && b.externalId && a.externalId === b.externalId && sameSiteAndPlatform(a, b),
-  )
-}
-
 export function canOfferPrior(prior: Listing, waiting: Listing) {
-  if (!prior.title.trim() || !prior.company.trim()) return false
-  if (!sameSiteAndPlatform(prior, waiting)) return false
-  return waiting.externalId ? sameRequisition(prior, waiting) : true
+  return Boolean(
+    prior.title.trim() && prior.company.trim() && prior.externalId &&
+    prior.platform === 'Workday' && waiting.platform === prior.platform &&
+    prior.link === waiting.link &&
+    prior.externalId === waiting.formRequisition &&
+    (!waiting.externalId || waiting.externalId === prior.externalId),
+  )
 }
 
 //= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-scoped-job-review

@@ -9,11 +9,18 @@ export function apiOrigin() {
 }
 
 export type Job = { title: string; company: string; link: string; platform: string }
-export type Listing = Job & { externalId: string; sponsorship: string; waiting?: boolean }
+export type Listing = Job & {
+  externalId: string
+  sponsorship: string
+  waiting?: boolean
+  // URL evidence for manual Workday recovery only. Never used by Check or Save.
+  formRequisition?: string
+}
 export type Snapshot = {
   listing: Listing
   key: string
   form?: boolean
+  formId?: string
   applyPage?: boolean
   connected: boolean
   tabId: number

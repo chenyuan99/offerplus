@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { forms, profile } from '../forms.mjs'
+import { toolbar } from './toolbar.test.mjs'
+
+const listing = forms.Workday.url.replace(/\/apply$/, '')
+const apply = listing + '/apply/myInformation'
+const question = 'Is this form for the same job?'
+const unsupported = "OfferPlus can't fill this form yet."
+const form = `<form data-automation-id="applicationForm">
+  <label>First name<input data-automation-id="legalNameSection_firstName"></label>
+  <label>Email<input data-automation-id="email" type="email" value="kept@example.test"></label>
+  <label>Disability<input name="disability"></label><button>Submit</button>
+</form>`
+
+async function exercisePanel(runPanel, exercise) {
+  const visits = []
+  await runPanel({
+    url: listing,
+    serve: async (route, url) => {
+      if (![listing, apply].includes(url.href) || route.request().method() !== 'GET') return route.abort()
+      visits.push(url.href)
+      return route.fulfill({
+        contentType: 'text/html',
+        body: (url.href === listing ? forms.Workday.heading : form) +
+          '<script>window.writes=[];for(const t of ["input","submit"])document.addEventListener(t,e=>{e.preventDefault();writes.push(e.type)})</script>',
+      })
+    },
+    exercise: async (panel) => {
+      await panel.worker.evaluate(() => { globalThis.grant = 'fixture' })
+      await panel.visible('Req. R42')
+      await panel.size(360, 810)
+      await exercise(panel)
+      assert.deepEqual(visits, panel.openedSecond ? [listing, apply] : [listing])
+    },
+  })
+}
+
+async function step(job, url, markup) {
+  await job.evaluate(({ url, markup }) => {
+    history.pushState({}, '', url)
+    document.body.innerHTML = markup
+  }, { url, markup })
+}
+
+async function captureThemes({ screenshot, command }, name) {
+  for (const value of ['light', 'dark']) {
+    await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value }] })
+    await screenshot('Workday-' + name + '-' + value)
+  }
+}
+
+async function review({ click, visible, evaluate }) {
+  await click('Review autofill')
+  await visible('Profile JSON')
+  await evaluate(`(() => {
+    const input = document.querySelector('.autofill input[type=file]')
+    const files = new DataTransfer()
+    files.items.add(new File([JSON.stringify(${JSON.stringify(profile)})], 'sample.json'))
+    input.files = files.files
+    input.dispatchEvent(new Event('change', {bubbles:true}))
+  })()`)
+  await visible('Proposed answers')
+  await visible('Protected · always manual')
+}
+
+async function enterJob({ evaluate, click }, title, company) {
+  await evaluate(`[...document.querySelectorAll('label input')].forEach((input,i)=>{
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify([title,company])}[i])
+    input.dispatchEvent(new Event('input',{bubbles:true}))
+  })`)
+  await click('Confirm this job')
+}
+
+async function press(command, key) {
+  for (const type of ['keyDown', 'keyUp'])
+    await command('Input.dispatchKeyEvent', {
+      type, key, code: key, windowsVirtualKeyCode: key === 'Tab' ? 9 : 13,
+      text: key === 'Enter' && type === 'keyDown' ? '\r' : '',
+    })
+}
+
+async function delayedSteps(panel) {
+  const { job, visible, click, evaluate, waitFor } = panel
+  await click('Autofill')
+  await visible('Open an application form to autofill.')
+  for (const url of [apply, listing + '/apply/myExperience']) {
+    await step(job, url, '')
+    await waitFor(() => evaluate("document.querySelector('#job-title')?.textContent === 'Designer'"))
+    await click('Autofill')
+    await visible(unsupported)
+    if (url === apply) await captureThemes(panel, 'unsupported')
+    await job.evaluate((html) => { document.body.innerHTML = html }, form)
+    await visible('Review autofill')
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('.job-heading > *,#current-section button')].map(n=>n.textContent)`),
+      ['Workday · Req. R42', 'Designer', 'Studio', 'Review autofill'])
+  }
+  await captureThemes(panel, 'recovered')
+  await review(panel)
+  assert.deepEqual(await job.evaluate(() => writes), [])
+  await click('Fill selected (1)')
+  await visible('Autofill results')
+  assert.deepEqual(await job.locator('input').evaluateAll((nodes) => nodes.map(n => n.value)), ['Mira', 'kept@example.test', ''])
+  assert.deepEqual(await job.evaluate(() => writes), ['input'])
+  await job.evaluate((html) => {
+    window.addEventListener('popstate', () => { document.body.innerHTML = html }, { once: true })
+    history.go(-2)
+  }, forms.Workday.heading)
+  await job.waitForURL(listing)
+  await waitFor(() => evaluate("document.querySelector('#job-title')?.textContent === 'Designer'"))
+  await visible('Req. R42')
+  await visible('Studio')
+}
+
+const missingId = '<script type="application/ld+json">{"@type":"JobPosting","identifier":{"value":""}}</script>'
+async function replaceForm(job) {
+  await job.evaluate(() => {
+    const original = document.querySelector('form')
+    original.replaceWith(original.cloneNode(true))
+  })
+}
+
+async function staleFill({ job, evaluate, visible }) {
+  // Exercise Fill before the next polling interval can hide the reviewed controls.
+  assert.equal(await evaluate(`(() => {
+    const fill = [...document.querySelectorAll('button')].find(b => b.textContent === 'Fill selected (1)')
+    if (!fill || fill.disabled) return false
+    fill.click()
+    return true
+  })()`), true)
+  await visible('Job details unavailable')
+  assert.doesNotMatch(await evaluate('document.body.innerText'), /Use this job|Proposed answers|Review autofill|Designer/)
+  assert.deepEqual(await job.evaluate(() => writes), [])
+  assert.equal(await job.getByLabel('First name').inputValue(), '')
+}
+
+async function tenantChange(panel) {
+  const { job, visible, evaluate, click } = panel
+  await step(job, apply.replace('/Careers/', '/Other/'), form)
+  await visible('Enter job details')
+  assert.doesNotMatch(await evaluate('document.body.innerText'), /Use this job|Designer|Studio/)
+  await step(job, listing, forms.Workday.heading)
+  await click('Confirm this job')
+  await step(job, apply, form)
+  await review(panel)
+  await job.evaluate(() => {
+    document.body.insertAdjacentHTML('afterbegin', '<div data-automation-id="companyName">Another employer</div>')
+  })
+  await staleFill(panel)
+}
+
+async function recover(panel) {
+  const { job, command, visible, evaluate, click, waitFor } = panel
+  await step(job, apply, missingId + form)
+  await visible(question)
+  await waitFor(() => evaluate("document.activeElement === document.querySelector('[role=alert] h2')"))
+  await visible('Designer · Studio · R42')
+  await captureThemes(panel, 'question')
+  await press(command, 'Tab')
+  await press(command, 'Tab')
+  assert.equal(await evaluate('document.activeElement.textContent'), 'Try again')
+  await press(command, 'Enter')
+  await visible('Waiting for updated job details')
+  await visible(question)
+  await waitFor(() => evaluate("document.activeElement === document.querySelector('[role=alert] h2')"))
+  await press(command, 'Tab')
+  assert.equal(await evaluate('document.activeElement.textContent'), 'Use this job')
+  await press(command, 'Enter')
+  await click('Review autofill')
+  await visible('Profile JSON')
+  await replaceForm(job)
+  await visible(question)
+  await click('Use this job')
+  await review(panel)
+  await replaceForm(job)
+  await visible(question)
+  assert.doesNotMatch(await evaluate('document.body.innerText'), /Proposed answers|sample.json/)
+  await click('Use this job')
+  await review(panel)
+  // Change only the schema outside the reviewed form immediately before Fill.
+  await job.evaluate(() => {
+    document.querySelector('script').textContent = JSON.stringify({ '@type':'JobPosting', identifier:'R999' })
+  })
+  await staleFill(panel)
+  await captureThemes(panel, 'conflict')
+}
+
+async function reassociate(panel) {
+  const { job, worker, other, click, visible, evaluate, session } = panel
+  await step(job, apply.replace('R42', 'R43'), form)
+  await visible('Enter job details')
+  await captureThemes(panel, 'manual')
+  assert.doesNotMatch(await evaluate('document.body.innerText'), /Use this job|Designer|Studio|R42/)
+  await enterJob(panel, 'First', 'One')
+  await review(panel)
+  await worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+    await chrome.runtime.sendMessage({ type: 'toolbar', windowId: tab.windowId, tabId: tab.id })
+  })
+  await visible('Enter job details')
+  await enterJob(panel, 'Second', 'Two')
+  await visible('Review autofill')
+  assert.doesNotMatch(await evaluate('document.body.innerText'), /First|One|Proposed answers|sample.json/)
+  await review(panel)
+  await session('another-account')
+  await visible('Enter job details')
+  assert.doesNotMatch(await evaluate('document.body.innerText'), /Second|Two|Proposed answers|sample.json/)
+  await enterJob(panel, 'Current', 'Company')
+  await review(panel)
+  panel.openedSecond = true
+  await other.goto(apply)
+  await other.bringToFront()
+  await visible('Click the OfferPlus icon')
+  await toolbar()
+  await visible('Confirm this job')
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('details input')].map(n=>n.value)"), ['', ''])
+  await captureThemes(panel, 'direct')
+  await enterJob(panel, 'Direct', 'New employer')
+  await click('Autofill')
+  await visible('Review autofill')
+  await job.bringToFront()
+  await visible('Enter job details')
+  assert.doesNotMatch(await evaluate('document.body.innerText'), /Current|Company|Direct|New employer|sample.json/)
+  assert.deepEqual(await job.evaluate(() => writes), [])
+}
+
+export function registerWorkdayRecovery(runPanel) {
+  test('Workday recognizes late forms through Back and fills only selected answers', () => exercisePanel(runPanel, delayedSteps))
+  test('Workday isolates same-host tenants and rejects an employer-only change before Fill', () => exercisePanel(runPanel, tenantChange))
+  //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-bound-approval
+  //# The extension SHALL require fresh approval after a change of active tab, document, job, form, reviewed answer, grant or account.
+  test('Workday keyboard recovery expires on replacement and conflicting evidence', () => exercisePanel(runPanel, recover))
+  test('Workday clears job and profile decisions across manual edits, accounts and tabs', () => exercisePanel(runPanel, reassociate))
+}

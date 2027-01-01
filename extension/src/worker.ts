@@ -1,4 +1,4 @@
-import { applicationForm } from './applicationForm.ts'
+import { probeForm } from './applicationForm.ts'
 import { apiOrigin, fields, validMessage, web, type Checks, type Job, type Message, type Snapshot } from './contracts.ts'
 type Session = { identity?: string; access: string; expires_at: string }
 const random = () => crypto.randomUUID().replaceAll('-', '') + crypto.randomUUID().replaceAll('-', '')
@@ -104,16 +104,11 @@ async function capture(expectedKey?: string): Promise<Snapshot> {
   const connection = connected ? session?.identity : undefined
   const documentId = injection.documentId
   const knownApplyPlatform = ['Lever', 'Greenhouse', 'Workday'].includes(listing.platform)
-  let form = false
+  const { form, formId } =
+    knownApplyPlatform && (listing.externalId || listing.formRequisition)
+      ? await probeForm(tabId, documentId, listing)
+      : { form: false, formId: undefined }
   let applyPage = false
-  if (listing.externalId && knownApplyPlatform) {
-    const [probe] = await chrome.scripting.executeScript({
-      target: { tabId, documentIds: [documentId] },
-      func: applicationForm,
-      args: [{ token: '', expires: Date.now() + 5000, listing, probe: true }],
-    })
-    form = probe?.result === true
-  }
   if (!form && knownApplyPlatform) {
     const [step] = await chrome.scripting.executeScript({
       target: { tabId, documentIds: [documentId] },
@@ -122,10 +117,11 @@ async function capture(expectedKey?: string): Promise<Snapshot> {
     applyPage = step?.result === true
   }
   if ((await activeTab()).tabId !== tabId) throw new Error('Active tab changed. Review the job again.')
-  const key = scope + JSON.stringify([documentId, listing, connection, connected ? expires : null])
+  const key = scope + JSON.stringify([documentId, listing, connection, connected ? expires : null, formId])
   return {
     listing,
     form,
+    formId,
     applyPage,
     key,
     connected,

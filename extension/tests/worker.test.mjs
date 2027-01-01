@@ -279,6 +279,7 @@ test('canOfferPrior blocks cross-origin, cross-platform and mismatched-requisiti
   }
   const sameSiteEmptyReq = {
     ...workdayListing,
+    formRequisition: 'R123',
     title: '',
     company: '',
     externalId: '',
@@ -299,6 +300,11 @@ test('canOfferPrior blocks cross-origin, cross-platform and mismatched-requisiti
   assert.equal(canOfferPrior(workdayListing, otherOriginEmptyReq), false)
   assert.equal(canOfferPrior(workdayListing, otherPlatformEmptyReq), false)
   assert.equal(canOfferPrior(workdayListing, blankPlatformEmptyReq), false)
+  assert.equal(canOfferPrior(workdayListing, { ...sameSiteEmptyReq, formRequisition: undefined }), false)
+  assert.equal(canOfferPrior(workdayListing, { ...sameSiteEmptyReq, formRequisition: 'R456' }), false)
+  assert.equal(canOfferPrior(workdayListing, {
+    ...sameSiteEmptyReq, link: workdayListing.link.replace('/Careers/', '/Other/'),
+  }), false)
 })
 
 test('capture probes applicationForm and reports applyPage on Workday apply steps', async () => {
@@ -332,7 +338,10 @@ test('capture probes applicationForm and reports applyPage on Workday apply step
       return [
         {
           documentId: 'doc-2',
-          result: { ...workdayJob, title: '', company: '', sponsorship: '', waiting: true },
+          result: {
+            ...workdayJob, title: '', company: '', sponsorship: '', waiting: true,
+            externalId: '', formRequisition: 'R123',
+          },
         },
       ]
     if (details.args?.[0]?.probe) {
@@ -345,5 +354,6 @@ test('capture probes applicationForm and reports applyPage on Workday apply step
   assert.equal(probedWaiting, true)
   assert.equal(waitingReply.value.form, true)
   assert.equal(waitingReply.value.applyPage, false)
+  assert.equal(waitingReply.value.listing.externalId, '')
   assert.equal(step, 2)
 })

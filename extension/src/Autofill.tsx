@@ -37,7 +37,7 @@ async function execute(
   const [injection] = await chrome.scripting.executeScript({
     target: { tabId: snapshot.tabId, documentIds: [snapshot.documentId] },
     func: applicationForm,
-    args: [{ token, expires, listing: snapshot.listing, ...operation }],
+    args: [{ token, expires, listing: snapshot.listing, formId: snapshot.formId, ...operation }],
   })
   if (injection?.frameId !== 0 || injection.documentId !== snapshot.documentId) return null
   return injection.result
