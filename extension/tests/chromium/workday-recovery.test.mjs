@@ -135,11 +135,15 @@ async function staleFill({ job, evaluate, visible }) {
 }
 
 async function tenantChange(panel) {
-  const { job, visible, evaluate, click } = panel
+  const { job, visible, evaluate, click, waitFor } = panel
   await step(job, apply.replace('/Careers/', '/Other/'), form)
   await visible('Enter job details')
   assert.doesNotMatch(await evaluate('document.body.innerText'), /Use this job|Designer|Studio/)
+  assert.equal(await evaluate("document.querySelector('[role=alert] button').disabled"), true)
   await step(job, listing, forms.Workday.heading)
+  // The outgoing tenant's disabled form also says "Confirm this job".
+  await waitFor(() => evaluate("document.querySelector('#job-title')?.textContent === 'Designer'"))
+  assert.equal(await evaluate("document.querySelector('.url').textContent"), listing)
   await click('Confirm this job')
   await step(job, apply, form)
   await review(panel)
@@ -225,10 +229,215 @@ async function reassociate(panel) {
 }
 
 export function registerWorkdayRecovery(runPanel) {
+  for (const direct of [true, false]) partialApplication(runPanel, direct)
+  test('Workday blocks changed secondary labels and posting destinations after review', () =>
+    exercisePanel(runPanel, contradictoryEvidence))
+  for (const index of [1, 2])
+    test('Revoking a dispatched fill before field ' + index, () =>
+      exercisePanel(runPanel, (panel) => revokeDuringFill(panel, index)))
+  for (const phase of ['authorizeField', 'confirmField'])
+    for (const index of [1, 2])
+      test('Busy renderer revoked after ' + phase + ' for field ' + index, () =>
+        exercisePanel(runPanel, (panel) => busyRenderer(panel, index, phase)))
+  for (const action of ['cancel', 'unchanged'])
+    test('Busy renderer with ' + action + ' after final confirmation', () =>
+      exercisePanel(runPanel, (panel) => busyRenderer(panel, 2, 'confirmField', action)))
   test('Workday recognizes late forms through Back and fills only selected answers', () => exercisePanel(runPanel, delayedSteps))
   test('Workday isolates same-host tenants and rejects an employer-only change before Fill', () => exercisePanel(runPanel, tenantChange))
   //= openspec/changes/add-reviewed-autofill/specs/reviewed-autofill/spec.md#requirement-bound-approval
   //# The extension SHALL require fresh approval after a change of active tab, document, job, form, reviewed answer, grant or account.
   test('Workday keyboard recovery expires on replacement and conflicting evidence', () => exercisePanel(runPanel, recover))
   test('Workday clears job and profile decisions across manual edits, accounts and tabs', () => exercisePanel(runPanel, reassociate))
+}
+
+//= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-incomplete-workday-evidence
+//# The panel SHALL offer local confirmation for consistent incomplete Workday forms within the original five seconds without treating a URL hint as a verified listing.
+function partialApplication(runPanel, direct) {
+  const id = direct ? 'R42' : 'R43'
+  const url = apply.replace('R42', id)
+  const html = '<div data-automation-id="companyName">Studio</div>' + missingId + form
+  test('Partial Workday application and retry on ' + (direct ? 'direct entry' : 'requisition change'), () =>
+    runPanel({
+      url: direct ? url : listing,
+      serve: (route, uri) => uri.href === (direct ? url : listing)
+        ? route.fulfill({ contentType: 'text/html', body: direct ? html : forms.Workday.heading })
+        : route.abort(),
+      async exercise(panel) {
+        const { visible, job, click, evaluate } = panel
+        if (!direct) {
+          await visible('Req. R42')
+          await step(job, url, html)
+        }
+        for (const retry of [false, true]) {
+          if (retry) await click('Try again')
+          await visible('Waiting for updated job details')
+          await visible('Enter job details')
+          await visible('Req. ' + id)
+          assert.doesNotMatch(await evaluate('document.body.innerText'), /Use this job|Designer|Review autofill/)
+          assert.deepEqual(await evaluate("[...document.querySelectorAll('[role=alert] input')].map(n=>n.value)"), ['', 'Studio'])
+          assert.equal(await evaluate("document.querySelector('[role=alert] button').disabled"), true)
+        }
+        await enterJob(panel, 'New role', 'Studio')
+        await visible('Review autofill')
+        await click('Job')
+        assert.equal(await evaluate("[...document.querySelectorAll('footer button')].every(n=>n.disabled)"), true)
+        assert.deepEqual(await panel.worker.evaluate(() => calls), [])
+      },
+    }))
+}
+
+//= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-conflicting-workday-evidence
+//# The extension SHALL block recovery and filling whenever a public Workday label or structured posting destination contradicts the current job.
+async function contradictoryEvidence(panel) {
+  const { job, visible, click } = panel
+  const posting = (url) => '<script type="application/ld+json">' +
+    JSON.stringify({ '@type': 'JobPosting', identifier: 'R42', url }) + '</script>'
+  for (const conflict of [
+    '<div data-automation-id="companyName">Other studio</div>',
+    '<h1 data-automation-id="jobPostingHeader">Another role</h1>',
+    posting(listing.replace('/Careers/', '/Other/')),
+    posting(listing.replace('R42', 'R43')),
+  ]) {
+    await step(job, apply, forms.Workday.heading + form)
+    await visible('Review autofill')
+    await review(panel)
+    await job.evaluate((markup) => document.querySelector('form').insertAdjacentHTML('beforebegin', markup), conflict)
+    await staleFill(panel)
+    await step(job, listing, forms.Workday.heading)
+    await click('Confirm this job')
+  }
+}
+
+//= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-live-field-consent
+//# Each approved field SHALL require current consent from the reviewing panel for the same connection, grant, job, tab, document and form at execution time.
+async function revokeDuringFill(panel, index) {
+  const { job, worker, click, visible, waitFor, session } = panel
+  const phone = '<label>Phone<input data-automation-id="phone-number"></label>'
+  await step(job, apply, form.replace('</form>', phone + '</form>'))
+  await review(panel)
+  // Pause inside the extension's isolated world, after script dispatch. No
+  // employer script or DOM attribute can acquire the release function.
+  const isolated = (action) => worker.evaluate(async ({ action, index }) => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      args: [action, index],
+      func: (action, index) => {
+        if (action === 'install') {
+          const send = chrome.runtime.sendMessage.bind(chrome.runtime)
+          let count = 0
+          chrome.runtime.sendMessage = async (message) => {
+            if (message.type !== 'authorizeField' || ++count !== index) return send(message)
+            await new Promise((resolve) => { globalThis.resumeField = resolve })
+            try {
+              return await send(message)
+            } finally {
+              globalThis.completed = true
+            }
+          }
+        }
+        if (action === 'release') globalThis.resumeField()
+        return action === 'paused' ? Boolean(globalThis.resumeField) : Boolean(globalThis.completed)
+      },
+    })
+    return result.result
+  }, { action, index })
+  await isolated('install')
+  await click('Fill selected (2)')
+  await waitFor(() => isolated('paused'))
+  const expected = index === 1 ? [] : ['input']
+  assert.deepEqual(await job.evaluate(() => writes), expected)
+  if (index === 1) await worker.evaluate(() => chrome.storage.session.remove('session'))
+  else await session('first')
+  await visible(index === 1 ? 'Connect OfferPlus' : 'Review autofill')
+  await isolated('release')
+  await waitFor(() => isolated('completed'))
+  assert.deepEqual(await job.evaluate(() => writes), expected)
+  assert.equal(await job.getByLabel('Phone').inputValue(), '')
+  assert.equal(await job.evaluate(() => globalThis.resumeField), undefined)
+}
+
+//= openspec/changes/harden-chrome-autofill/specs/chrome-application-context/spec.md#requirement-live-field-consent
+//# Each approved field SHALL require current consent from the reviewing panel for the same connection, grant, job, tab, document and form at execution time.
+async function busyRenderer(panel, index, phase, action = 'remove') {
+  const { job, worker, click, evaluate, waitFor, visible } = panel
+  const more = '<label>Phone<input data-automation-id="phone-number"></label>' +
+    '<label>Last name<input data-automation-id="legalNameSection_lastName"></label>'
+  await step(job, apply, form.replace('</form>', more + '</form>'))
+  await review(panel)
+  await evaluate("document.querySelectorAll('.answer input[type=checkbox]')[3].click()")
+  // Hold the completed check in the panel, without altering its result.
+  await evaluate(`(() => {
+    const runtime = chrome.runtime
+    const add = runtime.onMessage.addListener.bind(runtime.onMessage)
+    const send = runtime.sendMessage.bind(runtime)
+    const execute = chrome.scripting.executeScript.bind(chrome.scripting)
+    chrome.scripting.executeScript = async (request) => {
+      try {
+        return await execute(request)
+      } finally {
+        if (request.args?.[0]?.answers) window.fillFinished = true
+      }
+    }
+    let remaining = ${index}
+    runtime.onMessage.addListener = (fn) => add((message, sender, reply) => {
+      if (message.type !== '${phase}' || --remaining !== 0) return fn(message, sender, reply)
+      window.holdCapture = true
+      return fn(message, sender, (allowed) => {
+        reply(allowed)
+        window.approved = allowed
+      })
+    })
+    runtime.sendMessage = async (message) => {
+      const response = await send(message)
+      if (message.type === 'capture' && window.holdCapture) {
+        window.holdCapture = false
+        await new Promise((resolve) => { window.releaseCapture = resolve })
+      }
+      return response
+    }
+  })()`)
+  await click('Fill selected (2)')
+  await waitFor(() => evaluate('!!window.releaseCapture'))
+  const expected = index === 1 ? [] : ['input']
+  assert.deepEqual(await job.evaluate(() => writes), expected)
+
+  // A local intercepted GET holds the renderer across the positive reply and
+  // the actual storage change. No wall-clock guesses or extra host permissions.
+  const release = Promise.withResolvers()
+  const url = new URL('/fixture-hold', apply).href
+  let blocked = false
+  await job.route(url, async (route) => {
+    blocked = true
+    await release.promise
+    await route.fulfill({ body: 'ready' })
+  })
+  const busy = job.evaluate((url) => {
+    const request = new XMLHttpRequest()
+    request.open('GET', url, false)
+    request.send()
+    return request.responseText
+  }, url)
+  try {
+    await waitFor(() => blocked)
+    await evaluate('window.releaseCapture()')
+    await waitFor(() => evaluate('window.approved === true'))
+    if (action === 'remove') await worker.evaluate(() => chrome.storage.session.remove('session'))
+    if (action === 'cancel') await click('Cancel autofill')
+    if (action !== 'unchanged')
+      await waitFor(() => evaluate("!document.body.innerText.includes('Proposed answers')"))
+  } finally {
+    release.resolve()
+    assert.equal(await busy, 'ready')
+  }
+  await waitFor(() => evaluate('window.fillFinished'))
+  if (action === 'remove') await visible('Connect OfferPlus')
+  if (action === 'cancel') await visible('Review autofill')
+  if (action === 'unchanged') await visible('Autofill results')
+  const approved = action === 'unchanged'
+  assert.deepEqual(await job.evaluate(() => writes), approved ? ['input', 'input'] : expected)
+  assert.deepEqual(
+    await job.locator('form input').evaluateAll((nodes) => nodes.map((n) => n.value)),
+    [index === 1 ? '' : 'Mira', 'kept@example.test', '', approved ? '5550100' : '', ''],
+  )
 }

@@ -33,7 +33,7 @@ export function useListingChanges(snapshot: Snapshot | undefined, changed: (id: 
         .catch(() => [])
       if (!live) return
       let changed = result?.result !== false
-      if (!changed && listing.platform === 'Workday' && (formId || applyPage)) {
+      if (!changed && (formId || (listing.platform === 'Workday' && applyPage))) {
         const current = await probeForm(tabId, documentId, listing).catch(() => null)
         if (!live) return
         changed = !current || current.formId !== formId
@@ -70,6 +70,8 @@ export function canOfferPrior(prior: Listing, waiting: Listing) {
     prior.title.trim() && prior.company.trim() && prior.externalId &&
     prior.platform === 'Workday' && waiting.platform === prior.platform &&
     prior.link === waiting.link &&
+    (!waiting.title || waiting.title.toLowerCase() === prior.title.toLowerCase()) &&
+    (!waiting.company || waiting.company.toLowerCase() === prior.company.toLowerCase()) &&
     prior.externalId === waiting.formRequisition &&
     (!waiting.externalId || waiting.externalId === prior.externalId),
   )
@@ -78,7 +80,7 @@ export function canOfferPrior(prior: Listing, waiting: Listing) {
 //= openspec/changes/add-job-side-panel/specs/job-side-panel/spec.md#requirement-scoped-job-review
 //# The panel SHALL suspend stale job actions across tab, document or account changes until the user reviews the active job.
 export function usePanel(
-  snapshot: Snapshot | undefined,
+  expires: number | undefined,
   refresh: (
     kind: 'tab' | 'loading' | 'page' | 'account' | 'toolbar' | 'expired' | 'navigation',
     id?: number,
@@ -111,7 +113,10 @@ export function usePanel(
       else callbacks.current.refresh('navigation', id)
     }
     function account(changes: Record<string, chrome.storage.StorageChange>, area: string) {
-      if (area === 'session' && changes.session) callbacks.current.refresh('account')
+      if (area !== 'session' || !changes.session) return
+      const { oldValue, newValue } = changes.session
+      const expired = !newValue && Date.parse(oldValue?.expires_at) <= Date.now()
+      callbacks.current.refresh(expired ? 'expired' : 'account')
     }
     chrome.runtime.onMessage.addListener(launched)
     chrome.tabs.onActivated.addListener(activated)
@@ -131,7 +136,6 @@ export function usePanel(
       chrome.storage.onChanged.removeListener(account)
     }
   }, [])
-  const expires = snapshot?.expires
   const expireIfNeeded = useCallback(() => {
     if (!expires || Date.now() < expires) return false
     callbacks.current.refresh('expired')

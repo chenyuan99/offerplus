@@ -8,6 +8,8 @@ const unpacked = process.argv.includes('--packaged') ? '.output/tested' : '.outp
 const dir = resolve(process.env.PILOT_DIRECTORY || unpacked)
 const manifest = JSON.parse(readFileSync(dir + '/manifest.json', 'utf8'))
 assert.equal(manifest.manifest_version, 3)
+assert.equal(manifest.version, '0.2.1')
+assert.equal(manifest.version, JSON.parse(readFileSync('package.json', 'utf8')).version)
 assert.deepEqual(manifest.permissions.sort(), ['activeTab', 'identity', 'scripting', 'sidePanel', 'storage'])
 assert.deepEqual(manifest.externally_connectable, { matches: [(process.env.OFFERPLUS_WEB_ORIGIN || 'https://www.offerplus.io') + '/*'] })
 assert.equal(manifest.side_panel.default_path, 'sidepanel.html')

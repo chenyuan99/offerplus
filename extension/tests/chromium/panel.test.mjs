@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { upgrade, registerUpgrade } from './upgrade.test.mjs'
+import { upgrade, registerUpgrade, registerPendingUpgrade } from './upgrade.test.mjs'
 import { registerAutofill } from './autofill.test.mjs'
 import { test } from 'node:test'
 import { registerWorkspace, testWorkspace, workspaceServer } from './workspace.test.mjs'
@@ -15,19 +15,20 @@ const signedOut = previous || process.argv.includes('--signed-out')
 const dir = resolve(process.env.PILOT_DIRECTORY || '.output/tested')
 if (process.argv.includes('--autofill')) registerAutofill(runPanel)
 else if (process.argv.includes('--workspace')) registerWorkspace(runPanel)
+else if (process.argv.includes('--upgrade-review')) registerPendingUpgrade(runPanel, dir)
 else if (previous) registerUpgrade(runPanel)
 else if (signedOut) registerToolbar(runPanel)
 else test('Native side panel keeps the active job and confirmation scoped', () => runPanel())
 
 async function runPanel(fixture) {
   const tls = !fixture && !signedOut ? await workspaceServer() : null
-  const context = await (previous ? upgrade : launch)(dir, [
+  const context = await (previous ? upgrade : launch)(fixture?.directory ?? dir, [
     fixture?.exercise ? '--window-size=1300,3200' : '--window-size=1300,1450',
     ...(fixture?.args ?? tls?.args ?? ['--host-resolver-rules=MAP * ~NOTFOUND']),
   ])
   context.setDefaultTimeout(5000)
   try {
-    const worker = context.serviceWorkers()[0] || (await context.waitForEvent('serviceworker'))
+    let worker = context.serviceWorkers()[0] || (await context.waitForEvent('serviceworker'))
     const base = 'https://jobs.test/'
     const host = await worker.evaluate(() => chrome.runtime.getManifest().host_permissions[0].slice(0, -1))
     assert.ok(['https://preview.invalid/', 'https://pilot.test/'].includes(host))
@@ -59,8 +60,7 @@ async function runPanel(fixture) {
           }),
         { identity, duration },
       )
-    if (connected) {
-      if (!signedOut) await session('first')
+    async function mockServices() {
       await worker.evaluate(() => {
         globalThis.calls = []
         chrome.identity.launchWebAuthFlow = async ({ url }) => {
@@ -109,6 +109,10 @@ async function runPanel(fixture) {
           throw new Error('Unexpected request')
         }
       })
+    }
+    if (connected) {
+      if (!signedOut) await session('first')
+      await mockServices()
     }
     const other = context.pages()[0]
     const job = await context.newPage()
@@ -280,6 +284,9 @@ async function runPanel(fixture) {
           ),
       )
       if (navigate) await navigate()
+      await openAgain()
+    }
+    async function openAgain() {
       await delay(500)
       await toolbar()
       const target = await waitFor(async () =>
@@ -296,6 +303,16 @@ async function runPanel(fixture) {
         job,
         other,
         reopen,
+        async reloadExtension() {
+          const [updated] = await Promise.all([
+            context.waitForEvent('serviceworker', { timeout: 8000, predicate: (next) => next.url() === worker.url() }),
+            worker.evaluate(() => { setTimeout(() => chrome.runtime.reload(), 0) }),
+          ])
+          worker = updated
+          await mockServices()
+          await openAgain()
+          return worker
+        },
         click,
         visible,
         evaluate,

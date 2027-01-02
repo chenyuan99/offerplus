@@ -71,6 +71,25 @@ jobs:
           ln -s "$PWD/node_modules" ../previous/extension/node_modules
           npm --prefix ../previous/extension run build
           xvfb-run -a -s '-screen 0 1400x3200x24' node tests/chromium/panel.test.mjs
+      - name: Get the 0.2.0 source for the pending review fixture
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 1baa23178c61c45c38166d28518d548978a8a70d
+          path: reviewed
+          persist-credentials: false
+          sparse-checkout: |
+            extension
+            frontend/public/icons
+            frontend/src
+      - name: Upgrade with a pending 0.2.0 review
+        env:
+          REVIEW_DIRECTORY: ../reviewed/extension/.output/chrome-mv3
+          OFFERPLUS_API_ORIGIN: https://pilot.test
+          PILOT_DIRECTORY: .output/pilot
+        run: |
+          ln -s "$PWD/node_modules" ../reviewed/extension/node_modules
+          npm --prefix ../reviewed/extension run build
+          xvfb-run -a -s '-screen 0 1400x3200x24' node tests/chromium/panel.test.mjs --upgrade-review
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: chrome-preview-${{ github.sha }}
