@@ -3,6 +3,7 @@ import { uploadResume } from '../lib/supabase';
 import { useNavigate } from 'react-router-dom';
 import { supabase, type User } from '../lib/supabase';
 import { Download, Upload } from 'lucide-react';
+import { LocalConnections } from '../components/LocalConnections';
 import { ApiKeyManager } from '../components/ApiKeyManager';
 import { DocumentManager } from '../components/DocumentManager';
 import { ProfileResumeSettings } from '../components/ProfileResumeSettings';
@@ -536,6 +537,8 @@ export function Profile() {
         <div className="mt-6">
           <DocumentManager />
         </div>
+
+        {user && <div className="mt-6"><LocalConnections key={user.id} account={user} /></div>}
 
         {/* Agent API Keys */}
         <div className="bg-white rounded-lg shadow-sm p-6 mt-6">

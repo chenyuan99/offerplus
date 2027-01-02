@@ -439,5 +439,39 @@ Deno.test({
       assert.equal((await call(alice,'/saved-jobs')).status,401)
       assert.equal((await call(bob,'/saved-jobs')).status,200)
     })
+
+    await t.step('paired MCP checks grant audience and commits one owner-approved request across retries', async () => {
+      const local = 'mcp_' + await hashToken(crypto.randomUUID())
+      const pair = await pg(aliceWeb, 'POST', '/rpc/mcp_pair', {
+        p_expected: ALICE, p_challenge: await hashToken(local), p_scopes: ['applications'], p_allow: true,
+      })
+      assert.equal(pair.status, 200)
+      const call = (name: string, body = {}) => api(local, 'POST', '/mcp/' + name, body)
+      assert.equal((await call('status')).status, 401)
+      assert.equal((await call('activate', { id: pair.data })).status, 200)
+      assert.equal((await call('activate', { id: pair.data })).status, 401)
+      assert.equal((await api(local, 'GET', '/applications')).status, 401)
+      assert.equal((await call('save_resume_version')).status, 403)
+      const request = {
+        company_name: 'Synthetic', job_title: 'Local', status: 'applied', date_applied: new Date().toISOString(),
+        confirm: true, idempotency_key: crypto.randomUUID(),
+      }
+      const propose = () => call('create_application', request)
+      assert.equal((await propose()).data.state, 'pending')
+      const decide = (jwt: string) => pg(jwt, 'POST', '/rpc/mcp_decide', {
+        p_connection: pair.data, p_key: request.idempotency_key, p_allow: true, p_target: null,
+      })
+      assert.ok((await decide(bobWeb)).status >= 400)
+      const [first, retry] = await Promise.all([decide(aliceWeb), decide(aliceWeb)])
+      assert.equal(first.data.state, 'approved')
+      assert.deepEqual(first.data, retry.data)
+      const id = first.data.application_id
+      assert.equal((await propose()).data.application_id, id)
+      assert.equal((await events(id)).length, 1)
+      assert.equal((await call('get_application', { id })).data.job_title, 'Local')
+      assert.equal((await api('op_bob', 'GET', '/applications/' + id)).status, 404)
+      await pg(aliceWeb, 'POST', '/rpc/mcp_disconnect', { p_id: pair.data })
+      assert.equal((await call('get_application', { id })).status, 401)
+    })
   },
 })
